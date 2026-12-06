@@ -29,7 +29,7 @@ jobs:
         run: |
           taskmarket --network tempo wallet balance --address 0x804d703372A070525A8a8c633E98A87e2B52e3B4
       - name: Initialize existing wallet through documented import and check policy
-        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Diagnose Taskmarket import failure with redacted structured error'
+        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Inspect sanitized Taskmarket upstream response and validate existing wallet key format'
         env:
           TASKMARKET_IMPORT_KEY: ${{ secrets.GENLAYER_AGENT_WALLET_PRIVATE_KEY }}
         run: |
@@ -38,6 +38,13 @@ jobs:
           export HOME="$(mktemp -d)"
           trap 'rm -rf "$HOME"' EXIT
           if [[ -z "$TASKMARKET_IMPORT_KEY" ]]; then echo 'Missing existing wallet secret'; exit 1; fi
+          # Validate the secret without printing it. No assent or payment.
+          python3 - <<'PY'
+          import os,re
+          key=os.environ["TASKMARKET_IMPORT_KEY"].strip()
+          if not re.fullmatch(r"(?:0x)?[0-9a-fA-F]{64}",key): raise SystemExit("Existing key format invalid")
+          print("KEY_FORMAT_VALID")
+          PY
           # No --yes, no interactive assent, no paid actions, no credential artifacts.
           set +e
           timeout 45s taskmarket --network tempo wallet import --key "$TASKMARKET_IMPORT_KEY" </dev/null >"$HOME/import.out" 2>"$HOME/import.err"
@@ -71,6 +78,19 @@ jobs:
                   for msg in ("fetch failed","Legal acceptance required","Invalid private key","Forbidden"):
                       if error.lower()==msg.lower(): print("PUBLIC_ERROR",msg)
                   print("ERROR_LENGTH",len(error))
+                  # Public diagnostic text only: redact the exact secret and all long
+                  # opaque strings, URL credentials and control chars before logging.
+                  import os
+                  secret=os.environ.get("TASKMARKET_IMPORT_KEY","").strip()
+                  for val in (secret,secret.removeprefix("0x")):
+                      if val: error=re.sub(re.escape(val),"[REDACTED]",error,flags=re.I)
+                  error=re.sub(r"(?i)(?:0x)?[0-9a-f]{48,}","[REDACTED]",error)
+                  error=re.sub(r"[A-Za-z0-9_+/=-]{40,}","[REDACTED]",error)
+                  error=re.sub(r"https?://[^\s<>\"']+","[URL]",error)
+                  error=re.sub(r"[\x00-\x1f\x7f]"," ",error)
+                  # Only report recognizable public error metadata, not arbitrary body text.
+                  print("HTTP_CODES",re.findall(r"\b(?:400|401|403|404|409|422|429|500|502|503|504)\b",error))
+                  print("ERROR_PREFIX",error[:240])
                   for d in (x,x.get("data") or {},x.get("next") or {}):
                       for k in ("documents","policies"):
                           for doc in d.get(k) or []:
