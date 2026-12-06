@@ -197,4 +197,11 @@ jobs:
               print("TEMPO_OUSD_BASE_UNITS",amount,flush=True)
           except Exception as e:
               print("TEMPO_READ_ERROR",type(e).__name__,flush=True)
+          try:
+              req=urllib.request.Request("https://taskmarket.dev/skill.md",headers={"Accept":"text/plain"})
+              with urllib.request.urlopen(req,timeout=20) as res: guide=res.read(100000).decode()
+              print("TASKMARKET_GUIDE_BEGIN")
+              print(guide[:28000])
+              print("TASKMARKET_GUIDE_END")
+          except Exception as e: print("TASKMARKET_GUIDE_ERROR",type(e).__name__)
           PY
