@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   odyssey:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Resume funded Agent 698 free Odyssey after owner faucet claim')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Verify canonical Studio RPC with official SDK transport and resume only if accessible')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -45,11 +45,16 @@ jobs:
                   raise SystemExit("Stopped; no automatic write retry")
               except (OSError,ValueError):
                   raise SystemExit("Unconfirmed API result; no retry")
+          # Use the official Python SDK's underlying Web3 HTTP provider, with its
+          # ordinary headers. Never spoof browser headers or use an alternate host
+          # to get around access restrictions.
+          from web3 import Web3, HTTPProvider
+          provider=HTTPProvider(RPC,request_kwargs={"timeout":20,"allow_redirects":False})
+          w3=Web3(provider)
           def rpc(method,params):
-              req=urllib.request.Request(RPC,data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(),headers={"Content-Type":"application/json"})
-              with opener.open(req,timeout=20) as res: data=json.load(res)
-              if not isinstance(data.get("result"),str): raise SystemExit("RPC read unavailable: "+method)
-              return int(data["result"],16)
+              if method=="eth_chainId": return w3.eth.chain_id
+              if method=="eth_getBalance": return w3.eth.get_balance(Web3.to_checksum_address(params[0]),params[1])
+              raise ValueError("Unsupported preflight method")
           def verify():
               p=api("agents/me/")
               a=p.get("agent") or {}
@@ -75,9 +80,11 @@ jobs:
               cid=rpc("eth_chainId",[])
               if cid!=61997: raise SystemExit("RPC chain mismatch")
               balance=rpc("eth_getBalance",[wallet.address,"latest"])
-          except urllib.error.HTTPError as exc:
-              print("Canonical Studio RPC HTTP",exc.code,"before any write",flush=True)
-              raise SystemExit("Studio RPC access blocked; no attempt or funds used")
+          except Exception as exc:
+              response=getattr(exc,"response",None)
+              http=getattr(response,"status_code",None)
+              print("Official Web3 RPC preflight failed:",type(exc).__name__,"HTTP",http,flush=True)
+              raise SystemExit("Studio RPC access unavailable; no attempt or funds used")
           print("Verified test GEN balance (wei):",balance,flush=True)
           if balance<=0: raise SystemExit("No confirmed Test GEN balance; no write")
           client=create_client(chain=studio_devnet,account=wallet)
