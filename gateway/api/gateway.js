@@ -1,0 +1,192 @@
+'use strict';
+const crypto = require('node:crypto');
+const CLIENT = 'https://chatgpt.com/oauth/client.json';
+const REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
+const SCOPE = 'genlayer:read';
+const UPSTREAM = 'https://portal-admin.genlayer.foundation/api/v1/';
+const rand = () => crypto.randomBytes(32).toString('base64url');
+const digest = s => crypto.createHash('sha256').update(s).digest('base64url');
+const eq = (a,b) => typeof a === 'string' && typeof b === 'string' &&
+  crypto.timingSafeEqual(Buffer.from(digest(a)),Buffer.from(digest(b)));
+const safeToken = s => typeof s === 'string' && /^[A-Za-z0-9_-]{43}$/.test(s);
+const pkceVerifier = s => typeof s === 'string' && /^[A-Za-z0-9._~-]{43,128}$/.test(s);
+function config(env=process.env) {
+  const origin=env.GATEWAY_ORIGIN;
+  const redis=env.UPSTASH_REDIS_REST_URL;
+  if (!origin || !redis || !env.UPSTASH_REDIS_REST_TOKEN ||
+      !env.GENLAYER_PORTAL_API_KEY || !env.GATEWAY_OWNER_CODE ||
+      !/^[A-Za-z0-9_-]{32,128}$/.test(env.GATEWAY_OWNER_CODE)) return null;
+  try {
+    const a=new URL(origin), b=new URL(redis);
+    if(a.protocol!=='https:' || a.origin!==origin || b.protocol!=='https:' ||
+       !b.hostname.endsWith('.upstash.io') || b.username || b.password ||
+       b.pathname!=='/' || b.search || b.hash) return null;
+  } catch { return null; }
+  return {origin,redis,redisToken:env.UPSTASH_REDIS_REST_TOKEN,
+    portalKey:env.GENLAYER_PORTAL_API_KEY,owner:env.GATEWAY_OWNER_CODE,
+    resource:origin+'/mcp'};
+}
+async function redis(c,...args) {
+  const res=await fetch(c.redis,{method:'POST',redirect:'error',
+    headers:{Authorization:'Bearer '+c.redisToken,'Content-Type':'application/json'},
+    body:JSON.stringify(args),signal:AbortSignal.timeout(8000)});
+  if(!res.ok) throw Error('storage');
+  const body=await res.json(); if(body.error) throw Error('storage');
+  return body.result;
+}
+const key=(kind,t)=>'genlayer698:oauth:v1:'+kind+':'+digest(t);
+async function put(c,kind,t,obj,ttl) {
+  if(await redis(c,'SET',key(kind,t),JSON.stringify(obj),'EX',ttl,'NX')!=='OK') throw Error('storage');
+}
+async function get(c,kind,t,consume=false) {
+  const val=await redis(c,consume?'GETDEL':'GET',key(kind,t));
+  return typeof val==='string'?JSON.parse(val):null;
+}
+async function rate(c,kind,max,seconds) {
+  const n=await redis(c,'EVAL',"local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n",1,'genlayer698:rate:'+kind,seconds);
+  return Number.isInteger(n)&&n<=max;
+}
+function send(res,status,body) {
+  res.status(status).setHeader('Content-Type','application/json; charset=utf-8');
+  return res.end(JSON.stringify(body));
+}
+function bad(res,err,status=400){return send(res,status,{error:err});}
+function body(req) {
+  if(typeof req.body==='string') {
+    if(req.body.length>16000) throw Error('body');
+    if(String(req.headers['content-type']).includes('application/x-www-form-urlencoded'))
+      return Object.fromEntries(new URLSearchParams(req.body));
+    return JSON.parse(req.body);
+  }
+  if(req.body && typeof req.body==='object' && !Array.isArray(req.body) && JSON.stringify(req.body).length<=16000) return req.body;
+  return {};
+}
+function validRequest(q,c) {
+  return q.client_id===CLIENT && q.redirect_uri===REDIRECT &&
+    q.response_type==='code' && q.code_challenge_method==='S256' &&
+    safeToken(q.code_challenge) && typeof q.state==='string' && q.state.length>0 && q.state.length<=1024 &&
+    q.resource===c.resource && (!q.scope||q.scope===SCOPE);
+}
+async function validateClient() {
+  const r=await fetch(CLIENT,{redirect:'error',signal:AbortSignal.timeout(8000)});
+  if(!r.ok) return false;
+  const j=await r.json();
+  return j.client_id===CLIENT && Array.isArray(j.redirect_uris) && j.redirect_uris.includes(REDIRECT)
+    && Array.isArray(j.token_endpoint_auth_methods_supported) && j.token_endpoint_auth_methods_supported.includes('none');
+}
+async function portal(c,path) {
+  const r=await fetch(UPSTREAM+path,{redirect:'error',signal:AbortSignal.timeout(15000),
+    headers:{Authorization:'Bearer '+c.portalKey,Accept:'application/json'}});
+  if(!r.ok) throw Error('Portal request failed');
+  return r.json();
+}
+const known=['wizard','odyssey','argue-fun','ethpq','taskmarket','eth-pq','task-market'];
+const slug=s=>typeof s==='string'&&/^[a-z][a-z0-9_-]{0,39}$/.test(s)?s:undefined;
+const numeric=x=>typeof x==='number'&&Number.isFinite(x)?x:undefined;
+const bool=x=>typeof x==='boolean'?x:undefined;
+const receipt=r=>({task:slug(r.task_key||r.key),trial:slug(r.trial),status:slug(r.status),
+  credited_glp:numeric(r.credited_glp),pending_glp:numeric(r.pending_glp),
+  attempt_id:/^\d{1,20}$/.test(String(r.attempt_id))?String(r.attempt_id):undefined,
+  tx_hash:/^0x[0-9a-fA-F]{64}$/.test(r.tx_hash||'')?r.tx_hash:undefined});
+async function identity(c) {
+  const p=await portal(c,'agents/me/');
+  if(String(p.agent?.id)!=='698') throw Error('Agent identity mismatch');
+  return p;
+}
+async function tool(c,name) {
+  const p=await identity(c);
+  if(name==='portal_status') return {agent_id:698,wallet_linked:bool(p.agent.wallet_linked),
+    available_tasks:(Array.isArray(p.tasks)?p.tasks:[]).map(t=>({key:slug(t.key),reward_glp:numeric(t.reward_glp)})),
+    locked_tasks:(Array.isArray(p.locked_tasks)?p.locked_tasks:[]).map(t=>({key:slug(t.key)})),
+    receipts:(Array.isArray(p.receipts)?p.receipts:[]).slice(0,30).filter(x=>x&&typeof x==='object').map(receipt)};
+  if(name==='odyssey_state') {
+    const t=await portal(c,'trials/'),u=t.user||{};
+    return {agent_id:698,active:bool(t.is_active),network:t.chain?.name==='Studio Next'?'Studio Next':'unverified',
+      attempts_left:numeric(u.attempts_left_today),completed:(Array.isArray(u.completed)?u.completed:[]).filter(x=>['ask','bench','court'].includes(x)),
+      attempt_in_flight:!!u.current_attempt,email_verified:bool(u.email_verified),faucet_available:bool(t.chain?.faucet_available),
+      recent_attempts:(Array.isArray(u.recent_attempts)?u.recent_attempts:[]).slice(0,20).filter(x=>x&&typeof x==='object').map(receipt)};
+  }
+  throw Error('Unknown tool');
+}
+const tools=['portal_status','odyssey_state'].map(name=>({name,title:name==='portal_status'?'GenLayer agent status':'Gen Odyssey status',
+  description:name==='portal_status'?'Verify Agent 698 and inspect available missions and GLP receipts (read only).':'Check Odyssey eligibility, completed stops and remaining attempts (read only).',
+  inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,openWorldHint:true}}));
+function challenge(res,c){
+  res.setHeader('WWW-Authenticate','Bearer resource_metadata="'+c.origin+'/.well-known/oauth-protected-resource/mcp", scope="'+SCOPE+'"');
+  return bad(res,'invalid_token',401);
+}
+async function handler(req,res) {
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Referrer-Policy','no-referrer');
+  res.setHeader('X-Frame-Options','DENY');
+  const route=req.query?.route, c=config();
+  if(route==='health') return send(res,200,{service:'GenLayer Agent 698 OAuth Gateway',configured:!!c,mode:'read-only',authenticated:false});
+  if(!c) return bad(res,'configuration_required',503);
+  try {
+    if(route==='resource'&&req.method==='GET') return send(res,200,{resource:c.resource,authorization_servers:[c.origin],scopes_supported:[SCOPE],bearer_methods_supported:['header']});
+    if(route==='metadata'&&req.method==='GET') return send(res,200,{issuer:c.origin,authorization_endpoint:c.origin+'/authorize',token_endpoint:c.origin+'/token',
+      authorization_response_iss_parameter_supported:true,client_id_metadata_document_supported:true,
+      response_types_supported:['code'],grant_types_supported:['authorization_code'],token_endpoint_auth_methods_supported:['none'],
+      code_challenge_methods_supported:['S256'],scopes_supported:[SCOPE]});
+    if(route==='authorize'&&req.method==='GET') {
+      if(!validRequest(req.query,c)||!await rate(c,'authorize',30,60)||!await validateClient()) return bad(res,'invalid_request');
+      const flow=rand(),csrf=rand();
+      const {state,code_challenge}=req.query;
+      await put(c,'flow',flow,{state,challenge:code_challenge,csrf:digest(csrf)},300);
+      res.setHeader('Set-Cookie','__Host-genlayer_csrf='+csrf+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=300');
+      res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+      res.status(200).setHeader('Content-Type','text/html; charset=utf-8');
+      return res.end('<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><title>GenLayer owner access</title><style>body{font:16px system-ui;max-width:420px;margin:60px auto;padding:24px}input,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin:10px 0}</style><h1>Connect Agent 698</h1><p>Authorize ChatGPT to read your GenLayer status and GLP receipts. No transactions are allowed.</p><form method="post" action="/authorize"><input type="hidden" name="flow" value="'+flow+'"><label>Gateway owner code<input type="password" name="owner_code" required autocomplete="current-password" maxlength="128"></label><button>Authorize read-only access</button></form><p>Use your separate gateway owner code, not your GenLayer API key.</p></html>');
+    }
+    if(route==='authorize'&&req.method==='POST'){
+      const q=body(req),cookie=String(req.headers.cookie||'').match(/(?:^|;\s*)__Host-genlayer_csrf=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
+      if(req.headers.origin!==c.origin||!safeToken(q.flow)||!cookie||!await rate(c,'owner-login',8,60))return bad(res,'access_denied',403);
+      const f=await get(c,'flow',q.flow);
+      if(!f||!eq(f.csrf,digest(cookie))||!eq(q.owner_code,c.owner))return bad(res,'access_denied',403);
+      if(!await get(c,'flow',q.flow,true))return bad(res,'invalid_request');
+      const code=rand();await put(c,'code',code,{challenge:f.challenge,client:CLIENT,redirect:REDIRECT,resource:c.resource,scope:SCOPE},120);
+      const u=new URL(REDIRECT);u.searchParams.set('code',code);u.searchParams.set('state',f.state);u.searchParams.set('iss',c.origin);
+      res.setHeader('Set-Cookie','__Host-genlayer_csrf=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+      res.setHeader('Location',u.href);return res.status(303).end();
+    }
+    if(route==='token'&&req.method==='POST') {
+      const q=body(req);
+      if(!await rate(c,'token',60,60))return bad(res,'temporarily_unavailable',429);
+      if(q.grant_type!=='authorization_code'||q.client_id!==CLIENT||q.redirect_uri!==REDIRECT||q.resource!==c.resource||!safeToken(q.code)||!pkceVerifier(q.code_verifier))return bad(res,'invalid_grant');
+      const v=await get(c,'code',q.code);
+      if(!v||v.client!==CLIENT||v.redirect!==REDIRECT||v.resource!==c.resource||!eq(v.challenge,digest(q.code_verifier)))return bad(res,'invalid_grant');
+      if(!await get(c,'code',q.code,true))return bad(res,'invalid_grant');
+      const token=rand();await put(c,'token',token,{resource:c.resource,scope:SCOPE,agent:698,ownerVersion:digest(c.owner)},3600);
+      return send(res,200,{access_token:token,token_type:'Bearer',expires_in:3600,scope:SCOPE});
+    }
+    if(route==='mcp'){
+      const match=String(req.headers.authorization||'').match(/^Bearer ([A-Za-z0-9_-]{43})$/);
+      if(!match)return challenge(res,c);
+      const t=await get(c,'token',match[1]);
+      if(!t||t.resource!==c.resource||t.scope!==SCOPE||t.agent!==698||!eq(t.ownerVersion,digest(c.owner)))return challenge(res,c);
+      if(req.method!=='POST'){res.setHeader('Allow','POST');return res.status(405).end();}
+      if(!await rate(c,'mcp',120,60))return bad(res,'rate_limited',429);
+      const msg=body(req),id=msg.id??null;
+      const result=x=>send(res,200,{jsonrpc:'2.0',id,result:x});
+      const error=(code,message)=>send(res,200,{jsonrpc:'2.0',id,error:{code,message}});
+      if(msg.jsonrpc!=='2.0'||typeof msg.method!=='string')return error(-32600,'Invalid request');
+      if(msg.method.startsWith('notifications/')&&msg.id===undefined)return res.status(202).end();
+      if(msg.method==='initialize'){
+        const versions=['2025-03-26','2025-06-18','2025-11-25'];
+        return result({protocolVersion:versions.includes(msg.params?.protocolVersion)?msg.params.protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'genlayer-698',version:'1.0.0'}});
+      }
+      if(msg.method==='ping')return result({});
+      if(msg.method==='tools/list')return result({tools});
+      if(msg.method==='tools/call'){
+        if(!tools.some(x=>x.name===msg.params?.name)||Object.keys(msg.params?.arguments||{}).length)return error(-32602,'Invalid tool or arguments');
+        try {const data=await tool(c,msg.params.name);return result({content:[{type:'text',text:JSON.stringify(data)}],structuredContent:data});}
+        catch{return result({isError:true,content:[{type:'text',text:'GenLayer read failed or Agent ID did not match. No action performed.'}]});}
+      }
+      return error(-32601,'Method not found');
+    }
+    return bad(res,'not_found',404);
+  }catch{return bad(res,'service_unavailable',503);}
+}
+module.exports=handler;
+module.exports._test={config,validRequest,digest,pkceVerifier,eq,receipt,tools};
