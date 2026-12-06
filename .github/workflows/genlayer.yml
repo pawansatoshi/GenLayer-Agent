@@ -113,41 +113,25 @@ jobs:
           agent = data.get("agent") or {}
           print("Wallet linked:", bool(agent.get("wallet_linked") or agent.get("wallet_address")))
           receipt_status(data)
-          # Discover current linked-wallet task instructions without submitting anything.
+          # Read current official skill and exact task requirements.
+          doc=urllib.request.Request(BASE+"agents/skill.md",headers={"Accept":"text/plain"})
+          with opener.open(doc,timeout=30) as res:
+              raw=res.read(100000).decode()
+          print("OFFICIAL_SKILL_SHA256",__import__("hashlib").sha256(raw.encode()).hexdigest())
+          for line in raw.splitlines():
+              if any(x in line.lower() for x in ("partner tasks","proof","credited_glp","pending_glp","odyssey","wallet connection","real funds")):
+                  print("SKILL",line)
           for t in data.get("tasks") or []:
-              if not isinstance(t,dict): continue
-              print("TASK:",t.get("key"))
-              for field in ("title","reward_glp","proof","steps","instructions","contracts"):
-                  if field in t:
-                      raw=json.dumps(t[field],ensure_ascii=True)
-                      raw=re.sub(r"(?:agc_|agk_)[A-Za-z0-9_-]+","[redacted]",raw)
-                      print(field,raw[:12000])
+              if t.get("key") not in ("odyssey","pnp-ethpq","argue-fun","taskmarket-internet-court"): continue
+              print("TASK_DETAILS",json.dumps({k:t.get(k) for k in ("key","reward_glp","done","proof","instructions","steps","taskmarket_chain_id","contract_address","contracts")},ensure_ascii=True)[:24000])
           trial,user,done=trial_status()
-          chain=trial.get("chain") or {}
-          for field in ("name","chain_id","rpc_url","faucet_available","faucet_url"):
-              if field in chain: print("CHAIN",field,str(chain[field])[:500])
-          print("User fields:", sorted(user.keys()))
-          # Discover tool schemas; do not invoke any writes.
-          session=None
-          def rpc(msg):
-              global session
-              headers={"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept":"application/json, text/event-stream"}
-              if session: headers["Mcp-Session-Id"]=session
-              req=urllib.request.Request(BASE+"agents/mcp/",data=json.dumps(msg).encode(),headers=headers)
-              with opener.open(req,timeout=30) as res:
-                  session=res.headers.get("Mcp-Session-Id") or session
-                  raw=res.read(200000).decode()
-              if not raw.strip(): return {}
-              if raw.lstrip().startswith("{"): return json.loads(raw)
-              for line in raw.splitlines():
-                  if line.startswith("data:"):
-                      v=json.loads(line[5:])
-                      if "result" in v: return v
-              return {}
-          rpc({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"agent-698","version":"1"}}})
-          rpc({"jsonrpc":"2.0","method":"notifications/initialized"})
-          listing=rpc({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})
-          for t in listing.get("result",{}).get("tools",[]):
-              if str(t.get("name","")).startswith(("odyssey","portal_status")):
-                  print("TOOL",json.dumps({k:t.get(k) for k in ("name","description","inputSchema")})[:14000])
+          a=call("trials/attempts/1901/")
+          if isinstance(a.get("attempt"),dict): a=a["attempt"]
+          print("COURT_RECEIPT")
+          report(a)
+          print("COURT_COMPLETED", "court" in done)
+          print("ODYSSEY_REWARD",json.dumps(user.get("reward")))
+          for name in ("pnp-ethpq","argue-fun","taskmarket-internet-court"):
+              print("PARTNER_STATUS",name)
+              report(call("agents/tasks/"+name+"/"))
           PY
