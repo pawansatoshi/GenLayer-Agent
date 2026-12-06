@@ -1,0 +1,11 @@
+{
+  "name": "genlayer-698-oauth-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "test": "node --test test/gateway.test.cjs"
+  }
+}
