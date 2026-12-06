@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Verify Agent 698 and run one authorized Ask the Internet attempt
+      - name: Diagnose Ask failure and managed funding options
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
         run: |
@@ -120,69 +120,54 @@ jobs:
           receipt_status(data)
           print("Wizard currently listed:", "wizard" in listed)
 
-          event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
-          authorized = (
-              os.environ.get("GITHUB_EVENT_NAME") == "push"
-              and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
-              and (event.get("head_commit") or {}).get("message") ==
-                  "Execute one authorized Ask the Internet retry for Agent 698"
-          )
-          if "odyssey" not in listed:
-              print("Odyssey unavailable; no submission")
-              raise SystemExit(0)
-          trial, user, done = trial_status()
-          if "ask" in done:
-              print("Ask already completed; no duplicate")
-              raise SystemExit(0)
-          if not authorized:
-              print("Read-only monitoring; no submission")
-              raise SystemExit(0)
-          previous = call("trials/attempts/1434/")
-          if isinstance(previous.get("attempt"), dict):
-              previous = previous["attempt"]
-          if previous.get("status") != "failed" or previous.get("tx_hash"):
-              raise SystemExit("Prior attempt not verified as pre-broadcast failure")
-          if trial.get("is_active") is not True or user.get("current_attempt"):
-              raise SystemExit("Inactive or attempt in flight; stopped")
-          if type(user.get("attempts_left_today")) is not int or user["attempts_left_today"] <= 0:
-              raise SystemExit("No verified attempts remaining")
-          if (trial.get("chain") or {}).get("name") != "Studio Next":
-              raise SystemExit("Studio Next network not verified")
-          recent = user.get("recent_attempts") or []
-          for item in recent:
-              if isinstance(item, dict) and item.get("trial") == "ask":
-                  if item.get("status") != "failed" or item.get("tx_hash"):
-                      raise SystemExit("Existing Ask activity requires inspection")
-          verify()
-          print("Submitting exactly one Ask the Internet move on managed Studio", flush=True)
-          attempt = call("trials/attempts/", {
-              "trial": "ask",
-              "input": {"source": "hackernews", "question": "What is the headline of the first story on the Hacker News front page?"}
-          })
-          if isinstance(attempt.get("attempt"), dict):
-              attempt = attempt["attempt"]
-          report(attempt)
-          aid = aid_of(attempt)
-          if not aid:
-              raise SystemExit("Attempt ID unavailable; do not resubmit")
-          for _ in range(10):
-              if (attempt.get("status") or attempt.get("state")) not in ("signing", "submitted"):
-                  break
-              time.sleep(15)
+          if "odyssey" in listed:
+              trial, user, done = trial_status()
+              print("Studio API funding available:", (trial.get("chain") or {}).get("faucet_available") is True)
+          for aid in ("1434", "1441"):
               attempt = call("trials/attempts/" + aid + "/")
               if isinstance(attempt.get("attempt"), dict):
                   attempt = attempt["attempt"]
               report(attempt)
-          print("Final observed attempt", flush=True)
-          report(attempt)
-          failure = str(attempt.get("failure_reason") or "").strip().lower()
-          if failure == "studio send failed":
-              print("Failure: Studio send failed")
-          elif failure:
-              print("Failure detail present; inspect in Portal")
-          print("Transaction hash present:", bool(attempt.get("tx_hash")))
-          _, user, done = trial_status()
-          print("Ask confirmed complete:", "ask" in done)
-          receipt_status(verify())
-          print("One-shot finished; no automatic resubmission")
+              failure = str(attempt.get("failure_reason") or "").lower()
+              allowed = set("a an the no not is was were has have had been be to of for from in on at by with and or cannot could unable failed failure error transaction tx sign signing signature send sending submit submitted submission broadcast rejected reject server service unavailable temporarily internal unexpected unknown chain studio account managed agent user wallet signer missing insufficient balance funds gas fee nonce rpc timeout timed out connection network contract execution execute validation invalid input request response retry later disabled paused closed active pending reached limit exceeded already found configured provisioned provision provisioning key email verified verification required permission denied authorization access relayer relay fund funding faucet transfer simulation reverted revert status finality consensus fetch read write prepare preparation generated generate balance exhausted resource maintenance queue empty unsupported bad gateway method source wikipedia hackernews http refused rate backend provider endpoint expired address check problem complete completed trial stop ask bench court".split())
+              print("Attempt", aid, "failure:", " ".join(x if x in allowed else "[redacted]" for x in re.findall(r"[a-z]+", failure[:800])))
+              print("Transaction hash present:", bool(attempt.get("tx_hash")))
+          # Discover official funding tool schema without invoking any tool.
+          mcp_url = BASE + "agents/mcp/"
+          session = None
+          def rpc(msg):
+              global session
+              headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json",
+                         "Accept": "application/json, text/event-stream"}
+              if session:
+                  headers["Mcp-Session-Id"] = session
+              req = urllib.request.Request(mcp_url, data=json.dumps(msg).encode(), headers=headers)
+              with opener.open(req, timeout=30) as res:
+                  session = res.headers.get("Mcp-Session-Id") or session
+                  raw = res.read(250000).decode()
+              if not raw.strip():
+                  return {}
+              if raw.lstrip().startswith("{"):
+                  return json.loads(raw)
+              for line in raw.splitlines():
+                  if line.startswith("data:"):
+                      value = json.loads(line[5:])
+                      if isinstance(value, dict) and "result" in value:
+                          return value
+              return {}
+          try:
+              init = rpc({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                  "protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"agent-698","version":"1"}}})
+              rpc({"jsonrpc":"2.0","method":"notifications/initialized"})
+              listing = rpc({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})
+              for tool in listing.get("result",{}).get("tools",[]):
+                  name = tool.get("name","")
+                  if re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",name):
+                      print("Official MCP tool:",name)
+                  if "fund" in name.lower() or "faucet" in name.lower():
+                      schema = tool.get("inputSchema") or {}
+                      print("Funding input schema property names:", sorted(schema.get("properties",{})))
+                      print("Funding required fields:", schema.get("required",[]))
+          except (OSError, ValueError):
+              print("MCP discovery unavailable; no funding or submission attempted")
           PY
