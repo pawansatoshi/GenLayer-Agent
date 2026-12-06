@@ -114,6 +114,15 @@ jobs:
               slug = task.get("key") if isinstance(task, dict) else None
               if isinstance(slug, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", slug):
                   print("Listed task:", slug)
+          # Public task instructions only; no profile, tokens, or query strings.
+          for task in tasks:
+              if isinstance(task, dict) and task.get("key") == "odyssey":
+                  print("Odyssey metadata fields:", sorted(task.keys()))
+                  instructions = json.dumps(task.get("steps"), ensure_ascii=True).replace(key, "[REDACTED]")
+                  instructions = re.sub(r"0x[0-9a-fA-F]{40,}", "[HEX REDACTED]", instructions)
+                  instructions = re.sub(r"(?i)(bearer\s+)[^\s,;]+", "[REDACTED]", instructions)
+                  instructions = re.sub(r"\?[^\s\"']+", "[QUERY REDACTED]", instructions)
+                  print("Odyssey task instructions:", instructions[:15000])
           receipts = data.get("receipts") or []
           print("Recent receipt count:", len(receipts))
           for receipt in receipts:
