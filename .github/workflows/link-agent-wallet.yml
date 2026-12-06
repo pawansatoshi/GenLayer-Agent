@@ -1,0 +1,89 @@
+name: Link existing GenLayer Agent 698 wallet
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: genlayer-698-managed
+  cancel-in-progress: false
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install EIP-191 signing library
+        run: python3 -m pip install --disable-pip-version-check 'eth-account==0.13.7'
+      - name: Verify existing profile and link dedicated agent wallet
+        env:
+          GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
+          GENLAYER_WALLET_CONNECT_CODE: ${{ secrets.GENLAYER_WALLET_CONNECT_CODE }}
+          GENLAYER_AGENT_WALLET_PRIVATE_KEY: ${{ secrets.GENLAYER_AGENT_WALLET_PRIVATE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          from eth_account import Account
+          from eth_account.messages import encode_defunct
+
+          BASE = "https://portal-admin.genlayer.foundation/api/v1/"
+          EXPECTED = "698"
+          key = os.environ.get("GENLAYER_PORTAL_API_KEY","").strip()
+          code = os.environ.get("GENLAYER_WALLET_CONNECT_CODE","").strip()
+          private = os.environ.get("GENLAYER_AGENT_WALLET_PRIVATE_KEY","").strip()
+          if not key or not re.fullmatch(r"agc_[A-Za-z0-9_-]{16,180}",code):
+              raise SystemExit("Missing API key or valid one-time connect code in Secrets")
+          if not re.fullmatch(r"(?:0x)?[a-fA-F0-9]{64}",private):
+              raise SystemExit("Missing dedicated EVM wallet private key in Secrets")
+          try:
+              wallet = Account.from_key(private)
+          except Exception:
+              raise SystemExit("Invalid dedicated wallet key")
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*args,**kwargs): return None
+          client = urllib.request.build_opener(NoRedirect())
+          def api(path, payload=None, auth=False):
+              headers = {"Accept":"application/json"}
+              if auth: headers["Authorization"]="Bearer "+key
+              if payload is not None: headers["Content-Type"]="application/json"
+              req = urllib.request.Request(BASE+path,
+                  data=None if payload is None else json.dumps(payload).encode(),
+                  headers=headers, method="GET" if payload is None else "POST")
+              try:
+                  with client.open(req,timeout=30) as res:
+                      return json.load(res)
+              except urllib.error.HTTPError as exc:
+                  # Never log the request, response body, signature, code or key.
+                  raise SystemExit("Portal HTTP "+str(exc.code)+"; check existing profile before any retry")
+              except (OSError, ValueError):
+                  raise SystemExit("Portal result uncertain; check existing profile before retry")
+          def status():
+              data=api("agents/me/",auth=True)
+              agent=data.get("agent") or {}
+              if str(agent.get("id")) != EXPECTED:
+                  raise SystemExit("Agent identity mismatch; no further action")
+              return agent
+          agent=status()
+          existing=agent.get("address") or agent.get("wallet_address")
+          if existing:
+              if str(existing).lower()==wallet.address.lower():
+                  print("Agent 698 wallet already linked; no duplicate request")
+                  print("Wallet:",wallet.address)
+                  raise SystemExit(0)
+              raise SystemExit("Agent 698 already has a different wallet; stopped")
+          print("Verified existing Agent 698; signing wallet connection message only",flush=True)
+          message=encode_defunct(text="GenLayer Portal agent connect: "+code)
+          signature="0x"+bytes(wallet.sign_message(message).signature).hex()
+          if Account.recover_message(message,signature=signature).lower()!=wallet.address.lower():
+              raise SystemExit("Local signature verification failed")
+          result=api("agents/register/",{"code":code,"address":wallet.address,"signature":signature})
+          # For an existing key-only profile, the official response should have null token.
+          # Do not log or replace the existing credential if an unexpected token is returned.
+          agent=status()
+          linked=agent.get("address") or agent.get("wallet_address")
+          if not isinstance(linked,str) or linked.lower()!=wallet.address.lower():
+              raise SystemExit("Link not confirmed on Agent 698; inspect portal before retry")
+          print("SUCCESS: Agent 698 wallet confirmed")
+          print("Wallet:",wallet.address)
+          print("Existing API key retained; no transaction or funding performed")
+          if result.get("token"):
+              print("Unexpected token returned; no credential changed")
+          PY
