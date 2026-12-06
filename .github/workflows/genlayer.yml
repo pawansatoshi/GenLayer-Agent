@@ -184,4 +184,5 @@ jobs:
           except Exception as e:
               print("Argue public balance unavailable:",type(e).__name__)
           print("No partner write, claim, or payment performed")
+          print("Current partner prerequisites rechecked after owner deposit; read only")
           PY
