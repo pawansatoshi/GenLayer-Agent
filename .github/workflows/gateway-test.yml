@@ -17,3 +17,38 @@ jobs:
       - name: Run gateway tests
         working-directory: gateway
         run: node --test test/gateway.test.cjs
+      - name: Production OAuth smoke test (no credentials)
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, urllib.parse, urllib.error, secrets, hashlib, base64
+          from html.parser import HTMLParser
+          base = "https://genlayer-698-gateway.vercel.app"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs): return None
+          opener = urllib.request.build_opener(NoRedirect())
+          class Fields(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.fields = {}
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if tag == "input" and a.get("type") == "hidden":
+                      self.fields[a.get("name")] = a.get("value")
+          verifier = secrets.token_urlsafe(32)
+          challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+          q = urllib.parse.urlencode(dict(client_id="https://chatgpt.com/oauth/client.json",redirect_uri="https://chatgpt.com/connector_platform_oauth_redirect",response_type="code",code_challenge_method="S256",code_challenge=challenge,state=secrets.token_urlsafe(16),resource=base+"/mcp",scope="genlayer:read"))
+          with opener.open(base+"/authorize?"+q,timeout=30) as response:
+              parser=Fields(); parser.feed(response.read().decode()); print("Live login GET:",response.status)
+          assert set(("flow","form_token")) <= parser.fields.keys()
+          req=urllib.request.Request(base+"/authorize",data=urllib.parse.urlencode({**parser.fields,"owner_code":"deliberately-invalid"}).encode(),headers={"Origin":base,"Content-Type":"application/x-www-form-urlencoded"},method="POST")
+          try:
+              with opener.open(req,timeout=30) as response:
+                  raise SystemExit("Unexpected login success with invalid password")
+          except urllib.error.HTTPError as e:
+              try: err=json.load(e).get("error")
+              except Exception: err=None
+              known={"owner_code_incorrect","login_session_expired_restart_from_chatgpt","login_form_token_missing_restart_from_chatgpt","login_origin_invalid_restart_from_chatgpt","login_form_missing_restart_from_chatgpt","service_unavailable","login_rate_limited"}
+              print("Live login POST:",e.code,err if err in known else "unrecognized")
+              if e.code!=403 or err!="owner_code_incorrect":
+                  raise SystemExit("Live session retrieval not verified")
+          print("Live session retrieval and invalid password rejection verified")
+          PY
