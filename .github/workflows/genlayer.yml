@@ -2,52 +2,66 @@ name: GenLayer Agent 698
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/genlayer.yml'
 
 permissions:
   contents: read
+
+concurrency:
+  group: genlayer-698-status
+  cancel-in-progress: false
 
 jobs:
   verify-agent:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Verify Agent Identity
+      - name: Verify existing agent and discover tasks (read only)
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
         run: |
           python3 - <<'PY'
-          import os
-          import json
-          import urllib.request
-          import urllib.error
+          import os, json, re, urllib.request, urllib.error
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
 
           key = os.environ.get("GENLAYER_PORTAL_API_KEY")
           if not key:
-              raise SystemExit("API key missing")
-
-          url = "https://points-admin.genlayer.foundation/api/v1/agents/me/"
+              raise SystemExit("Missing repository secret")
           req = urllib.request.Request(
-              url,
-              headers={
-                  "Authorization": "Bearer " + key,
-                  "Accept": "application/json"
-              }
+              "https://points-admin.genlayer.foundation/api/v1/agents/me/",
+              headers={"Authorization": "Bearer " + key, "Accept": "application/json"},
           )
-
           try:
-              with urllib.request.urlopen(req, timeout=60) as res:
+              with urllib.request.build_opener(NoRedirect()).open(req, timeout=60) as res:
                   data = json.load(res)
-          except urllib.error.HTTPError as e:
-              raise SystemExit(f"HTTP Error: {e.code}")
+          except urllib.error.HTTPError as exc:
+              raise SystemExit(f"Portal HTTP {exc.code}; no mission submitted")
+          except (OSError, ValueError):
+              raise SystemExit("Portal connection or response error; no mission submitted")
 
-          agent_id = str(data.get("agent", {}).get("id"))
-
-          if agent_id != "698":
-              raise SystemExit("Agent ID mismatch. Stopped.")
-
+          if str(data.get("agent", {}).get("id")) != "698":
+              raise SystemExit("Agent ID mismatch; stopped")
           print("SUCCESS: Agent 698 verified")
-          print("Authentication successful")
           tasks = data.get("tasks") or []
+          locked = data.get("locked_tasks") or []
           print("Available tasks:", len(tasks))
-          print("Verification completed")
+          print("Locked tasks:", len(locked))
+          # Public repository: emit only fixed mission identifiers and counts.
+          known = {"wizard", "odyssey", "ask_internet", "settle_debate", "internet_court",
+                   "ethpq", "argue", "taskmarket"}
+          for task in tasks:
+              if isinstance(task, dict):
+                  for field in ("id", "slug", "task_id", "task", "key"):
+                      value = task.get(field)
+                      if isinstance(value, str) and value in known:
+                          print("Available mission:", value)
+                          break
+          print("Recent receipt count:", len(data.get("receipts") or []))
+          print("Read-only check complete; no mission submitted")
           PY
