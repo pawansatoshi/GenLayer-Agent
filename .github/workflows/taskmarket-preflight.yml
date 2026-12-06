@@ -29,7 +29,7 @@ jobs:
         run: |
           taskmarket --network tempo wallet balance --address 0x804d703372A070525A8a8c633E98A87e2B52e3B4
       - name: Initialize existing wallet through documented import and check policy
-        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Fix documented Taskmarket wallet import and inspect legal status'
+        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Diagnose Taskmarket import failure with redacted structured error'
         env:
           TASKMARKET_IMPORT_KEY: ${{ secrets.GENLAYER_AGENT_WALLET_PRIVATE_KEY }}
         run: |
@@ -43,7 +43,6 @@ jobs:
           timeout 45s taskmarket --network tempo wallet import --key "$TASKMARKET_IMPORT_KEY" </dev/null >"$HOME/import.out" 2>"$HOME/import.err"
           result=$?
           set -e
-          unset TASKMARKET_IMPORT_KEY
           echo "IMPORT_EXIT=$result"
           python3 - "$HOME/import.out" "$HOME/import.err" <<'PY'
           import json,sys
@@ -53,7 +52,25 @@ jobs:
               try:
                   x=json.loads(raw)
                   print("IMPORT_OK",x.get("ok"))
-                  print("IMPORT_CODE",x.get("code"))
+                  print("IMPORT_CODE",x.get("code"),"HTTP_STATUS",x.get("status"))
+                  # Never emit raw exception text or any credential-like value.
+                  error=str(x.get("error") or x.get("message") or "")
+                  for label,pattern in (
+                      ("legal acceptance",r"legal|policy|policies|acceptance|agree"),
+                      ("access forbidden",r"403|forbidden|access denied"),
+                      ("network failure",r"fetch failed|network|connect|timeout|dns"),
+                      ("invalid key",r"invalid.{0,25}key|private key.{0,25}invalid|64 hex"),
+                      ("interactive prompt",r"interactive|terminal|tty|non.interactive|stdin"),
+                      ("missing encryption credential",r"password|passphrase"),
+                      ("wallet setup",r"keystore|wallet import"),
+                      ("rate limit",r"429|rate.limit"),
+                      ("unexpected server response",r"json|unexpected token|500|502|503"),
+                      ("operator action",r"operator|human|review")):
+                      if re.search(pattern,error,re.I): print("ERROR_CATEGORY",label)
+                  # Whitelist only a handful of ordinary exact public error messages.
+                  for msg in ("fetch failed","Legal acceptance required","Invalid private key","Forbidden"):
+                      if error.lower()==msg.lower(): print("PUBLIC_ERROR",msg)
+                  print("ERROR_LENGTH",len(error))
                   for d in (x,x.get("data") or {},x.get("next") or {}):
                       for k in ("documents","policies"):
                           for doc in d.get(k) or []:
@@ -64,6 +81,7 @@ jobs:
                   for term in ("legal","accept","password","passphrase","invalid","keystore","403","required","TTY"):
                       if re.search(term,raw,re.I): print("IMPORT_DIAGNOSTIC",term)
           PY
+          unset TASKMARKET_IMPORT_KEY
           if [[ ! -f "$HOME/.taskmarket/keystore.json" ]]; then echo 'KEYSTORE_NOT_CREATED'; exit 1; fi
           chmod 600 "$HOME/.taskmarket/keystore.json"
           taskmarket --network tempo address >"$HOME/address.out"
