@@ -18,9 +18,9 @@ concurrency:
 jobs:
   agent:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
-      - name: Read-only wallet and funding capability diagnosis
+      - name: Verify Agent 698 and execute authorized free Odyssey stops
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
         run: |
@@ -112,97 +112,88 @@ jobs:
           data = verify()
           tasks = data.get("tasks") or []
           listed = {t.get("key") for t in tasks if isinstance(t, dict)}
-          agent = data.get("agent") or {}
-          print("Agent metadata fields:", sorted(agent.keys()))
-          for field in ("address", "wallet_address", "linked_wallet", "wallet", "linked_address"):
-              if field in agent:
-                  print("Agent " + field + " present:", bool(agent[field]))
-          print("Available tasks:", len(tasks))
-          print("Locked tasks:", len(data.get("locked_tasks") or []))
-          for task in sorted(x for x in listed if isinstance(x, str)):
-              if re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", task):
-                  print("Listed task:", task)
+          print("Available tasks:", len(tasks), flush=True)
+          print("Wallet linked:", (data.get("agent") or {}).get("wallet_linked") is True, flush=True)
           receipt_status(data)
-          print("Wizard currently listed:", "wizard" in listed)
-
-          if "odyssey" in listed:
+          event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
+          authorized = (
+              os.environ.get("GITHUB_EVENT_NAME") == "push"
+              and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
+              and (event.get("head_commit") or {}).get("message") ==
+                  "Run remaining free Odyssey missions once for existing Agent 698"
+          )
+          if "odyssey" not in listed:
+              print("Odyssey unavailable; no submission")
+              raise SystemExit(0)
+          trial, user, done = trial_status()
+          if not authorized:
+              print("Read-only mode")
+              raise SystemExit(0)
+          moves = [
+              ("ask", {"source": "wikipedia:Ethereum",
+                       "question": "According to the article, what is the purpose of the Ethereum Virtual Machine?"}),
+              ("bench", {"question": "Should open-source projects prioritize thorough documentation over new features when development resources are limited?"}),
+              ("court", {"case_id": "haiku", "side": "claimant",
+                         "evidence": "The agreement required a haiku about GenLayer. A limerick is a different poetic form, typically five lines with a rhyme scheme, rather than a three-line haiku. Even if the topic was correct, Agent B did not deliver the agreed format. Agent A's claim should be upheld."})
+          ]
+          # Previously confirmed managed Studio input schemas; no external signing or spending.
+          for stop, payload in moves:
+              data = verify()
               trial, user, done = trial_status()
-              print("Studio API funding available:", (trial.get("chain") or {}).get("faucet_available") is True)
-              print("Email verified:", user.get("email_verified") is True)
-              print("Studio chain ID:", (trial.get("chain") or {}).get("chain_id"))
-          for aid in ("1434", "1441"):
-              attempt = call("trials/attempts/" + aid + "/")
+              if stop in done:
+                  print("Already complete:", stop, flush=True)
+                  continue
+              if not any(isinstance(t,dict) and t.get("key") == "odyssey" for t in data.get("tasks") or []):
+                  raise SystemExit("Mission no longer available")
+              if trial.get("is_active") is not True or user.get("current_attempt"):
+                  raise SystemExit("Inactive or in-flight attempt; stopped")
+              if type(user.get("attempts_left_today")) is not int or user["attempts_left_today"] <= 0:
+                  raise SystemExit("No attempts left")
+              chain = trial.get("chain") or {}
+              if chain.get("name") != "Studio Next" or str(chain.get("chain_id")) != "61997":
+                  raise SystemExit("Expected Studio test network not verified")
+              for item in (user.get("recent_attempts") or []):
+                  if isinstance(item, dict) and item.get("trial") == stop:
+                      if item.get("status") not in ("failed","cancelled","canceled") or item.get("tx_hash") or item.get("transaction_hash"):
+                          raise SystemExit("Existing attempt requires inspection; stopped")
+              print("Submitting one free managed attempt:", stop, flush=True)
+              try:
+                  attempt = call("trials/attempts/", {"trial": stop, "input": payload})
+              except SystemExit:
+                  # Ambiguous response: never send another request.
+                  raise
               if isinstance(attempt.get("attempt"), dict):
                   attempt = attempt["attempt"]
               report(attempt)
-              failure = str(attempt.get("failure_reason") or "").lower()
-              allowed = set("a an the no not is was were has have had been be to of for from in on at by with and or cannot could unable failed failure error transaction tx sign signing signature send sending submit submitted submission broadcast rejected reject server service unavailable temporarily internal unexpected unknown chain studio account managed agent user wallet signer missing insufficient balance funds gas fee nonce rpc timeout timed out connection network contract execution execute validation invalid input request response retry later disabled paused closed active pending reached limit exceeded already found configured provisioned provision provisioning key email verified verification required permission denied authorization access relayer relay fund funding faucet transfer simulation reverted revert status finality consensus fetch read write prepare preparation generated generate balance exhausted resource maintenance queue empty unsupported bad gateway method source wikipedia hackernews http refused rate backend provider endpoint expired address check problem complete completed trial stop ask bench court".split())
-              print("Attempt", aid, "failure:", " ".join(x if x in allowed else "[redacted]" for x in re.findall(r"[a-z]+", failure[:800])))
-              print("Transaction hash present:", bool(attempt.get("tx_hash")))
-              print("Managed sender present:", bool(attempt.get("sender")))
-              if aid == "1441":
-                  sender = attempt.get("sender")
-                  if isinstance(sender, str) and re.fullmatch(r"0x[0-9a-fA-F]{40}", sender):
-                      # Official Studio RPC, public read only, no bearer credential forwarded.
-                      try:
-                          rpc_url = "https://studio-dev.genlayer.com/api"
-                          def chain_read(method, params):
-                              req = urllib.request.Request(rpc_url, data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(),headers={"Content-Type":"application/json"})
-                              with opener.open(req, timeout=15) as res:
-                                  return json.load(res).get("result")
-                          cid = chain_read("eth_chainId", [])
-                          expected = (trial.get("chain") or {}).get("chain_id")
-                          if isinstance(cid, str) and int(cid, 16) == int(expected):
-                              balance = chain_read("eth_getBalance", [sender,"latest"])
-                              if isinstance(balance, str):
-                                  print("Managed Studio sender balance in wei:", int(balance,16))
-                          else:
-                              print("Studio RPC chain identity mismatch; balance not checked")
-                      except (OSError, ValueError, TypeError):
-                          print("Studio RPC balance check unavailable")
-          # Discover official funding tool schema without invoking any tool.
-          mcp_url = BASE + "agents/mcp/"
-          session = None
-          def rpc(msg):
-              global session
-              headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json",
-                         "Accept": "application/json, text/event-stream"}
-              if session:
-                  headers["Mcp-Session-Id"] = session
-              req = urllib.request.Request(mcp_url, data=json.dumps(msg).encode(), headers=headers)
-              with opener.open(req, timeout=30) as res:
-                  session = res.headers.get("Mcp-Session-Id") or session
-                  raw = res.read(250000).decode()
-              if not raw.strip():
-                  return {}
-              if raw.lstrip().startswith("{"):
-                  return json.loads(raw)
-              for line in raw.splitlines():
-                  if line.startswith("data:"):
-                      value = json.loads(line[5:])
-                      if isinstance(value, dict) and "result" in value:
-                          return value
-              return {}
-          try:
-              init = rpc({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
-                  "protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"agent-698","version":"1"}}})
-              rpc({"jsonrpc":"2.0","method":"notifications/initialized"})
-              listing = rpc({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})
-              funding_tool = False
-              for tool in listing.get("result",{}).get("tools",[]):
-                  name = tool.get("name","")
-                  if re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",name):
-                      print("Official MCP tool:",name)
-                  if name == "odyssey_fund_wallet":
-                      desc = str(tool.get("description") or "").lower()
-                      print("Funding tool mentions linked wallet:", "linked wallet" in desc or "wallet linked" in desc)
-                      print("Funding tool mentions managed wallet:", "managed" in desc)
-                      print("Funding tool mentions Studio:", "studio" in desc)
-                  if "fund" in name.lower() or "faucet" in name.lower():
-                      schema = tool.get("inputSchema") or {}
-                      print("Funding input schema property names:", sorted(schema.get("properties",{})))
-                      print("Funding required fields:", schema.get("required",[]))
-          except (OSError, ValueError):
-              print("MCP discovery unavailable")
-          print("Read-only diagnosis; no new funds or attempts requested")
+              aid = aid_of(attempt)
+              if not aid:
+                  raise SystemExit("Attempt ID unavailable; no retry")
+              for _ in range(8):
+                  if (attempt.get("status") or attempt.get("state")) not in ("signing", "submitted", "pending", "processing"):
+                      break
+                  time.sleep(12)
+                  attempt = call("trials/attempts/" + aid + "/")
+                  if isinstance(attempt.get("attempt"), dict):
+                      attempt = attempt["attempt"]
+                  report(attempt)
+              trial, user, done = trial_status()
+              print("Stop complete:", stop, stop in done, flush=True)
+              if stop in done:
+                  continue
+              failure = str(attempt.get("failure_reason") or attempt.get("error") or "").lower()
+              print("Studio send failed:", "studio send failed" in failure, flush=True)
+              tx = bool(attempt.get("tx_hash") or attempt.get("transaction_hash"))
+              print("Transaction hash present:", tx, flush=True)
+              if attempt.get("status") != "failed" or tx or user.get("current_attempt"):
+                  receipt_status(verify())
+                  raise SystemExit("Unconfirmed or broadcast attempt; stopped without retry")
+              # An explicit pre-broadcast failure permits an independent stop, not a retry.
+              print("Pre-broadcast failure; no retry of this stop", flush=True)
+          data = verify()
+          trial, user, done = trial_status()
+          receipt_status(data)
+          print("Final completed count:", len(done & {"ask","bench","court"}), flush=True)
+          if not {"ask","bench","court"}.issubset(done):
+              raise SystemExit("Odyssey incomplete; see official receipt status")
+          print("All three stops confirmed; verify combined GLP receipt above")
           PY
