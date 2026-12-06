@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Verify Agent 698 and execute authorized free Odyssey stops
+      - name: Inspect linked-wallet mission instructions
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
         run: |
@@ -113,12 +113,41 @@ jobs:
           agent = data.get("agent") or {}
           print("Wallet linked:", bool(agent.get("wallet_linked") or agent.get("wallet_address")))
           receipt_status(data)
-          # Public official documentation only; never forward the API key across redirects.
-          doc = urllib.request.Request(BASE+"agents/skill.md",headers={"Accept":"text/markdown, text/plain"})
-          with opener.open(doc,timeout=30) as res:
-              raw=res.read(100000).decode("utf-8")
-          print("BEGIN OFFICIAL PUBLIC SKILL")
-          for line in raw.splitlines():
-              print("DOC | "+line)
-          print("END OFFICIAL PUBLIC SKILL")
+          # Discover current linked-wallet task instructions without submitting anything.
+          for t in data.get("tasks") or []:
+              if not isinstance(t,dict): continue
+              print("TASK:",t.get("key"))
+              for field in ("title","reward_glp","proof","steps"):
+                  if field in t:
+                      raw=json.dumps(t[field],ensure_ascii=True)
+                      raw=re.sub(r"(?:agc_|agk_)[A-Za-z0-9_-]+","[redacted]",raw)
+                      print(field,raw[:12000])
+          trial,user,done=trial_status()
+          chain=trial.get("chain") or {}
+          for field in ("name","chain_id","rpc_url","faucet_available","faucet_url"):
+              if field in chain: print("CHAIN",field,str(chain[field])[:500])
+          print("User fields:", sorted(user.keys()))
+          # Discover tool schemas; do not invoke any writes.
+          session=None
+          def rpc(msg):
+              global session
+              headers={"Authorization":"Bearer "+key,"Content-Type":"application/json","Accept":"application/json, text/event-stream"}
+              if session: headers["Mcp-Session-Id"]=session
+              req=urllib.request.Request(BASE+"agents/mcp/",data=json.dumps(msg).encode(),headers=headers)
+              with opener.open(req,timeout=30) as res:
+                  session=res.headers.get("Mcp-Session-Id") or session
+                  raw=res.read(200000).decode()
+              if not raw.strip(): return {}
+              if raw.lstrip().startswith("{"): return json.loads(raw)
+              for line in raw.splitlines():
+                  if line.startswith("data:"):
+                      v=json.loads(line[5:])
+                      if "result" in v: return v
+              return {}
+          rpc({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"agent-698","version":"1"}}})
+          rpc({"jsonrpc":"2.0","method":"notifications/initialized"})
+          listing=rpc({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}})
+          for t in listing.get("result",{}).get("tools",[]):
+              if str(t.get("name","")).startswith(("odyssey","portal_status")):
+                  print("TOOL",json.dumps({k:t.get(k) for k in ("name","description","inputSchema")})[:14000])
           PY
