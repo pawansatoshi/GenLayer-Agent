@@ -10,20 +10,22 @@ const eq = (a,b) => typeof a === 'string' && typeof b === 'string' &&
   crypto.timingSafeEqual(Buffer.from(digest(a)),Buffer.from(digest(b)));
 const safeToken = s => typeof s === 'string' && /^[A-Za-z0-9_-]{43}$/.test(s);
 const pkceVerifier = s => typeof s === 'string' && /^[A-Za-z0-9._~-]{43,128}$/.test(s);
+function configChecks(env=process.env) {
+  const origin=(env.GATEWAY_ORIGIN||'').trim();
+  const redis=(env.UPSTASH_REDIS_REST_URL||'').trim();
+  let originOk=false, redisOk=false;
+  try { const u=new URL(origin); originOk=u.protocol==='https:' && u.origin===origin; } catch {}
+  try { const u=new URL(redis); redisOk=u.protocol==='https:' && u.hostname.endsWith('.upstash.io') && !u.username && !u.password && u.pathname==='/' && !u.search && !u.hash && !u.port; } catch {}
+  return {origin_valid:originOk, redis_url_valid:redisOk,
+    redis_token_present:!!(env.UPSTASH_REDIS_REST_TOKEN||'').trim(),
+    portal_key_present:!!(env.GENLAYER_PORTAL_API_KEY||'').trim(),
+    owner_code_valid:/^[A-Za-z0-9_-]{32,128}$/.test((env.GATEWAY_OWNER_CODE||'').trim())};
+}
 function config(env=process.env) {
-  const origin=env.GATEWAY_ORIGIN;
-  const redis=env.UPSTASH_REDIS_REST_URL;
-  if (!origin || !redis || !env.UPSTASH_REDIS_REST_TOKEN ||
-      !env.GENLAYER_PORTAL_API_KEY || !env.GATEWAY_OWNER_CODE ||
-      !/^[A-Za-z0-9_-]{32,128}$/.test(env.GATEWAY_OWNER_CODE)) return null;
-  try {
-    const a=new URL(origin), b=new URL(redis);
-    if(a.protocol!=='https:' || a.origin!==origin || b.protocol!=='https:' ||
-       !b.hostname.endsWith('.upstash.io') || b.username || b.password ||
-       b.pathname!=='/' || b.search || b.hash) return null;
-  } catch { return null; }
-  return {origin,redis,redisToken:env.UPSTASH_REDIS_REST_TOKEN,
-    portalKey:env.GENLAYER_PORTAL_API_KEY,owner:env.GATEWAY_OWNER_CODE,
+  if(!Object.values(configChecks(env)).every(Boolean)) return null;
+  const origin=env.GATEWAY_ORIGIN.trim(), redis=env.UPSTASH_REDIS_REST_URL.trim();
+  return {origin,redis,redisToken:env.UPSTASH_REDIS_REST_TOKEN.trim(),
+    portalKey:env.GENLAYER_PORTAL_API_KEY.trim(),owner:env.GATEWAY_OWNER_CODE.trim(),
     resource:origin+'/mcp'};
 }
 async function redis(c,...args) {
@@ -121,7 +123,7 @@ async function handler(req,res) {
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
   const route=req.query?.route, c=config();
-  if(route==='health') return send(res,200,{service:'GenLayer Agent 698 OAuth Gateway',configured:!!c,mode:'read-only',authenticated:false});
+  if(route==='health') return send(res,200,{service:'GenLayer Agent 698 OAuth Gateway',configured:!!c,mode:'read-only',authenticated:false,configuration_checks:configChecks()});
   if(!c) return bad(res,'configuration_required',503);
   try {
     if(route==='resource'&&req.method==='GET') return send(res,200,{resource:c.resource,authorization_servers:[c.origin],scopes_supported:[SCOPE],bearer_methods_supported:['header']});
