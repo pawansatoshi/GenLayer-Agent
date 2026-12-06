@@ -151,6 +151,15 @@ jobs:
               }.items():
                   if any(t in error for t in terms):
                       print("Failure category:", label)
+              # Output only fixed diagnostic vocabulary, never arbitrary portal text.
+              allowed = set("a an the no not is was were has have had been be to of for from in on at by with and or cannot could unable failed failure error transaction tx sign signing signature send sending submit submitted submission broadcast rejected reject server service unavailable temporarily internal unexpected unknown chain studio account managed agent user wallet signer missing insufficient balance funds gas fee nonce rpc timeout timed out connection network contract execution execute validation invalid input request response retry later disabled paused closed active pending reached limit exceeded already found configured provisioned provision provisioning key email verified verification required permission denied authorization access relayer relay fund funding faucet transfer simulation reverted revert status finality consensus fetch read write prepare preparation generated generate balance exhausted resource maintenance queue empty unsupported bad gateway method source wikipedia hackernews http refused rate backend provider endpoint expired address check problem complete completed trial stop ask bench court".split())
+              tokens = re.findall(r"[a-z]+", error[:2000])
+              print("Failure diagnostic:", " ".join(x if x in allowed else "[redacted]" for x in tokens)[:500])
+              for field in ("stage", "progress"):
+                  value = attempt.get(field)
+                  if isinstance(value, str):
+                      print(field + " diagnostic:", " ".join(x if x in allowed else "[redacted]" for x in re.findall(r"[a-z]+", value.lower()[:500])))
+              print("Transaction hash present:", bool(attempt.get("tx_hash")))
               print("Failure detail present:", bool(error.strip()))
           except SystemExit as exc:
               print("Attempt lookup unavailable; no submission")
