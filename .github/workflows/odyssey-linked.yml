@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   odyssey:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Diagnose existing Odyssey 1896 and official fee quote before any further broadcast')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Resume existing Agent 698 Odyssey with official v0.6 fee estimate and verified chain')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -74,47 +74,19 @@ jobs:
               return c,u
           verify()
           chain,user=state()
-          # Recover the existing attempt before any new submission.
-          try:
-              cid=rpc("eth_chainId",[])
-              if cid!=61997: raise SystemExit("RPC chain mismatch")
-              balance=rpc("eth_getBalance",[wallet.address,"latest"])
-          except Exception as exc:
-              response=getattr(exc,"response",None)
-              print("SDK RPC preflight:",type(exc).__name__,getattr(response,"status_code",None),flush=True)
-              raise SystemExit("RPC unavailable; no writes")
+          # Use the canonical SDK provider and exact live fee quotes.
+          cid=rpc("eth_chainId",[])
+          if cid!=61997: raise SystemExit("RPC chain mismatch")
+          balance=rpc("eth_getBalance",[wallet.address,"latest"])
           print("Verified test GEN balance (wei):",balance,flush=True)
-          if balance<=0: raise SystemExit("No funds")
+          if balance<=0: raise SystemExit("No funds; never auto-fund")
           client=create_client(chain=studio_devnet,account=wallet)
-          previous=api("trials/attempts/1896/")
-          a=previous.get("attempt") if isinstance(previous.get("attempt"),dict) else previous
-          print("Existing attempt 1896 status:",a.get("status"),"tx hash present:",bool(a.get("tx_hash") or a.get("transaction_hash")),flush=True)
-          print("Existing attempt fields:",sorted(a.keys()),flush=True)
-          print("Current attempt ID:",(user.get("current_attempt") or {}).get("id") if isinstance(user.get("current_attempt"),dict) else None,flush=True)
-          try:
-              print("Wallet nonce latest/pending:",w3.eth.get_transaction_count(wallet.address,"latest"),w3.eth.get_transaction_count(wallet.address,"pending"),flush=True)
-          except Exception as e: print("Nonce read unavailable:",type(e).__name__,flush=True)
-          import inspect
-          print("SDK fee-estimate signature:",inspect.signature(client.estimate_transaction_fees_for_write) if hasattr(client,"estimate_transaction_fees_for_write") else "not available")
-          src=inspect.getsource(client.write_contract)
-          print("SDK write method source (public installed library):")
-          print(src[:18000])
-          address=a.get("contract_address");method=a.get("method");args=a.get("args")
-          if not isinstance(address,str) or not re.fullmatch(r"0x[0-9a-fA-F]{40}",address) or not isinstance(method,str) or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,99}",method) or not isinstance(args,list) or not all(isinstance(x,str) for x in args):
-              raise SystemExit("Existing attempt call metadata missing; no writes")
-          try:
-              quote=client.estimate_transaction_fees_for_write(address=address,function_name=method,args=args,value=0)
-              print("Fee estimate fields:",sorted(quote.keys()) if isinstance(quote,dict) else type(quote).__name__,flush=True)
-              if isinstance(quote,dict):
-                  for field in ("feeValue","gasless"):
-                      if field in quote: print("Quote",field,quote[field],flush=True)
-          except Exception as e:
-              # Allow only recognized safe diagnostic words; no secrets, raw RPC payloads or tracebacks.
-              msg=str(e).lower()
+          # Bound total deposits in this run to at most 0.3 test GEN.
+          max_fee=10**17
+          def safe_reason(exc):
+              msg=str(exc).lower()
               keywords=["fees","required","insufficient","simulation","unsupported","403","forbidden","invalid","revert","nonce","timeout","feevalue","distribution","account","address","contract","method","connection","balance","gasless","fee config","send","not found"]
-              print("Fee estimate error:",type(e).__name__,[k for k in keywords if k in msg],flush=True)
-          print("Read-only recovery diagnosis completed; no transaction broadcast",flush=True)
-          raise SystemExit(0)
+              return [k for k in keywords if k in msg]
           moves=[
             ("ask",{"source":"wikipedia:Ethereum","question":"What is the purpose of the Ethereum Virtual Machine according to the article?"}),
             ("bench",{"question":"Should open-source projects prioritize thorough documentation over new features when resources are limited?"}),
@@ -124,21 +96,51 @@ jobs:
               verify()
               chain,user=state()
               if stop in user["completed"]: continue
-              if user.get("current_attempt") or type(user.get("attempts_left_today")) is not int or user["attempts_left_today"]<=0:
-                  raise SystemExit("Existing attempt or no available attempts")
-              attempt=api("trials/attempts/",{"trial":stop,"input":payload,"sender":wallet.address})
-              a=attempt.get("attempt") if isinstance(attempt.get("attempt"),dict) else attempt
+              current=user.get("current_attempt")
+              if current:
+                  # Only resume the known pre-fee SDK failure, with no pending nonce,
+                  # unchanged reported starting balance and no recorded broadcast hash.
+                  if stop!="ask" or not isinstance(current,dict) or str(current.get("id"))!="1896":
+                      raise SystemExit("Existing attempt must be resolved before any new write")
+                  previous=api("trials/attempts/1896/")
+                  a=previous.get("attempt") if isinstance(previous.get("attempt"),dict) else previous
+                  if a.get("status")!="signing" or a.get("tx_hash") or a.get("transaction_hash") or a.get("trial")!="ask":
+                      raise SystemExit("Existing attempt no longer safe to resume")
+                  if rpc("eth_getBalance",[wallet.address,"latest"])!=10*10**18 or w3.eth.get_transaction_count(wallet.address,"latest")!=1 or w3.eth.get_transaction_count(wallet.address,"pending")!=1:
+                      raise SystemExit("Wallet changed since recovery inspection; no automatic resume")
+                  print("Resuming existing attempt 1896; no duplicate start",flush=True)
+              else:
+                  if type(user.get("attempts_left_today")) is not int or user["attempts_left_today"]<=0:
+                      raise SystemExit("No available attempts")
+                  attempt=api("trials/attempts/",{"trial":stop,"input":payload,"sender":wallet.address})
+                  a=attempt.get("attempt") if isinstance(attempt.get("attempt"),dict) else attempt
               aid=str(a.get("id",""))
               if not re.fullmatch(r"[0-9]{1,20}",aid): raise SystemExit("Attempt ID missing; no retry")
-              print("Created",stop,"attempt",aid,flush=True)
+              if str(a.get("sender","")).lower()!=wallet.address.lower() or str(a.get("chain_id"))!="61997" or a.get("trial")!=stop:
+                  raise SystemExit("Attempt sender, network or stop mismatch")
+              print("Processing",stop,"attempt",aid,flush=True)
               address=a.get("contract_address");method=a.get("method");args=a.get("args")
               if not isinstance(address,str) or not re.fullmatch(r"0x[0-9a-fA-F]{40}",address) or not isinstance(method,str) or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,99}",method) or not isinstance(args,list) or not all(isinstance(x,str) for x in args):
-                  api("trials/attempts/"+aid+"/cancel/",{})
-                  raise SystemExit("Unexpected official contract call; cancelled before broadcasting")
+                  raise SystemExit("Unexpected official contract call; no broadcast")
               try:
-                  tx=client.write_contract(address=address,function_name=method,args=args,value=0)
+                  quote=client.estimate_transaction_fees_for_write(address=address,function_name=method,args=args,value=0)
+                  fee=int(quote["feeValue"])
+                  if fee<0 or fee>max_fee or fee>rpc("eth_getBalance",[wallet.address,"latest"]):
+                      raise SystemExit("Fee exceeds test GEN safety cap; no broadcast")
+                  if not quote.get("distribution"): raise SystemExit("Missing fee distribution; no broadcast")
+                  print("Test GEN fee deposit quote (wei):",fee,flush=True)
               except Exception as exc:
-                  print("SDK write failed:",type(exc).__name__,flush=True)
+                  print("Fee estimation failed:",type(exc).__name__,safe_reason(exc),flush=True)
+                  raise SystemExit("No broadcast; inspect attempt before retry")
+              # Confirm the same attempt is still pending and hashless after estimation.
+              check=api("trials/attempts/"+aid+"/")
+              check=check.get("attempt") if isinstance(check.get("attempt"),dict) else check
+              if check.get("status")!="signing" or check.get("tx_hash") or check.get("transaction_hash"):
+                  raise SystemExit("Attempt changed after quote; no broadcast")
+              try:
+                  tx=client.write_contract(address=address,function_name=method,args=args,value=0,fees={"distribution":quote["distribution"],"feeValue":fee})
+              except Exception as exc:
+                  print("SDK write failed:",type(exc).__name__,safe_reason(exc),flush=True)
                   raise SystemExit("Broadcast outcome uncertain; inspect attempt before retry or cancellation")
               tx=tx if isinstance(tx,str) else ("0x"+bytes(tx).hex() if isinstance(tx,bytes) else "")
               if not re.fullmatch(r"0x[0-9a-fA-F]{64}",tx):
