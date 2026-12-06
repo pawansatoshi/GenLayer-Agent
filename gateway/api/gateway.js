@@ -55,14 +55,35 @@ function send(res,status,body) {
 }
 function bad(res,err,status=400){return send(res,status,{error:err});}
 function body(req) {
-  if(typeof req.body==='string') {
-    if(req.body.length>16000) throw Error('body');
-    if(String(req.headers['content-type']).includes('application/x-www-form-urlencoded'))
-      return Object.fromEntries(new URLSearchParams(req.body));
-    return JSON.parse(req.body);
+  const raw=Buffer.isBuffer(req.body)?req.body.toString('utf8'):req.body;
+  if(typeof raw==='string') {
+    if(Buffer.byteLength(raw)>16000) throw Error('body');
+    if(String(req.headers['content-type']).toLowerCase().includes('application/x-www-form-urlencoded')) {
+      const params=new URLSearchParams(raw);
+      const result=Object.create(null);
+      for(const [k,v] of params) {
+        if(Object.hasOwn(result,k)) throw Error('duplicate form field');
+        result[k]=v;
+      }
+      return result;
+    }
+    return JSON.parse(raw);
   }
-  if(req.body && typeof req.body==='object' && !Array.isArray(req.body) && JSON.stringify(req.body).length<=16000) return req.body;
+  if(raw instanceof URLSearchParams) return body({...req,body:raw.toString()});
+  if(raw && typeof raw==='object' && !Array.isArray(raw) && JSON.stringify(raw).length<=16000) return raw;
   return {};
+}
+const flowCookieName=flow=>'__Host-genlayer_csrf_'+flow.slice(0,24);
+function flowCookie(req,flow) {
+  if(!safeToken(flow)) return null;
+  const prefix=flowCookieName(flow)+'=';
+  const matches=String(req.headers.cookie||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(prefix));
+  if(matches.length!==1) return null;
+  const value=matches[0].slice(prefix.length);
+  return safeToken(value)?value:null;
+}
+function setFlowCookie(res,flow,value,ttl) {
+  res.setHeader('Set-Cookie',flowCookieName(flow)+'='+value+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age='+ttl);
 }
 function validRequest(q,c) {
   return q.client_id===CLIENT && q.redirect_uri===REDIRECT &&
@@ -140,15 +161,18 @@ async function handler(req,res) {
       // no-referrer can cause browsers to serialize a form POST Origin as null.
       // Send only the origin, never the OAuth query string, and still require same-origin POST.
       res.setHeader('Referrer-Policy','strict-origin');
-      res.setHeader('Set-Cookie','__Host-genlayer_csrf='+csrf+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age='+LOGIN_TTL);
+      setFlowCookie(res,flow,csrf,LOGIN_TTL);
       res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
       res.status(200).setHeader('Content-Type','text/html; charset=utf-8');
-      return res.end('<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><title>GenLayer owner access</title><style>body{font:16px system-ui;max-width:420px;margin:60px auto;padding:24px}input,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin:10px 0}</style><h1>Connect Agent 698</h1><p>Authorize ChatGPT to read your GenLayer status and GLP receipts. No transactions are allowed.</p><form method="post" action="/authorize"><input type="hidden" name="flow" value="'+flow+'"><label>Gateway owner code<input type="password" name="owner_code" required autocomplete="current-password" maxlength="128"></label><button>Authorize read-only access</button></form><p>Use your separate gateway owner code, not your GenLayer API key.</p></html>');
+      return res.end('<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><title>GenLayer owner access</title><style>body{font:16px system-ui;max-width:420px;margin:60px auto;padding:24px}input,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin:10px 0}</style><h1>Connect Agent 698</h1><p>Authorize ChatGPT to read your GenLayer status and GLP receipts. No transactions are allowed.</p><form method="post" action="/authorize" enctype="application/x-www-form-urlencoded"><input type="hidden" name="flow" value="'+flow+'"><label>Gateway owner code<input type="password" name="owner_code" required autocomplete="current-password" maxlength="128"></label><button>Authorize read-only access</button></form><p>Use your separate gateway owner code, not your GenLayer API key.</p></html>');
     }
     if(route==='authorize'&&req.method==='POST'){
-      const q=body(req),cookie=String(req.headers.cookie||'').match(/(?:^|;\s*)__Host-genlayer_csrf=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
       if(req.headers.origin!==c.origin)return bad(res,'login_origin_invalid_restart_from_chatgpt',403);
-      if(!safeToken(q.flow)||!cookie)return bad(res,'login_session_missing_restart_from_chatgpt',403);
+      let q;
+      try { q=body(req); } catch { return bad(res,'login_form_invalid_restart_from_chatgpt',400); }
+      if(!safeToken(q.flow))return bad(res,'login_form_missing_restart_from_chatgpt',403);
+      const cookie=flowCookie(req,q.flow);
+      if(!cookie)return bad(res,'login_cookie_missing_enable_site_cookies_restart_from_chatgpt',403);
       if(!await rate(c,'owner-login',8,60))return bad(res,'login_rate_limited',429);
       const f=await get(c,'flow',q.flow);
       if(!f||!eq(f.csrf,digest(cookie)))return bad(res,'login_session_expired_restart_from_chatgpt',403);
@@ -156,7 +180,7 @@ async function handler(req,res) {
       if(!await get(c,'flow',q.flow,true))return bad(res,'invalid_request');
       const code=rand();await put(c,'code',code,{challenge:f.challenge,client:CLIENT,redirect:REDIRECT,resource:c.resource,scope:SCOPE},120);
       const u=new URL(REDIRECT);u.searchParams.set('code',code);u.searchParams.set('state',f.state);u.searchParams.set('iss',c.origin);
-      res.setHeader('Set-Cookie','__Host-genlayer_csrf=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');
+      setFlowCookie(res,q.flow,'',0);
       res.setHeader('Location',u.href);return res.status(303).end();
     }
     if(route==='token'&&req.method==='POST') {
@@ -198,4 +222,4 @@ async function handler(req,res) {
   }catch{return bad(res,'service_unavailable',503);}
 }
 module.exports=handler;
-module.exports._test={config,validRequest,digest,pkceVerifier,eq,receipt,tools};
+module.exports._test={config,validRequest,digest,pkceVerifier,eq,receipt,tools,body,flowCookie,flowCookieName,setFlowCookie};
