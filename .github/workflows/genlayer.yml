@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Install pinned public RPC client
+        run: python3 -m pip install --disable-pip-version-check 'web3==7.14.0'
       - name: Inspect linked-wallet mission instructions
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
@@ -134,14 +136,36 @@ jobs:
           for name in ("pnp-ethpq","argue-fun","taskmarket-internet-court"):
               print("PARTNER_STATUS",name)
               report(call("agents/tasks/"+name+"/"))
-          for name,url in (("argue-own-wallet","https://argue.fun/references/own-wallet.md"),("argue-contracts","https://argue.fun/references/contracts.md"),("argue-verification","https://argue.fun/references/verification.md")):
-              try:
-                  req=urllib.request.Request(url,headers={"Accept":"text/plain,text/markdown"})
-                  with urllib.request.urlopen(req,timeout=20) as res:
-                      raw=res.read(150000).decode()
-                  print("GUIDE_BEGIN",name)
-                  print(raw[:50000])
-                  print("GUIDE_END",name)
-              except (OSError,ValueError):
-                  print("Guide unavailable",name)
+          # Public, read-only prerequisites for the partner tasks.
+          address="0x804d703372A070525A8a8c633E98A87e2B52e3B4"
+          linked=data.get("agent") or {}
+          if str(linked.get("address") or linked.get("wallet_address","")).lower()!=address.lower():
+              raise SystemExit("Wallet mismatch")
+          def rpc_read(url,method,params):
+              req=urllib.request.Request(url,data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(),headers={"Content-Type":"application/json","User-Agent":"GenLayer-Agent-698/1.0","Accept":"application/json"})
+              with opener.open(req,timeout=20) as res: out=json.load(res)
+              v=out.get("result")
+              if not isinstance(v,str) or not v.startswith("0x"):
+                  raise ValueError("RPC read unavailable")
+              return int(v,16)
+          # Use the official SDK Web3 transport for Studio, installed in a separate step.
+          from web3 import Web3, HTTPProvider
+          stable=Web3(HTTPProvider("https://studio.genlayer.com/api",request_kwargs={"timeout":20,"allow_redirects":False}))
+          try:
+              cid=stable.eth.chain_id
+              print("PNP Studionet chain:",cid)
+              if cid!=61999: raise ValueError("Unexpected chain")
+              print("PNP Studionet balance wei:",stable.eth.get_balance(address))
+          except Exception as e:
+              print("PNP public balance unavailable:",type(e).__name__)
+          try:
+              base="https://mainnet.base.org"
+              if rpc_read(base,"eth_chainId",[])!=8453: raise ValueError("Unexpected Base network")
+              print("Base native balance wei:",rpc_read(base,"eth_getBalance",[address,"latest"]))
+              for name,token in (("ARGUE","0x7FFd8f91b0b1b5c7A2E6c7c9efB8Be0A71885b07"),("LockedARGUE","0x2FA376c24d5B7cfAC685d3BB6405f1af9Ea8EE40")):
+                  calldata="0x70a08231"+address[2:].lower().rjust(64,"0")
+                  print(name,"balance base units:",rpc_read(base,"eth_call",[{"to":token,"data":calldata},"latest"]))
+          except Exception as e:
+              print("Argue public balance unavailable:",type(e).__name__)
+          print("No partner write, claim, or payment performed")
           PY
