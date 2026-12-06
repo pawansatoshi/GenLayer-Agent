@@ -204,4 +204,13 @@ jobs:
               print(guide[:28000])
               print("TASKMARKET_GUIDE_END")
           except Exception as e: print("TASKMARKET_GUIDE_ERROR",type(e).__name__)
+          # Public policy metadata only; no wallet signature or acceptance.
+          try:
+              req=urllib.request.Request("https://api.taskmarket.dev/api/legal/current",headers={"Accept":"application/json"})
+              with opener.open(req,timeout=20) as res: legal=json.load(res)
+              print("TASKMARKET_LEGAL_CURRENT",json.dumps(legal,ensure_ascii=True)[:16000],flush=True)
+          except urllib.error.HTTPError as e:
+              print("TASKMARKET_LEGAL_HTTP",e.code,flush=True)
+          except Exception as e:
+              print("TASKMARKET_LEGAL_ERROR",type(e).__name__,flush=True)
           PY
