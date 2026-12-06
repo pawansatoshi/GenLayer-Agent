@@ -77,24 +77,37 @@ jobs:
                       if isinstance(value, str) and value in known:
                           print("Available mission:", value)
                           break
-          # Discover only documented workflow step metadata, not private response data.
-          for task in tasks:
-              if not isinstance(task, dict):
-                  continue
-              if "wizard" not in [task.get(k) for k in ("id", "slug", "task_id", "task", "key")]:
-                  continue
-              print("Wizard metadata field names:", sorted(str(k) for k in task))
-              steps = task.get("steps")
-              # Portal task steps are service instructions; redact any credential or
-              # user-specific URL data. No raw account profile or receipt is logged.
-              import re
-              def clean(v):
-                  s = str(v).replace(key, "[REDACTED]")
-                  s = re.sub(r"(?i)(bearer\\s+)[^\\s,;]+", r"\\1[REDACTED]", s)
-                  s = re.sub(r"0x[0-9a-fA-F]{40,}", "[HEX REDACTED]", s)
-                  s = re.sub(r"(https?://[^\\s\"']+)\\?[^\\s\"']+", r"\\1", s)
-                  return s[:18000]
-              print("Wizard task instructions:", clean(json.dumps(steps, ensure_ascii=True)))
+          # Check Wizard eligibility and discover response shape without submitting.
+          if any(isinstance(t, dict) and t.get("key") == "wizard" for t in tasks):
+              wizard_req = urllib.request.Request(
+                  "https://portal-admin.genlayer.foundation/api/v1/wizard/",
+                  headers={"Authorization": "Bearer " + key, "Accept": "application/json"},
+              )
+              try:
+                  with urllib.request.build_opener(NoRedirect()).open(wizard_req, timeout=60) as res:
+                      wizard = json.load(res)
+              except urllib.error.HTTPError as exc:
+                  raise SystemExit(f"Wizard status HTTP {exc.code}; no mission submitted")
+              user = wizard.get("user") or {}
+              print("Wizard status fields:", sorted(wizard.keys()))
+              print("Wizard user fields:", sorted(user.keys()))
+              for label, value in (
+                  ("Wizard active", wizard.get("is_active")),
+                  ("Attempts left today", user.get("attempts_left_today")),
+                  ("Bounty already won", user.get("bounty_won")),
+              ):
+                  print(label + ":", value if type(value) in (bool, int) else "unverified")
+              chain = wizard.get("chain")
+              print("Chain fields:", sorted(chain.keys()) if isinstance(chain, dict) else "not an object")
+              for field in ("attempts", "recent_attempts", "current_attempt", "pending_attempt", "latest_attempt", "last_attempt"):
+                  for scope in (wizard, user):
+                      v = scope.get(field)
+                      if isinstance(v, list):
+                          print(field + " count:", len(v))
+                          if v and isinstance(v[0], dict):
+                              print(field + " record fields:", sorted(v[0].keys()))
+                      elif isinstance(v, dict):
+                          print(field + " fields:", sorted(v.keys()))
           print("Recent receipt count:", len(data.get("receipts") or []))
           print("Read-only check complete; no mission submitted")
           PY
