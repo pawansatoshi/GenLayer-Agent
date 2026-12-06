@@ -134,4 +134,15 @@ jobs:
           for name in ("pnp-ethpq","argue-fun","taskmarket-internet-court"):
               print("PARTNER_STATUS",name)
               report(call("agents/tasks/"+name+"/"))
+          # Public instructions only: no portal authorization headers sent to partner hosts.
+          for name,url in (("argue","https://argue.fun/skill.md"),("taskmarket","https://taskmarket.dev/skill.md")):
+              try:
+                  req=urllib.request.Request(url,headers={"Accept":"text/plain,text/markdown"})
+                  with urllib.request.urlopen(req,timeout=20) as res:
+                      raw=res.read(120000).decode()
+                  print("PARTNER_GUIDE_BEGIN",name)
+                  print(raw[:28000])
+                  print("PARTNER_GUIDE_END",name)
+              except (OSError,ValueError):
+                  print("Partner guide unavailable",name)
           PY
