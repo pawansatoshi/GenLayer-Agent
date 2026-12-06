@@ -29,7 +29,7 @@ jobs:
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
                   target = urllib.parse.urlsplit(newurl)
-                  if (target.scheme == 'https' and target.netloc == 'points-admin.genlayer.foundation'
+                  if (target.scheme == 'https' and target.netloc == 'portal-admin.genlayer.foundation'
                           and target.path.startswith('/api/v1/') and not target.query and not target.fragment):
                       return super().redirect_request(req, fp, code, msg, headers, newurl)
                   return None
@@ -37,8 +37,10 @@ jobs:
           key = os.environ.get("GENLAYER_PORTAL_API_KEY")
           if not key:
               raise SystemExit("Missing repository secret")
+          # The original official endpoint returned a verified HTTPS 301 to this exact
+          # endpoint on the official documentation host. Never forward off this host.
           req = urllib.request.Request(
-              "https://points-admin.genlayer.foundation/api/v1/agents/me/",
+              "https://portal-admin.genlayer.foundation/api/v1/agents/me/",
               headers={"Authorization": "Bearer " + key, "Accept": "application/json"},
           )
           try:
