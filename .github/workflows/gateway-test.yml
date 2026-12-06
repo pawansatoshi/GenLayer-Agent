@@ -1,0 +1,19 @@
+name: GenLayer OAuth gateway tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['gateway/**', '.github/workflows/gateway-test.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run gateway tests
+        working-directory: gateway
+        run: node --test test/gateway.test.cjs
