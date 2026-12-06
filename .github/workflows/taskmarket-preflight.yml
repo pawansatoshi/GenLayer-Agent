@@ -23,13 +23,27 @@ jobs:
           test "$(npm view @lucid-agents/taskmarket@1.57.1 dist.integrity)" = 'sha512-UgyYVq3PYd0+TBtbNJK4pok2vLrr1HboekM3r2Vd5JR5255AlR45U3WcbMwCozNebboIQhI8OV+jcaA9C97FRA=='
           npm install --global --ignore-scripts @lucid-agents/taskmarket@1.57.1
           test "$(taskmarket --version)" = '1.57.1'
+          npm view @lucid-agents/taskmarket version
           taskmarket --network tempo wallet import --help
+          # Inspect installed CLI source for documented device registration behavior.
+          ROOT="$(npm root -g)/@lucid-agents/taskmarket"
+          python3 - "$ROOT" <<'PY'
+          import pathlib,sys,re
+          root=pathlib.Path(sys.argv[1])
+          for p in root.rglob("*.js"):
+              if "node_modules" in p.relative_to(root).parts: continue
+              if p.stat().st_size>10000000: continue
+              t=p.read_text(errors="ignore")
+              for needle in ("Device registration failed","devices.register"):
+                  at=t.find(needle)
+                  if at>=0: print("CLI_SOURCE",p.name,needle,t[max(0,at-1800):at+600])
+          PY
           taskmarket --network tempo task create --help
       - name: Existing public wallet preflight
         run: |
           taskmarket --network tempo wallet balance --address 0x804d703372A070525A8a8c633E98A87e2B52e3B4
       - name: Initialize existing wallet through documented import and check policy
-        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Inspect sanitized Taskmarket upstream response and validate existing wallet key format'
+        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Inspect exact device registration schema and current CLI release'
         env:
           TASKMARKET_IMPORT_KEY: ${{ secrets.GENLAYER_AGENT_WALLET_PRIVATE_KEY }}
         run: |
@@ -91,6 +105,14 @@ jobs:
                   # Only report recognizable public error metadata, not arbitrary body text.
                   print("HTTP_CODES",re.findall(r"\b(?:400|401|403|404|409|422|429|500|502|503|504)\b",error))
                   print("ERROR_PREFIX",error[:240])
+                  # Parse nested Zod issues and emit field paths and validation rules only.
+                  try:
+                      upstream=json.loads(str(x.get("error") or "").split("): ",1)[1])
+                      issues=upstream.get("error")
+                      if isinstance(issues,str): issues=json.loads(issues)
+                      for issue in issues if isinstance(issues,list) else []:
+                          print("VALIDATION_ISSUE",json.dumps({k:issue[k] for k in ("code","path","expected","minimum","maximum","origin","format") if k in issue}))
+                  except (ValueError,IndexError,TypeError): print("VALIDATION_PARSE_UNAVAILABLE")
                   for d in (x,x.get("data") or {},x.get("next") or {}):
                       for k in ("documents","policies"):
                           for doc in d.get(k) or []:
