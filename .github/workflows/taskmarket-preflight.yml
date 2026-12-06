@@ -6,43 +6,81 @@ on:
     paths: ['.github/workflows/taskmarket-preflight.yml']
 permissions:
   contents: read
+concurrency:
+  group: genlayer-698-taskmarket
+  cancel-in-progress: false
 jobs:
   inspect:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Install official CLI in isolated runner without secrets
+      - name: Verify and install pinned CLI
         run: |
-          npm view @lucid-agents/taskmarket version dist.integrity
-          npm install --global --ignore-scripts @lucid-agents/taskmarket@latest
-          taskmarket --version
-      - name: Check public API using first-party CLI (no wallet import, acceptance or payment)
+          set -euo pipefail
+          test "$(npm view @lucid-agents/taskmarket@1.57.1 dist.integrity)" = 'sha512-UgyYVq3PYd0+TBtbNJK4pok2vLrr1HboekM3r2Vd5JR5255AlR45U3WcbMwCozNebboIQhI8OV+jcaA9C97FRA=='
+          npm install --global --ignore-scripts @lucid-agents/taskmarket@1.57.1
+          test "$(taskmarket --version)" = '1.57.1'
+          taskmarket --network tempo wallet import --help
+          taskmarket --network tempo task create --help
+      - name: Existing public wallet preflight
         run: |
+          taskmarket --network tempo wallet balance --address 0x804d703372A070525A8a8c633E98A87e2B52e3B4
+      - name: Initialize existing wallet through documented import and check policy
+        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Initialize existing Taskmarket wallet and inspect legal gate without assent'
+        env:
+          TASKMARKET_IMPORT_KEY: ${{ secrets.GENLAYER_AGENT_WALLET_PRIVATE_KEY }}
+          TASKMARKET_API_URL: https://api.taskmarket.dev
+        run: |
+          set -euo pipefail
+          umask 077
           export HOME="$(mktemp -d)"
-          taskmarket --network tempo legal status || true
-          taskmarket --network tempo wallet balance --address 0x804d703372A070525A8a8c633E98A87e2B52e3B4 || true
-          taskmarket --network tempo task list --limit 1 || true
-      - name: Inspect official public legal metadata and status classification
-        run: |
-          python3 - <<'PY'
-          import urllib.request, urllib.error, json
-          for url in ("https://api.taskmarket.dev/api/legal/current", "https://api.taskmarket.dev/openapi.json", "https://docs.taskmarket.dev/skill.md"):
-              try:
-                  req=urllib.request.Request(url,headers={"Accept":"application/json" if "api.taskmarket.dev" in url else "text/plain"})
-                  with urllib.request.urlopen(req,timeout=20) as res:
-                      print("PUBLIC_STATUS",url,res.status)
-                      if url.endswith("/legal/current"):
-                          print("LEGAL_METADATA",res.read(16000).decode())
-              except urllib.error.HTTPError as e:
-                  print("PUBLIC_STATUS",url,e.code)
-                  print("CONTENT_TYPE",e.headers.get("Content-Type"))
-                  try:
-                      data=json.loads(e.read(10000))
-                      print("ERROR_CLASS",data.get("code"),data.get("error"),data.get("taskmarket"))
-                  except (ValueError,TypeError):
-                      print("Non-JSON error; access policy not identified")
-              except OSError as e: print("READ_ERROR",type(e).__name__)
+          trap 'rm -rf "$HOME"' EXIT
+          if [[ -z "$TASKMARKET_IMPORT_KEY" ]]; then echo 'Missing existing wallet secret'; exit 1; fi
+          # No --yes, no interactive assent, no paid actions, no credential artifacts.
+          set +e
+          timeout 45s taskmarket --network tempo wallet import </dev/null >"$HOME/import.out" 2>"$HOME/import.err"
+          result=$?
+          set -e
+          unset TASKMARKET_IMPORT_KEY
+          echo "IMPORT_EXIT=$result"
+          python3 - "$HOME/import.out" <<'PY'
+          import json,sys
+          try:
+              x=json.load(open(sys.argv[1]))
+              print("IMPORT_OK",x.get("ok"))
+              print("IMPORT_CODE",x.get("code"))
+          except (OSError,ValueError): print("IMPORT_JSON_UNAVAILABLE")
           PY
+          if [[ ! -f "$HOME/.taskmarket/keystore.json" ]]; then echo 'KEYSTORE_NOT_CREATED'; exit 1; fi
+          chmod 600 "$HOME/.taskmarket/keystore.json"
+          taskmarket --network tempo address >"$HOME/address.out"
+          python3 - "$HOME/address.out" <<'PY'
+          import json,sys
+          s=open(sys.argv[1]).read().strip()
+          try:
+              x=json.loads(s); d=x.get("data") or {}; s=d.get("address") or x.get("address") or ""
+          except ValueError: pass
+          if s.lower()!="0x804d703372a070525a8a8c633e98a87e2b52e3b4": raise SystemExit("Wallet mismatch")
+          print("EXISTING_WALLET_CONFIRMED")
+          PY
+          set +e
+          taskmarket --network tempo legal status >"$HOME/legal.out" 2>"$HOME/legal.err"
+          result=$?
+          set -e
+          echo "LEGAL_EXIT=$result"
+          python3 - "$HOME/legal.out" <<'PY'
+          import json,sys
+          try:
+              x=json.load(open(sys.argv[1]))
+              d=x.get("data") or {}
+              print("LEGAL_OK",x.get("ok"),"CODE",x.get("code"))
+              for k in ("accepted","enforcementEnabled","bundleVersion","bundleDigest","status"):
+                  if k in d: print("LEGAL",k,d[k])
+              for doc in d.get("documents") or []:
+                  print("POLICY",doc.get("title"),doc.get("version"),doc.get("url"))
+          except (OSError,ValueError): print("LEGAL_JSON_UNAVAILABLE")
+          PY
+          echo 'No acceptance signed and no payment attempted. Ephemeral keystore removed on exit.'
