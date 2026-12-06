@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   odyssey:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Execute linked wallet free Odyssey on verified Studio Next')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Resume funded Agent 698 free Odyssey after owner faucet claim')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -70,19 +70,16 @@ jobs:
           verify()
           chain,user=state()
           if user.get("current_attempt"): raise SystemExit("Existing attempt in flight; no new attempt")
-          if rpc("eth_chainId",[])!=61997: raise SystemExit("RPC chain mismatch")
-          balance=rpc("eth_getBalance",[wallet.address,"latest"])
-          print("Initial test GEN balance (wei):",balance,flush=True)
-          if balance==0:
-              if chain.get("faucet_available") is not True: raise SystemExit("Free faucet unavailable")
-              api("trials/fund/",{"address":wallet.address})
-              print("Free test GEN faucet request accepted",flush=True)
-              for _ in range(6):
-                  balance=rpc("eth_getBalance",[wallet.address,"latest"])
-                  if balance>0: break
-                  time.sleep(5)
-              print("Funded test GEN balance (wei):",balance,flush=True)
-              if balance<=0: raise SystemExit("Test GEN not yet credited")
+          # The owner reports funding the wallet manually. Never request additional funding.
+          try:
+              cid=rpc("eth_chainId",[])
+              if cid!=61997: raise SystemExit("RPC chain mismatch")
+              balance=rpc("eth_getBalance",[wallet.address,"latest"])
+          except urllib.error.HTTPError as exc:
+              print("Canonical Studio RPC HTTP",exc.code,"before any write",flush=True)
+              raise SystemExit("Studio RPC access blocked; no attempt or funds used")
+          print("Verified test GEN balance (wei):",balance,flush=True)
+          if balance<=0: raise SystemExit("No confirmed Test GEN balance; no write")
           client=create_client(chain=studio_devnet,account=wallet)
           moves=[
             ("ask",{"source":"wikipedia:Ethereum","question":"What is the purpose of the Ethereum Virtual Machine according to the article?"}),
