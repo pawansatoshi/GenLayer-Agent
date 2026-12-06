@@ -1,6 +1,9 @@
 name: Link existing GenLayer Agent 698 wallet
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/link-agent-wallet.yml']
 permissions:
   contents: read
 concurrency:
@@ -8,6 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   link:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Link existing Agent 698 wallet once with owner-provided secrets')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
