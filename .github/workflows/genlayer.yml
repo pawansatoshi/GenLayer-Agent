@@ -114,6 +114,13 @@ jobs:
               slug = task.get("key") if isinstance(task, dict) else None
               if isinstance(slug, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", slug):
                   print("Listed task:", slug)
+          for task in tasks:
+              if isinstance(task, dict) and task.get("key") == "odyssey":
+                  s = json.dumps(task.get("stops"), ensure_ascii=True).replace(key, "[REDACTED]")
+                  s = re.sub(r"0x[0-9a-fA-F]{40,}", "[HEX REDACTED]", s)
+                  s = re.sub(r"\?[^\s\"']+", "[QUERY REDACTED]", s)
+                  print("Odyssey stop schemas:", s[:12000])
+                  print("Odyssey GLP:", task.get("reward_glp") if type(task.get("reward_glp")) in (int, float) else "unverified")
           if any(isinstance(t, dict) and t.get("key") == "odyssey" for t in tasks):
               try:
                   trial = get("trials/")
@@ -126,6 +133,8 @@ jobs:
                   print("Odyssey attempts left:", owner.get("attempts_left_today"))
                   print("Odyssey completed count:", len(owner.get("completed") or []))
                   print("Odyssey chain:", (trial.get("chain") or {}).get("name"))
+                  print("Odyssey active:", trial.get("is_active") is True)
+                  print("Odyssey in-flight:", bool(owner.get("current_attempt")))
                   for field in ("trials", "stops"):
                       v = trial.get(field)
                       if isinstance(v, (list, dict)):
