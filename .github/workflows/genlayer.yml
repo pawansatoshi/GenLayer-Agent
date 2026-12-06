@@ -185,4 +185,16 @@ jobs:
               print("Argue public balance unavailable:",type(e).__name__)
           print("No partner write, claim, or payment performed")
           print("Current partner prerequisites rechecked after owner deposit; read only")
+          # Check Tempo OUSD on the linked wallet, no payment or signature.
+          try:
+              tempo=Web3(HTTPProvider("https://rpc.tempo.xyz",request_kwargs={"timeout":20,"allow_redirects":False}))
+              cid=tempo.eth.chain_id
+              print("TEMPO_CHAIN",cid,flush=True)
+              if cid!=4217: raise ValueError("Unexpected network")
+              token=Web3.to_checksum_address("0x20c0000000000000000000006a37da5c996874be")
+              abi=[{"type":"function","name":"balanceOf","stateMutability":"view","inputs":[{"name":"owner","type":"address"}],"outputs":[{"type":"uint256"}]}]
+              amount=tempo.eth.contract(address=token,abi=abi).functions.balanceOf(Web3.to_checksum_address(address)).call()
+              print("TEMPO_OUSD_BASE_UNITS",amount,flush=True)
+          except Exception as e:
+              print("TEMPO_READ_ERROR",type(e).__name__,flush=True)
           PY
