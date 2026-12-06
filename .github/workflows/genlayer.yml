@@ -24,10 +24,14 @@ jobs:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
         run: |
           python3 - <<'PY'
-          import os, json, re, urllib.request, urllib.error
+          import os, json, urllib.request, urllib.error, urllib.parse
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  target = urllib.parse.urlsplit(newurl)
+                  if (target.scheme == 'https' and target.netloc == 'points-admin.genlayer.foundation'
+                          and target.path.startswith('/api/v1/') and not target.query and not target.fragment):
+                      return super().redirect_request(req, fp, code, msg, headers, newurl)
                   return None
 
           key = os.environ.get("GENLAYER_PORTAL_API_KEY")
@@ -41,6 +45,15 @@ jobs:
               with urllib.request.build_opener(NoRedirect()).open(req, timeout=60) as res:
                   data = json.load(res)
           except urllib.error.HTTPError as exc:
+              if exc.code in (301, 302, 303, 307, 308):
+                  loc = urllib.parse.urlsplit(urllib.parse.urljoin(req.full_url, exc.headers.get("Location", "")))
+                  # Never print a query, fragment, userinfo, or arbitrary path.
+                  if loc.hostname in ("points-admin.genlayer.foundation", "portal-admin.genlayer.foundation"):
+                      print("Redirect host:", loc.hostname)
+                      print("Redirect HTTPS:", loc.scheme == "https")
+                      print("Redirect expected status path:", loc.path.rstrip("/") == "/api/v1/agents/me")
+                  else:
+                      print("Redirect to unapproved host blocked")
               raise SystemExit(f"Portal HTTP {exc.code}; no mission submitted")
           except (OSError, ValueError):
               raise SystemExit("Portal connection or response error; no mission submitted")
