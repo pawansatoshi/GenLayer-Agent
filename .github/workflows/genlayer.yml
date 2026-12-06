@@ -20,12 +20,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Verify agent and check or execute authorized managed Odyssey stops
+      - name: Verify Agent 698, inspect mission status and diagnose existing attempt
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
         run: |
           python3 - <<'PY'
-          import os, json, time, re, urllib.request, urllib.error
+          import os, json, re, urllib.request, urllib.error
 
           BASE = "https://portal-admin.genlayer.foundation/api/v1/"
           EXPECTED = "698"
@@ -39,13 +39,12 @@ jobs:
 
           opener = urllib.request.build_opener(NoRedirect())
 
-          def call(path, payload=None):
+          def call(path):
               req = urllib.request.Request(
                   BASE + path,
-                  data=None if payload is None else json.dumps(payload).encode(),
                   headers={"Authorization": "Bearer " + key,
                            "Accept": "application/json", "Content-Type": "application/json"},
-                  method="GET" if payload is None else "POST")
+                  method="GET")
               try:
                   with opener.open(req, timeout=45) as res:
                       return json.load(res)
@@ -120,66 +119,52 @@ jobs:
           receipt_status(data)
           print("Wizard currently listed:", "wizard" in listed)
 
-          event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
-          authorized = (
-              os.environ.get("GITHUB_EVENT_NAME") == "push"
-              and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
-              and (event.get("head_commit") or {}).get("message") ==
-                  "Execute authorized free Odyssey stops once for Agent 698"
-          )
-          if "odyssey" not in listed:
-              print("Odyssey unavailable; no submission")
-              raise SystemExit(0)
-          trial, user, done = trial_status()
-          if not authorized:
-              print("Read-only mode; no submissions")
-              raise SystemExit(0)
-          if user.get("current_attempt") or user.get("recent_attempts") or done:
-              raise SystemExit("Prior Odyssey activity detected; inspect before submitting")
-          moves = [
-              ("ask", {"source": "wikipedia:Ethereum",
-                       "question": "According to the article, what is the purpose of the Ethereum Virtual Machine?"}),
-              ("bench", {"question": "Should open-source projects prioritize thorough documentation over new features when development resources are limited?"}),
-              ("court", {"case_id": "haiku", "side": "claimant",
-                         "evidence": "The agreement required a haiku about GenLayer. A limerick is a different poetic form, typically five lines with a rhyme scheme, rather than a three-line haiku. Even if the topic was correct, Agent B did not deliver the agreed format. Agent A's claim should be upheld."})
-          ]
-          for stop, payload in moves:
-              data = verify()
-              if not any(isinstance(t, dict) and t.get("key") == "odyssey" for t in data.get("tasks") or []):
-                  print("Odyssey no longer listed; stopped")
-                  break
+          # Read only: no new task submission is permitted in this monitor.
+          if "odyssey" in listed:
               trial, user, done = trial_status()
-              if stop in done:
-                  continue
-              if trial.get("is_active") is not True or user.get("current_attempt"):
-                  raise SystemExit("Inactive or existing in-flight attempt; stopped")
-              if type(user.get("attempts_left_today")) is not int or user["attempts_left_today"] <= 0:
-                  raise SystemExit("No verified attempts remaining")
-              if (trial.get("chain") or {}).get("name") != "Studio Next":
-                  raise SystemExit("Expected Studio Next network not verified")
-              print("Submitting one managed Studio stop:", stop, flush=True)
-              attempt = call("trials/attempts/", {"trial": stop, "input": payload})
+              current = user.get("current_attempt")
+              if isinstance(current, dict):
+                  report(current)
+              print("Odyssey recent attempt count:", len(user.get("recent_attempts") or []))
+              print("Studio faucet available:", (trial.get("chain") or {}).get("faucet_available") is True)
+          try:
+              attempt = call("trials/attempts/1434/")
               if isinstance(attempt.get("attempt"), dict):
                   attempt = attempt["attempt"]
+              print("Existing Odyssey attempt diagnostic")
               report(attempt)
-              aid = aid_of(attempt)
-              if not aid:
-                  raise SystemExit("Attempt ID unavailable; do not resubmit")
-              for i in range(7):
-                  state = attempt.get("status") or attempt.get("state")
-                  if state not in ("signing", "submitted"):
-                      break
-                  time.sleep(15)
-                  attempt = call("trials/attempts/" + aid + "/")
-                  if isinstance(attempt.get("attempt"), dict):
-                      attempt = attempt["attempt"]
-                  report(attempt)
-              trial, user, done = trial_status()
-              if stop not in done or user.get("current_attempt"):
-                  print("Stop not yet confirmed; no further submissions", flush=True)
-                  receipt_status(verify())
-                  raise SystemExit(0)
-              print("Confirmed completed stop:", stop, flush=True)
-          receipt_status(verify())
-          print("Odyssey one-shot execution finished; no automatic resubmission")
+              print("Attempt response field names:", sorted(attempt.keys()))
+              # Never emit arbitrary error messages or raw account responses in public logs.
+              for field in ("error_code", "failure_code", "code"):
+                  v = attempt.get(field)
+                  if isinstance(v, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,64}", v):
+                      print(field + ":", v)
+              error = " ".join(str(attempt.get(f) or "") for f in
+                               ("error", "error_message", "failure_reason", "detail", "message", "reason")).lower()
+              for label, terms in {
+                  "managed wallet or signer": ("signer", "wallet", "private key", "signing"),
+                  "insufficient funds": ("insufficient", "balance", "faucet", "funds", "gas"),
+                  "network or RPC": ("rpc", "network", "connection", "timeout", "unavailable", "gateway"),
+                  "contract or validation": ("contract", "revert", "invalid", "validation", "execution"),
+                  "authorization or access": ("unauthorized", "forbidden", "permission", "not approved"),
+                  "rate limit": ("rate limit", "too many requests"),
+              }.items():
+                  if any(t in error for t in terms):
+                      print("Failure category:", label)
+              print("Failure detail present:", bool(error.strip()))
+          except SystemExit as exc:
+              print("Attempt lookup unavailable; no submission")
+          try:
+              wizard = call("wizard/")
+              u = wizard.get("user") or {}
+              for label, value in (
+                  ("Wizard active", wizard.get("is_active")),
+                  ("Wizard attempts left", u.get("attempts_left_today")),
+                  ("Wizard bounty won", u.get("bounty_won")),
+                  ("Wizard reward earned", u.get("reward_earned")),
+              ):
+                  print(label + ":", value if type(value) in (bool, int, float) else "unverified")
+          except SystemExit:
+              print("Wizard status unavailable")
+          print("Read-only monitoring complete; no new submissions")
           PY
