@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   odyssey:
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Verify canonical Studio RPC with official SDK transport and resume only if accessible')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Diagnose existing Odyssey 1896 and official fee quote before any further broadcast')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -74,20 +74,47 @@ jobs:
               return c,u
           verify()
           chain,user=state()
-          if user.get("current_attempt"): raise SystemExit("Existing attempt in flight; no new attempt")
-          # The owner reports funding the wallet manually. Never request additional funding.
+          # Recover the existing attempt before any new submission.
           try:
               cid=rpc("eth_chainId",[])
               if cid!=61997: raise SystemExit("RPC chain mismatch")
               balance=rpc("eth_getBalance",[wallet.address,"latest"])
           except Exception as exc:
               response=getattr(exc,"response",None)
-              http=getattr(response,"status_code",None)
-              print("Official Web3 RPC preflight failed:",type(exc).__name__,"HTTP",http,flush=True)
-              raise SystemExit("Studio RPC access unavailable; no attempt or funds used")
+              print("SDK RPC preflight:",type(exc).__name__,getattr(response,"status_code",None),flush=True)
+              raise SystemExit("RPC unavailable; no writes")
           print("Verified test GEN balance (wei):",balance,flush=True)
-          if balance<=0: raise SystemExit("No confirmed Test GEN balance; no write")
+          if balance<=0: raise SystemExit("No funds")
           client=create_client(chain=studio_devnet,account=wallet)
+          previous=api("trials/attempts/1896/")
+          a=previous.get("attempt") if isinstance(previous.get("attempt"),dict) else previous
+          print("Existing attempt 1896 status:",a.get("status"),"tx hash present:",bool(a.get("tx_hash") or a.get("transaction_hash")),flush=True)
+          print("Existing attempt fields:",sorted(a.keys()),flush=True)
+          print("Current attempt ID:",(user.get("current_attempt") or {}).get("id") if isinstance(user.get("current_attempt"),dict) else None,flush=True)
+          try:
+              print("Wallet nonce latest/pending:",w3.eth.get_transaction_count(wallet.address,"latest"),w3.eth.get_transaction_count(wallet.address,"pending"),flush=True)
+          except Exception as e: print("Nonce read unavailable:",type(e).__name__,flush=True)
+          import inspect
+          print("SDK fee-estimate signature:",inspect.signature(client.estimate_transaction_fees_for_write) if hasattr(client,"estimate_transaction_fees_for_write") else "not available")
+          src=inspect.getsource(client.write_contract)
+          print("SDK write method source (public installed library):")
+          print(src[:18000])
+          address=a.get("contract_address");method=a.get("method");args=a.get("args")
+          if not isinstance(address,str) or not re.fullmatch(r"0x[0-9a-fA-F]{40}",address) or not isinstance(method,str) or not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,99}",method) or not isinstance(args,list) or not all(isinstance(x,str) for x in args):
+              raise SystemExit("Existing attempt call metadata missing; no writes")
+          try:
+              quote=client.estimate_transaction_fees_for_write(address=address,function_name=method,args=args,value=0)
+              print("Fee estimate fields:",sorted(quote.keys()) if isinstance(quote,dict) else type(quote).__name__,flush=True)
+              if isinstance(quote,dict):
+                  for field in ("feeValue","gasless"):
+                      if field in quote: print("Quote",field,quote[field],flush=True)
+          except Exception as e:
+              # Allow only recognized safe diagnostic words; no secrets, raw RPC payloads or tracebacks.
+              msg=str(e).lower()
+              keywords=["fees","required","insufficient","simulation","unsupported","403","forbidden","invalid","revert","nonce","timeout","feevalue","distribution","account","address","contract","method","connection","balance","gasless","fee config","send","not found"]
+              print("Fee estimate error:",type(e).__name__,[k for k in keywords if k in msg],flush=True)
+          print("Read-only recovery diagnosis completed; no transaction broadcast",flush=True)
+          raise SystemExit(0)
           moves=[
             ("ask",{"source":"wikipedia:Ethereum","question":"What is the purpose of the Ethereum Virtual Machine according to the article?"}),
             ("bench",{"question":"Should open-source projects prioritize thorough documentation over new features when resources are limited?"}),
