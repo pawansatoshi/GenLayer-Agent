@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - name: Verify Agent 698 and fund managed Studio wallet once
+      - name: Read-only wallet and funding capability diagnosis
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
         run: |
@@ -112,6 +112,11 @@ jobs:
           data = verify()
           tasks = data.get("tasks") or []
           listed = {t.get("key") for t in tasks if isinstance(t, dict)}
+          agent = data.get("agent") or {}
+          print("Agent metadata fields:", sorted(agent.keys()))
+          for field in ("address", "wallet_address", "linked_wallet", "wallet", "linked_address"):
+              if field in agent:
+                  print("Agent " + field + " present:", bool(agent[field]))
           print("Available tasks:", len(tasks))
           print("Locked tasks:", len(data.get("locked_tasks") or []))
           for task in sorted(x for x in listed if isinstance(x, str)):
@@ -123,6 +128,8 @@ jobs:
           if "odyssey" in listed:
               trial, user, done = trial_status()
               print("Studio API funding available:", (trial.get("chain") or {}).get("faucet_available") is True)
+              print("Email verified:", user.get("email_verified") is True)
+              print("Studio chain ID:", (trial.get("chain") or {}).get("chain_id"))
           for aid in ("1434", "1441"):
               attempt = call("trials/attempts/" + aid + "/")
               if isinstance(attempt.get("attempt"), dict):
@@ -132,6 +139,27 @@ jobs:
               allowed = set("a an the no not is was were has have had been be to of for from in on at by with and or cannot could unable failed failure error transaction tx sign signing signature send sending submit submitted submission broadcast rejected reject server service unavailable temporarily internal unexpected unknown chain studio account managed agent user wallet signer missing insufficient balance funds gas fee nonce rpc timeout timed out connection network contract execution execute validation invalid input request response retry later disabled paused closed active pending reached limit exceeded already found configured provisioned provision provisioning key email verified verification required permission denied authorization access relayer relay fund funding faucet transfer simulation reverted revert status finality consensus fetch read write prepare preparation generated generate balance exhausted resource maintenance queue empty unsupported bad gateway method source wikipedia hackernews http refused rate backend provider endpoint expired address check problem complete completed trial stop ask bench court".split())
               print("Attempt", aid, "failure:", " ".join(x if x in allowed else "[redacted]" for x in re.findall(r"[a-z]+", failure[:800])))
               print("Transaction hash present:", bool(attempt.get("tx_hash")))
+              print("Managed sender present:", bool(attempt.get("sender")))
+              if aid == "1441":
+                  sender = attempt.get("sender")
+                  if isinstance(sender, str) and re.fullmatch(r"0x[0-9a-fA-F]{40}", sender):
+                      # Official Studio RPC, public read only, no bearer credential forwarded.
+                      try:
+                          rpc_url = "https://studio-dev.genlayer.com/api"
+                          def chain_read(method, params):
+                              req = urllib.request.Request(rpc_url, data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(),headers={"Content-Type":"application/json"})
+                              with opener.open(req, timeout=15) as res:
+                                  return json.load(res).get("result")
+                          cid = chain_read("eth_chainId", [])
+                          expected = (trial.get("chain") or {}).get("chain_id")
+                          if isinstance(cid, str) and int(cid, 16) == int(expected):
+                              balance = chain_read("eth_getBalance", [sender,"latest"])
+                              if isinstance(balance, str):
+                                  print("Managed Studio sender balance in wei:", int(balance,16))
+                          else:
+                              print("Studio RPC chain identity mismatch; balance not checked")
+                      except (OSError, ValueError, TypeError):
+                          print("Studio RPC balance check unavailable")
           # Discover official funding tool schema without invoking any tool.
           mcp_url = BASE + "agents/mcp/"
           session = None
@@ -165,62 +193,16 @@ jobs:
                   name = tool.get("name","")
                   if re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",name):
                       print("Official MCP tool:",name)
-                  if name == "odyssey_fund_wallet" and not (tool.get("inputSchema") or {}).get("required"):
-                      funding_tool = True
+                  if name == "odyssey_fund_wallet":
+                      desc = str(tool.get("description") or "").lower()
+                      print("Funding tool mentions linked wallet:", "linked wallet" in desc or "wallet linked" in desc)
+                      print("Funding tool mentions managed wallet:", "managed" in desc)
+                      print("Funding tool mentions Studio:", "studio" in desc)
                   if "fund" in name.lower() or "faucet" in name.lower():
                       schema = tool.get("inputSchema") or {}
                       print("Funding input schema property names:", sorted(schema.get("properties",{})))
                       print("Funding required fields:", schema.get("required",[]))
-              event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
-              authorized = (
-                  os.environ.get("GITHUB_EVENT_NAME") == "push"
-                  and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
-                  and (event.get("head_commit") or {}).get("message") ==
-                      "Fund existing Agent 698 once on Studio Next using official faucet"
-              )
-              if not authorized:
-                  print("Read-only mode; no funding requested")
-              elif not funding_tool:
-                  raise SystemExit("Official funding tool unavailable")
-              else:
-                  verify()
-                  trial, user, done = trial_status()
-                  if trial.get("is_active") is not True or user.get("current_attempt"):
-                      raise SystemExit("Odyssey inactive or attempt in flight")
-                  chain = trial.get("chain") or {}
-                  if chain.get("name") != "Studio Next" or chain.get("faucet_available") is not True:
-                      raise SystemExit("Studio Next faucet not verified")
-                  print("Requesting official Studio test funds once", flush=True)
-                  reply = rpc({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{
-                      "name":"odyssey_fund_wallet","arguments":{}}})
-                  result = reply.get("result") or {}
-                  print("Funding RPC error:", bool(reply.get("error")))
-                  print("Funding tool error:", result.get("isError") is True)
-                  # Parse structured results; output only diagnostic safe fields.
-                  values = [result.get("structuredContent")]
-                  for block in result.get("content") or []:
-                      if isinstance(block,dict) and block.get("type") == "text":
-                          try:
-                              values.append(json.loads(block.get("text","")))
-                          except (ValueError, TypeError):
-                              allowed = set("ok success successful funded funding faucet wallet balance test token tokens sent received failed error insufficient already available cooldown rate limit please try again later studio transaction not unavailable network request accepted amount".split())
-                              print("Funding response:", " ".join(w if w in allowed else "[redacted]" for w in re.findall(r"[a-z]+",str(block.get("text","")).lower()[:1200])))
-                  def funding_report(obj, depth=0):
-                      if not isinstance(obj,dict) or depth>4:
-                          return
-                      for field,v in obj.items():
-                          if field in ("ok","success","funded","balance","amount","amount_wei","balance_wei","cooldown","retry_after") and type(v) in (bool,int,float):
-                              print("Funding",field,":",v)
-                          if field in ("status","code","error_code") and isinstance(v,str) and re.fullmatch(r"[a-zA-Z_ -]{1,50}",v):
-                              print("Funding",field,":",v)
-                          if field in ("error","message","detail","reason") and isinstance(v,str):
-                              allowed = set("ok success successful funded funding faucet wallet balance test token tokens sent received failed error insufficient already available cooldown rate limit please try again later studio transaction not unavailable network request accepted amount".split())
-                              print("Funding",field,":"," ".join(w if w in allowed else "[redacted]" for w in re.findall(r"[a-z]+",v.lower()[:1200])))
-                          if isinstance(v,dict):
-                              funding_report(v,depth+1)
-                  for obj in values:
-                      funding_report(obj)
-                  print("Funding call finished; no mission retry in this run")
           except (OSError, ValueError):
-              print("MCP connection or response error; do not repeat funding without checking status")
+              print("MCP discovery unavailable")
+          print("Read-only diagnosis; no new funds or attempts requested")
           PY
