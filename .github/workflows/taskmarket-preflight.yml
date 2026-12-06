@@ -29,10 +29,9 @@ jobs:
         run: |
           taskmarket --network tempo wallet balance --address 0x804d703372A070525A8a8c633E98A87e2B52e3B4
       - name: Initialize existing wallet through documented import and check policy
-        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Initialize existing Taskmarket wallet and inspect legal gate without assent'
+        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Fix documented Taskmarket wallet import and inspect legal status'
         env:
           TASKMARKET_IMPORT_KEY: ${{ secrets.GENLAYER_AGENT_WALLET_PRIVATE_KEY }}
-          TASKMARKET_API_URL: https://api.taskmarket.dev
         run: |
           set -euo pipefail
           umask 077
@@ -41,18 +40,29 @@ jobs:
           if [[ -z "$TASKMARKET_IMPORT_KEY" ]]; then echo 'Missing existing wallet secret'; exit 1; fi
           # No --yes, no interactive assent, no paid actions, no credential artifacts.
           set +e
-          timeout 45s taskmarket --network tempo wallet import </dev/null >"$HOME/import.out" 2>"$HOME/import.err"
+          timeout 45s taskmarket --network tempo wallet import --key "$TASKMARKET_IMPORT_KEY" </dev/null >"$HOME/import.out" 2>"$HOME/import.err"
           result=$?
           set -e
           unset TASKMARKET_IMPORT_KEY
           echo "IMPORT_EXIT=$result"
-          python3 - "$HOME/import.out" <<'PY'
+          python3 - "$HOME/import.out" "$HOME/import.err" <<'PY'
           import json,sys
-          try:
-              x=json.load(open(sys.argv[1]))
-              print("IMPORT_OK",x.get("ok"))
-              print("IMPORT_CODE",x.get("code"))
-          except (OSError,ValueError): print("IMPORT_JSON_UNAVAILABLE")
+          import re
+          for p in sys.argv[1:]:
+              raw=open(p).read()
+              try:
+                  x=json.loads(raw)
+                  print("IMPORT_OK",x.get("ok"))
+                  print("IMPORT_CODE",x.get("code"))
+                  for d in (x,x.get("data") or {},x.get("next") or {}):
+                      for k in ("documents","policies"):
+                          for doc in d.get(k) or []:
+                              if isinstance(doc,dict):
+                                  print("POLICY",doc.get("title"),doc.get("version"),doc.get("url"))
+              except (OSError,ValueError):
+                  print("IMPORT_NON_JSON",len(raw))
+                  for term in ("legal","accept","password","passphrase","invalid","keystore","403","required","TTY"):
+                      if re.search(term,raw,re.I): print("IMPORT_DIAGNOSTIC",term)
           PY
           if [[ ! -f "$HOME/.taskmarket/keystore.json" ]]; then echo 'KEYSTORE_NOT_CREATED'; exit 1; fi
           chmod 600 "$HOME/.taskmarket/keystore.json"
