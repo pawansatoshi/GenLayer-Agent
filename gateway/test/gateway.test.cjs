@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {config,validRequest,digest,pkceVerifier,eq,receipt,tools,body,validFormToken}=require('../api/gateway')._test;
+const {config,validRequest,digest,pkceVerifier,eq,receipt,tools,body,issueForm,readForm}=require('../api/gateway')._test;
 const env={GATEWAY_ORIGIN:'https://gateway.example.com',UPSTASH_REDIS_REST_URL:'https://example.upstash.io',UPSTASH_REDIS_REST_TOKEN:'dummy',GENLAYER_PORTAL_API_KEY:'dummy',GATEWAY_OWNER_CODE:'a'.repeat(43)};
 test('missing or unsafe config fails closed',()=>{assert.equal(config({}),null);assert.equal(config({...env,UPSTASH_REDIS_REST_URL:'https://other.example.com'}),null);assert.equal(config({...env,GATEWAY_OWNER_CODE:'short'}),null);assert.ok(config(env))});
 test('OAuth binds client, redirect, PKCE, resource and scope',()=>{const c=config(env);const q={client_id:'https://chatgpt.com/oauth/client.json',redirect_uri:'https://chatgpt.com/connector_platform_oauth_redirect',response_type:'code',code_challenge_method:'S256',code_challenge:digest('a'.repeat(43)),state:'x',resource:c.resource,scope:'genlayer:read'};assert.ok(validRequest(q,c));for(const k of Object.keys(q).filter(x=>x!=='state'&&x!=='code_challenge'))assert.equal(validRequest({...q,[k]:'bad'},c),false);assert.equal(validRequest({...q,code_challenge:'short'},c),false)});
@@ -17,12 +17,16 @@ test('OAuth form parses strings, buffers and parsed objects without losing flow'
  assert.throws(()=>body({headers,body:raw+'&flow=other'}));
 });
 
-test('OAuth form token is required, random and bound to its stored session',()=>{
- const tok='a'.repeat(43), other='b'.repeat(43), f={csrf:digest(tok)};
- assert.equal(validFormToken({form_token:tok},f),true);
- assert.equal(validFormToken({form_token:other},f),false);
- assert.equal(validFormToken({},f),false);
- assert.equal(validFormToken({form_token:tok},null),false);
+test('signed form binds flow, request, secrets and expiry without Redis',()=>{
+ const c=config(env),flow='a'.repeat(43),now=1700000000000;
+ const q={state:'test',code_challenge:'b'.repeat(43)};
+ const token=issueForm(c,q,flow,now);
+ assert.equal(readForm(c,{flow,form_token:token},now).state,'test');
+ assert.equal(readForm(c,{flow:'c'.repeat(43),form_token:token},now),null);
+ assert.equal(readForm(c,{flow,form_token:token+'x'},now),null);
+ assert.equal(readForm(c,{flow,form_token:token},now+900001),null);
+ assert.equal(readForm({...c,owner:'z'.repeat(43)},{flow,form_token:token},now),null);
+ assert.equal(readForm(c,{flow},now),null);
 });
 test('cookie-free login preserves origin, owner password, single-use grant and PKCE checks',async()=>{
  const handler=require('../api/gateway');
@@ -50,6 +54,7 @@ test('cookie-free login preserves origin, owner password, single-use grant and P
  const login=await req('GET','authorize',oauth);assert.equal(login.code,200);assert.equal(login.headers['set-cookie'],undefined);
  const hidden=name=>login.body.match(new RegExp('name="'+name+'" value="([^"]+)"'))[1];
  const form={flow:hidden('flow'),form_token:hidden('form_token'),owner_code:env.GATEWAY_OWNER_CODE};
+ assert.equal(db.size,0,'no Redis login session needed');
  assert.equal((await req('POST','authorize',{},form,{origin:'https://evil.example'})).code,403);
  assert.equal((await req('POST','authorize',{}, {...form,form_token:'x'.repeat(43)},{origin})).code,403);
  assert.equal((await req('POST','authorize',{}, {...form,owner_code:'wrong'},{origin})).code,403);

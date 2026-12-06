@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const CLIENT = 'https://chatgpt.com/oauth/client.json';
 const REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
 const SCOPE = 'genlayer:read';
-const LOGIN_TTL = 600;
+const LOGIN_TTL = 900;
 const UPSTREAM = 'https://portal-admin.genlayer.foundation/api/v1/';
 const rand = () => crypto.randomBytes(32).toString('base64url');
 const digest = s => crypto.createHash('sha256').update(s).digest('base64url');
@@ -73,8 +73,31 @@ function body(req) {
   if(raw && typeof raw==='object' && !Array.isArray(raw) && JSON.stringify(raw).length<=16000) return raw;
   return {};
 }
-function validFormToken(q,flow) {
-  return safeToken(q.form_token) && !!flow && eq(flow.csrf,digest(q.form_token));
+// A signed, short-lived form carries the original OAuth request across serverless
+// instances. Redis is used for atomic replay prevention, not for loading the form.
+function formSignature(c,payload) {
+  const key=crypto.createHmac('sha256',c.portalKey).update('genlayer698:form:v2:'+c.owner).digest();
+  return crypto.createHmac('sha256',key).update(payload).digest('base64url');
+}
+function issueForm(c,q,flow,now=Date.now()) {
+  const payload=Buffer.from(JSON.stringify({v:2,flow,state:q.state,challenge:q.code_challenge,
+    resource:c.resource,client:CLIENT,redirect:REDIRECT,scope:SCOPE,iat:now,exp:now+LOGIN_TTL*1000})).toString('base64url');
+  return payload+'.'+formSignature(c,payload);
+}
+function readForm(c,q,now=Date.now()) {
+  if(!safeToken(q.flow)||typeof q.form_token!=='string'||q.form_token.length>6000)return null;
+  const parts=q.form_token.split('.');
+  if(parts.length!==2||!/^[A-Za-z0-9_-]+$/.test(parts[0])||!safeToken(parts[1])||
+     !eq(formSignature(c,parts[0]),parts[1]))return null;
+  try {
+    const f=JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8'));
+    if(f.v!==2||f.flow!==q.flow||!safeToken(f.challenge)||typeof f.state!=='string'||
+       !f.state||f.state.length>1024||f.resource!==c.resource||f.client!==CLIENT||
+       f.redirect!==REDIRECT||f.scope!==SCOPE||!Number.isSafeInteger(f.iat)||
+       !Number.isSafeInteger(f.exp)||f.exp-f.iat!==LOGIN_TTL*1000||
+       f.iat>now+30000||f.exp<=now)return null;
+    return f;
+  }catch{return null;}
 }
 function validRequest(q,c) {
   return q.client_id===CLIENT && q.redirect_uri===REDIRECT &&
@@ -146,27 +169,26 @@ async function handler(req,res) {
       code_challenge_methods_supported:['S256'],scopes_supported:[SCOPE]});
     if(route==='authorize'&&req.method==='GET') {
       if(!validRequest(req.query,c)||!await rate(c,'authorize',30,60)||!await validateClient()) return bad(res,'invalid_request');
-      const flow=rand(),csrf=rand();
-      const {state,code_challenge}=req.query;
-      await put(c,'flow',flow,{state,challenge:code_challenge,csrf:digest(csrf)},LOGIN_TTL);
+      const flow=rand(),formToken=issueForm(c,req.query,flow);
       // no-referrer can cause browsers to serialize a form POST Origin as null.
       // Send only the origin, never the OAuth query string, and still require same-origin POST.
       res.setHeader('Referrer-Policy','strict-origin');
       res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
       res.status(200).setHeader('Content-Type','text/html; charset=utf-8');
-      return res.end('<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><title>GenLayer owner access</title><style>body{font:16px system-ui;max-width:420px;margin:60px auto;padding:24px}input,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin:10px 0}</style><h1>Connect Agent 698</h1><p>Authorize ChatGPT to read your GenLayer status and GLP receipts. No transactions are allowed.</p><form method="post" action="/authorize" enctype="application/x-www-form-urlencoded"><input type="hidden" name="flow" value="'+flow+'"><input type="hidden" name="form_token" value="'+csrf+'"><label>Gateway owner code<input type="password" name="owner_code" required autocomplete="current-password" maxlength="128"></label><button>Authorize read-only access</button></form><p>Use your separate gateway owner code, not your GenLayer API key.</p></html>');
+      return res.end('<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><title>GenLayer owner access</title><style>body{font:16px system-ui;max-width:420px;margin:60px auto;padding:24px}input,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin:10px 0}</style><h1>Connect Agent 698</h1><p>Authorize ChatGPT to read your GenLayer status and GLP receipts. No transactions are allowed.</p><form method="post" action="/authorize" enctype="application/x-www-form-urlencoded"><input type="hidden" name="flow" value="'+flow+'"><input type="hidden" name="form_token" value="'+formToken+'"><label>Gateway owner code<input type="password" name="owner_code" required autocomplete="current-password" maxlength="128"></label><button>Authorize read-only access</button></form><p>Use your separate gateway owner code, not your GenLayer API key.</p></html>');
     }
     if(route==='authorize'&&req.method==='POST'){
       if(req.headers.origin!==c.origin)return bad(res,'login_origin_invalid_restart_from_chatgpt',403);
       let q;
       try { q=body(req); } catch { return bad(res,'login_form_invalid_restart_from_chatgpt',400); }
       if(!safeToken(q.flow))return bad(res,'login_form_missing_restart_from_chatgpt',403);
-      if(!safeToken(q.form_token))return bad(res,'login_form_token_missing_restart_from_chatgpt',403);
+      if(typeof q.form_token!=='string'||!q.form_token)return bad(res,'login_form_token_missing_restart_from_chatgpt',403);
       if(!await rate(c,'owner-login',8,60))return bad(res,'login_rate_limited',429);
-      const f=await get(c,'flow',q.flow);
-      if(!validFormToken(q,f))return bad(res,'login_session_expired_restart_from_chatgpt',403);
+      const f=readForm(c,q);
+      if(!f)return bad(res,'login_form_invalid_or_expired_restart_from_chatgpt',403);
       if(!eq(typeof q.owner_code==='string'?q.owner_code.trim():null,c.owner))return bad(res,'owner_code_incorrect',403);
-      if(!await get(c,'flow',q.flow,true))return bad(res,'invalid_request');
+      // Claim the nonce atomically only after successful owner authentication.
+      if(await redis(c,'SET',key('used-form-v2',q.flow),'1','EX',LOGIN_TTL+60,'NX')!=='OK')return bad(res,'login_already_used_restart_from_chatgpt',403);
       const code=rand();await put(c,'code',code,{challenge:f.challenge,client:CLIENT,redirect:REDIRECT,resource:c.resource,scope:SCOPE},120);
       const u=new URL(REDIRECT);u.searchParams.set('code',code);u.searchParams.set('state',f.state);u.searchParams.set('iss',c.origin);
       res.setHeader('Location',u.href);return res.status(303).end();
@@ -210,4 +232,4 @@ async function handler(req,res) {
   }catch{return bad(res,'service_unavailable',503);}
 }
 module.exports=handler;
-module.exports._test={config,validRequest,digest,pkceVerifier,eq,receipt,tools,body,validFormToken};
+module.exports._test={config,validRequest,digest,pkceVerifier,eq,receipt,tools,body,issueForm,readForm};
