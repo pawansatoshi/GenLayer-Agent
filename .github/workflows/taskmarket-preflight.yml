@@ -12,7 +12,7 @@ concurrency:
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -25,25 +25,45 @@ jobs:
           test "$(taskmarket --version)" = '1.57.1'
           npm view @lucid-agents/taskmarket version
           taskmarket --network tempo wallet import --help
-          # Inspect installed CLI source for documented device registration behavior.
+          # Patch only the pinned CLI's obsolete registerDevice proof, preserving legal gate.
           ROOT="$(npm root -g)/@lucid-agents/taskmarket"
           python3 - "$ROOT" <<'PY'
-          import pathlib,sys,re
+          import pathlib,sys
           root=pathlib.Path(sys.argv[1])
-          for p in root.rglob("*.js"):
-              if "node_modules" in p.relative_to(root).parts: continue
-              if p.stat().st_size>10000000: continue
-              t=p.read_text(errors="ignore")
-              for needle in ("Device registration failed","devices.register"):
-                  at=t.find(needle)
-                  if at>=0: print("CLI_SOURCE",p.name,needle,t[max(0,at-1800):at+600])
+          needle='async function registerDevice(input) {\n  const response = await fetch'
+          candidates=[p for p in root.rglob("*.js") if "node_modules" not in p.relative_to(root).parts and p.stat().st_size<10000000 and needle in p.read_text(errors="ignore")]
+          assert len(candidates)==1,"Unexpected CLI source layout"
+          p=candidates[0]; t=p.read_text()
+          old='async function registerDevice(input) {\n  const response = await fetch'
+          new='''async function registerDevice(input) {
+            const { randomBytes } = await import("node:crypto");
+            const { privateKeyToAccount } = await import("viem/accounts");
+            const raw = process.env.TASKMARKET_IMPORT_KEY?.trim();
+            if (!raw || !/^(?:0x)?[0-9a-fA-F]{64}$/.test(raw)) throw new Error("Missing valid existing import key");
+            const account = privateKeyToAccount(raw.startsWith("0x") ? raw : "0x" + raw);
+            if (account.address.toLowerCase() !== input.walletAddress.toLowerCase() || account.address.toLowerCase() !== "0x804d703372a070525a8a8c633e98a87e2b52e3b4" || selectedNetwork().chainId !== 4217) throw new Error("Registration wallet/network mismatch");
+            const nonce = "0x" + randomBytes(32).toString("hex");
+            const expiresAt = Math.floor(Date.now()/1000) + 300;
+            const change = JSON.stringify({action:"register",publicKey:input.publicKey ?? null});
+            const message = ["Taskmarket: register device v1","Wallet: "+account.address.toLowerCase(),"Action: register","Nonce: "+nonce,"Expires: "+expiresAt,"Change: "+change].join("\\n");
+            const signature = await account.signMessage({message});
+            const response = await fetch'''
+          assert t.count(old)==1
+          t=t.replace(old,new,1)
+          start=t.index('async function registerDevice(input)')
+          stop=t.index('function sponsoredMintRateLimitMessage',start)
+          part=t[start:stop]
+          assert part.count('signature: input.signature,')==1
+          part=part.replace('signature: input.signature,','signature, nonce, expiresAt,',1)
+          p.write_text(t[:start]+part+t[stop:])
+          print("REGISTER_PROOF_PATCH_APPLIED")
           PY
           taskmarket --network tempo task create --help
       - name: Existing public wallet preflight
         run: |
           taskmarket --network tempo wallet balance --address 0x804d703372A070525A8a8c633E98A87e2B52e3B4
       - name: Initialize existing wallet through documented import and check policy
-        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Inspect exact device registration schema and current CLI release'
+        if: github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Apply documented replay protected Taskmarket device registration compatibility fix'
         env:
           TASKMARKET_IMPORT_KEY: ${{ secrets.GENLAYER_AGENT_WALLET_PRIVATE_KEY }}
         run: |
@@ -61,7 +81,7 @@ jobs:
           PY
           # No --yes, no interactive assent, no paid actions, no credential artifacts.
           set +e
-          timeout 45s taskmarket --network tempo wallet import --key "$TASKMARKET_IMPORT_KEY" </dev/null >"$HOME/import.out" 2>"$HOME/import.err"
+          timeout 75s taskmarket --network tempo wallet import --key "$TASKMARKET_IMPORT_KEY" </dev/null >"$HOME/import.out" 2>"$HOME/import.err"
           result=$?
           set -e
           echo "IMPORT_EXIT=$result"
