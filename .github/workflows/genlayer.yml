@@ -117,7 +117,7 @@ jobs:
           for t in data.get("tasks") or []:
               if not isinstance(t,dict): continue
               print("TASK:",t.get("key"))
-              for field in ("title","reward_glp","proof","steps"):
+              for field in ("title","reward_glp","proof","steps","instructions","contracts"):
                   if field in t:
                       raw=json.dumps(t[field],ensure_ascii=True)
                       raw=re.sub(r"(?:agc_|agk_)[A-Za-z0-9_-]+","[redacted]",raw)
