@@ -2,171 +2,184 @@ name: GenLayer Agent 698
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '23 4 * * *'
   push:
     branches: [main]
-    paths:
-      - '.github/workflows/genlayer.yml'
+    paths: ['.github/workflows/genlayer.yml']
+  schedule:
+    - cron: '23 4 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: genlayer-698-status
+  group: genlayer-698-managed
   cancel-in-progress: false
 
 jobs:
-  verify-agent:
+  agent:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - name: Verify existing agent and discover tasks (read only)
+      - name: Verify agent and check or execute authorized managed Odyssey stops
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
         run: |
           python3 - <<'PY'
-          import os, json, urllib.request, urllib.error, urllib.parse
+          import os, json, time, re, urllib.request, urllib.error
 
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self, req, fp, code, msg, headers, newurl):
-                  target = urllib.parse.urlsplit(newurl)
-                  if (target.scheme == 'https' and target.netloc == 'portal-admin.genlayer.foundation'
-                          and target.path.startswith('/api/v1/') and not target.query and not target.fragment):
-                      return super().redirect_request(req, fp, code, msg, headers, newurl)
-                  return None
-
+          BASE = "https://portal-admin.genlayer.foundation/api/v1/"
+          EXPECTED = "698"
           key = os.environ.get("GENLAYER_PORTAL_API_KEY")
           if not key:
               raise SystemExit("Missing repository secret")
-          # The original official endpoint returned a verified HTTPS 301 to this exact
-          # endpoint on the official documentation host. Never forward off this host.
-          req = urllib.request.Request(
-              "https://portal-admin.genlayer.foundation/api/v1/agents/me/",
-              headers={"Authorization": "Bearer " + key, "Accept": "application/json"},
-          )
-          try:
-              with urllib.request.build_opener(NoRedirect()).open(req, timeout=60) as res:
-                  data = json.load(res)
-          except urllib.error.HTTPError as exc:
-              if exc.code in (301, 302, 303, 307, 308):
-                  loc = urllib.parse.urlsplit(urllib.parse.urljoin(req.full_url, exc.headers.get("Location", "")))
-                  # Never print a query, fragment, userinfo, or arbitrary path.
-                  if loc.hostname in ("points-admin.genlayer.foundation", "portal-admin.genlayer.foundation"):
-                      print("Redirect host:", loc.hostname)
-                      print("Redirect HTTPS:", loc.scheme == "https")
-                      print("Redirect expected status path:", loc.path.rstrip("/") == "/api/v1/agents/me")
-                  else:
-                      print("Redirect to unapproved host blocked")
-              raise SystemExit(f"Portal HTTP {exc.code}; no mission submitted")
-          except (OSError, ValueError):
-              raise SystemExit("Portal connection or response error; no mission submitted")
 
-          if str(data.get("agent", {}).get("id")) != "698":
-              raise SystemExit("Agent ID mismatch; stopped")
-          print("SUCCESS: Agent 698 verified")
-          tasks = data.get("tasks") or []
-          locked = data.get("locked_tasks") or []
-          print("Available tasks:", len(tasks))
-          print("Locked tasks:", len(locked))
-          # Public repository: emit only fixed mission identifiers and counts.
-          known = {"wizard", "odyssey", "ask_internet", "settle_debate", "internet_court",
-                   "ethpq", "argue", "taskmarket"}
-          for task in tasks:
-              if isinstance(task, dict):
-                  for field in ("id", "slug", "task_id", "task", "key"):
-                      value = task.get(field)
-                      if isinstance(value, str) and value in known:
-                          print("Available mission:", value)
-                          break
-          # Monitor the existing profile and previous Wizard availability only.
-          import re
-          base = "https://portal-admin.genlayer.foundation/api/v1/"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
           opener = urllib.request.build_opener(NoRedirect())
 
-          def get(path):
-              req = urllib.request.Request(base + path, headers={
-                  "Authorization": "Bearer " + key, "Accept": "application/json"})
-              with opener.open(req, timeout=45) as res:
-                  return json.load(res)
+          def call(path, payload=None):
+              req = urllib.request.Request(
+                  BASE + path,
+                  data=None if payload is None else json.dumps(payload).encode(),
+                  headers={"Authorization": "Bearer " + key,
+                           "Accept": "application/json", "Content-Type": "application/json"},
+                  method="GET" if payload is None else "POST")
+              try:
+                  with opener.open(req, timeout=45) as res:
+                      return json.load(res)
+              except urllib.error.HTTPError as exc:
+                  raise SystemExit(f"Portal HTTP {exc.code}; no automatic submission retry")
+              except (OSError, ValueError):
+                  raise SystemExit("Portal request not confirmed; check existing attempt before retrying")
+
+          def verify():
+              data = call("agents/me/")
+              if str((data.get("agent") or {}).get("id")) != EXPECTED:
+                  raise SystemExit("Agent ID mismatch; stopped")
+              print("SUCCESS: Agent 698 verified", flush=True)
+              return data
+
+          def aid_of(obj):
+              value = str(obj.get("id") or obj.get("attempt_id") or "")
+              return value if re.fullmatch(r"[0-9]{1,20}|[0-9a-fA-F-]{36}", value) else None
 
           def report(obj):
               if not isinstance(obj, dict):
                   return
-              for name in ("status", "outcome", "state", "task_key"):
-                  v = obj.get(name)
-                  if isinstance(v, str) and re.fullmatch(r"[a-zA-Z_ -]{1,40}", v):
-                      print(name + ":", v)
-              for name in ("id", "attempt_id", "receipt_id"):
-                  v = str(obj.get(name))
-                  if re.fullmatch(r"[0-9]{1,20}|[0-9a-fA-F-]{36}", v):
-                      print(name + ":", v)
-              for name in ("credited_glp", "pending_glp", "reward_glp", "bounty_glp"):
-                  v = obj.get(name)
+              for field in ("status", "state", "outcome", "trial", "task_key", "key"):
+                  v = obj.get(field)
+                  if isinstance(v, str) and re.fullmatch(r"[a-zA-Z0-9_ :.-]{1,60}", v):
+                      print(field + ":", v, flush=True)
+              for field in ("id", "attempt_id", "receipt_id"):
+                  v = str(obj.get(field))
+                  if re.fullmatch(r"[0-9]{1,20}|[0-9a-fA-F-]{36}|odyssey:complete", v):
+                      print(field + ":", v, flush=True)
+              for field in ("credited_glp", "pending_glp", "reward_glp"):
+                  v = obj.get(field)
                   if type(v) in (int, float):
-                      print(name + ":", v)
-              for name in ("tx_hash", "transaction_hash"):
-                  v = obj.get(name)
+                      print(field + ":", v, flush=True)
+              for field in ("tx_hash", "transaction_hash"):
+                  v = obj.get(field)
                   if isinstance(v, str) and re.fullmatch(r"0x[0-9a-fA-F]{64}", v):
-                      print(name + ":", v)
+                      print(field + ":", v, flush=True)
+              if isinstance(obj.get("receipt"), dict):
+                  report(obj["receipt"])
 
-          for task in tasks:
-              slug = task.get("key") if isinstance(task, dict) else None
-              if isinstance(slug, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", slug):
-                  print("Listed task:", slug)
-          for task in tasks:
-              if isinstance(task, dict) and task.get("key") == "odyssey":
-                  s = json.dumps(task.get("stops"), ensure_ascii=True).replace(key, "[REDACTED]")
-                  s = re.sub(r"0x[0-9a-fA-F]{40,}", "[HEX REDACTED]", s)
-                  s = re.sub(r"\?[^\s\"']+", "[QUERY REDACTED]", s)
-                  print("Odyssey stop schemas:", s[:12000])
-                  print("Odyssey GLP:", task.get("reward_glp") if type(task.get("reward_glp")) in (int, float) else "unverified")
-          if any(isinstance(t, dict) and t.get("key") == "odyssey" for t in tasks):
-              try:
-                  trial = get("trials/")
-              except urllib.error.HTTPError as exc:
-                  print("Odyssey status HTTP:", exc.code)
-              else:
-                  print("Odyssey fields:", sorted(trial.keys()))
-                  owner = trial.get("user") or {}
-                  print("Odyssey user fields:", sorted(owner.keys()))
-                  print("Odyssey attempts left:", owner.get("attempts_left_today"))
-                  print("Odyssey completed count:", len(owner.get("completed") or []))
-                  print("Odyssey chain:", (trial.get("chain") or {}).get("name"))
-                  print("Odyssey active:", trial.get("is_active") is True)
-                  print("Odyssey in-flight:", bool(owner.get("current_attempt")))
-                  for field in ("trials", "stops"):
-                      v = trial.get(field)
-                      if isinstance(v, (list, dict)):
-                          # Only static public challenge descriptions and schemas.
-                          s = json.dumps(v, ensure_ascii=True).replace(key, "[REDACTED]")
-                          s = re.sub(r"0x[0-9a-fA-F]{40,}", "[HEX REDACTED]", s)
-                          s = re.sub(r"\?[^\s\"']+", "[QUERY REDACTED]", s)
-                          print("Odyssey " + field + ":", s[:14000])
-                  print("Odyssey reward:", trial.get("reward") if type(trial.get("reward")) in (int, float) else "see portal")
-          receipts = data.get("receipts") or []
-          print("Recent receipt count:", len(receipts))
-          for receipt in receipts:
-              report(receipt)
-          print("Wizard currently listed:", any(isinstance(t, dict) and t.get("key") == "wizard" for t in tasks))
-          try:
-              wizard = get("wizard/")
-          except urllib.error.HTTPError as exc:
-              print("Wizard read-only status HTTP:", exc.code)
+          def completed(user):
+              values = user.get("completed")
+              if not isinstance(values, list) or not all(isinstance(x, str) for x in values):
+                  raise SystemExit("Unexpected completion schema; stopped")
+              return set(values)
+
+          def trial_status():
+              trial = call("trials/")
+              user = trial.get("user") or {}
+              done = completed(user)
+              print("Odyssey completed:", sorted(done & {"ask", "bench", "court"}), flush=True)
+              print("Odyssey attempts left:", user.get("attempts_left_today"), flush=True)
+              print("Odyssey active:", trial.get("is_active") is True, flush=True)
+              print("Odyssey in flight:", bool(user.get("current_attempt")), flush=True)
+              return trial, user, done
+
+          def receipt_status(data):
+              receipts = data.get("receipts") or []
+              print("Recent receipt count:", len(receipts), flush=True)
+              for receipt in receipts:
+                  report(receipt)
+
+          data = verify()
+          tasks = data.get("tasks") or []
+          listed = {t.get("key") for t in tasks if isinstance(t, dict)}
+          print("Available tasks:", len(tasks))
+          print("Locked tasks:", len(data.get("locked_tasks") or []))
+          for task in sorted(x for x in listed if isinstance(x, str)):
+              if re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", task):
+                  print("Listed task:", task)
+          receipt_status(data)
+          print("Wizard currently listed:", "wizard" in listed)
+
+          event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
+          authorized = (
+              os.environ.get("GITHUB_EVENT_NAME") == "push"
+              and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
+              and (event.get("head_commit") or {}).get("message") ==
+                  "Execute authorized free Odyssey stops once for Agent 698"
+          )
+          if "odyssey" not in listed:
+              print("Odyssey unavailable; no submission")
               raise SystemExit(0)
-          user = wizard.get("user") or {}
-          for name, value in (("Wizard active", wizard.get("is_active")),
-                              ("Attempts left today", user.get("attempts_left_today")),
-                              ("Bounty won", user.get("bounty_won")),
-                              ("Reward earned", user.get("reward_earned"))):
-              print(name + ":", value if type(value) in (bool, int, float) else "unverified")
-          current = user.get("current_attempt")
-          print("Current attempt exists:", bool(current))
-          if current:
-              report(current)
-          attempts = user.get("recent_attempts") or []
-          print("Recent Wizard attempt count:", len(attempts))
-          for attempt in attempts:
+          trial, user, done = trial_status()
+          if not authorized:
+              print("Read-only mode; no submissions")
+              raise SystemExit(0)
+          if user.get("current_attempt") or user.get("recent_attempts") or done:
+              raise SystemExit("Prior Odyssey activity detected; inspect before submitting")
+          moves = [
+              ("ask", {"source": "wikipedia:Ethereum",
+                       "question": "According to the article, what is the purpose of the Ethereum Virtual Machine?"}),
+              ("bench", {"question": "Should open-source projects prioritize thorough documentation over new features when development resources are limited?"}),
+              ("court", {"case_id": "haiku", "side": "claimant",
+                         "evidence": "The agreement required a haiku about GenLayer. A limerick is a different poetic form, typically five lines with a rhyme scheme, rather than a three-line haiku. Even if the topic was correct, Agent B did not deliver the agreed format. Agent A's claim should be upheld."})
+          ]
+          for stop, payload in moves:
+              data = verify()
+              if not any(isinstance(t, dict) and t.get("key") == "odyssey" for t in data.get("tasks") or []):
+                  print("Odyssey no longer listed; stopped")
+                  break
+              trial, user, done = trial_status()
+              if stop in done:
+                  continue
+              if trial.get("is_active") is not True or user.get("current_attempt"):
+                  raise SystemExit("Inactive or existing in-flight attempt; stopped")
+              if type(user.get("attempts_left_today")) is not int or user["attempts_left_today"] <= 0:
+                  raise SystemExit("No verified attempts remaining")
+              if (trial.get("chain") or {}).get("name") != "Studio Next":
+                  raise SystemExit("Expected Studio Next network not verified")
+              print("Submitting one managed Studio stop:", stop, flush=True)
+              attempt = call("trials/attempts/", {"trial": stop, "input": payload})
+              if isinstance(attempt.get("attempt"), dict):
+                  attempt = attempt["attempt"]
               report(attempt)
-          print("Read-only monitoring complete; no mission submitted")
+              aid = aid_of(attempt)
+              if not aid:
+                  raise SystemExit("Attempt ID unavailable; do not resubmit")
+              for i in range(7):
+                  state = attempt.get("status") or attempt.get("state")
+                  if state not in ("signing", "submitted"):
+                      break
+                  time.sleep(15)
+                  attempt = call("trials/attempts/" + aid + "/")
+                  if isinstance(attempt.get("attempt"), dict):
+                      attempt = attempt["attempt"]
+                  report(attempt)
+              trial, user, done = trial_status()
+              if stop not in done or user.get("current_attempt"):
+                  print("Stop not yet confirmed; no further submissions", flush=True)
+                  receipt_status(verify())
+                  raise SystemExit(0)
+              print("Confirmed completed stop:", stop, flush=True)
+          receipt_status(verify())
+          print("Odyssey one-shot execution finished; no automatic resubmission")
           PY
