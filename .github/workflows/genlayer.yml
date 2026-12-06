@@ -110,90 +110,15 @@ jobs:
                   report(receipt)
 
           data = verify()
-          tasks = data.get("tasks") or []
-          listed = {t.get("key") for t in tasks if isinstance(t, dict)}
-          print("Available tasks:", len(tasks), flush=True)
-          print("Wallet linked:", (data.get("agent") or {}).get("wallet_linked") is True, flush=True)
+          agent = data.get("agent") or {}
+          print("Wallet linked:", bool(agent.get("wallet_linked") or agent.get("wallet_address")))
           receipt_status(data)
-          event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
-          authorized = (
-              os.environ.get("GITHUB_EVENT_NAME") == "push"
-              and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
-              and (event.get("head_commit") or {}).get("message") ==
-                  "Run remaining free Odyssey missions once for existing Agent 698"
-          )
-          if "odyssey" not in listed:
-              print("Odyssey unavailable; no submission")
-              raise SystemExit(0)
-          trial, user, done = trial_status()
-          if not authorized:
-              print("Read-only mode")
-              raise SystemExit(0)
-          moves = [
-              ("ask", {"source": "wikipedia:Ethereum",
-                       "question": "According to the article, what is the purpose of the Ethereum Virtual Machine?"}),
-              ("bench", {"question": "Should open-source projects prioritize thorough documentation over new features when development resources are limited?"}),
-              ("court", {"case_id": "haiku", "side": "claimant",
-                         "evidence": "The agreement required a haiku about GenLayer. A limerick is a different poetic form, typically five lines with a rhyme scheme, rather than a three-line haiku. Even if the topic was correct, Agent B did not deliver the agreed format. Agent A's claim should be upheld."})
-          ]
-          # Previously confirmed managed Studio input schemas; no external signing or spending.
-          for stop, payload in moves:
-              data = verify()
-              trial, user, done = trial_status()
-              if stop in done:
-                  print("Already complete:", stop, flush=True)
-                  continue
-              if not any(isinstance(t,dict) and t.get("key") == "odyssey" for t in data.get("tasks") or []):
-                  raise SystemExit("Mission no longer available")
-              if trial.get("is_active") is not True or user.get("current_attempt"):
-                  raise SystemExit("Inactive or in-flight attempt; stopped")
-              if type(user.get("attempts_left_today")) is not int or user["attempts_left_today"] <= 0:
-                  raise SystemExit("No attempts left")
-              chain = trial.get("chain") or {}
-              if chain.get("name") != "Studio Next" or str(chain.get("chain_id")) != "61997":
-                  raise SystemExit("Expected Studio test network not verified")
-              for item in (user.get("recent_attempts") or []):
-                  if isinstance(item, dict) and item.get("trial") == stop:
-                      if item.get("status") not in ("failed","cancelled","canceled") or item.get("tx_hash") or item.get("transaction_hash"):
-                          raise SystemExit("Existing attempt requires inspection; stopped")
-              print("Submitting one free managed attempt:", stop, flush=True)
-              try:
-                  attempt = call("trials/attempts/", {"trial": stop, "input": payload})
-              except SystemExit:
-                  # Ambiguous response: never send another request.
-                  raise
-              if isinstance(attempt.get("attempt"), dict):
-                  attempt = attempt["attempt"]
-              report(attempt)
-              aid = aid_of(attempt)
-              if not aid:
-                  raise SystemExit("Attempt ID unavailable; no retry")
-              for _ in range(8):
-                  if (attempt.get("status") or attempt.get("state")) not in ("signing", "submitted", "pending", "processing"):
-                      break
-                  time.sleep(12)
-                  attempt = call("trials/attempts/" + aid + "/")
-                  if isinstance(attempt.get("attempt"), dict):
-                      attempt = attempt["attempt"]
-                  report(attempt)
-              trial, user, done = trial_status()
-              print("Stop complete:", stop, stop in done, flush=True)
-              if stop in done:
-                  continue
-              failure = str(attempt.get("failure_reason") or attempt.get("error") or "").lower()
-              print("Studio send failed:", "studio send failed" in failure, flush=True)
-              tx = bool(attempt.get("tx_hash") or attempt.get("transaction_hash"))
-              print("Transaction hash present:", tx, flush=True)
-              if attempt.get("status") != "failed" or tx or user.get("current_attempt"):
-                  receipt_status(verify())
-                  raise SystemExit("Unconfirmed or broadcast attempt; stopped without retry")
-              # An explicit pre-broadcast failure permits an independent stop, not a retry.
-              print("Pre-broadcast failure; no retry of this stop", flush=True)
-          data = verify()
-          trial, user, done = trial_status()
-          receipt_status(data)
-          print("Final completed count:", len(done & {"ask","bench","court"}), flush=True)
-          if not {"ask","bench","court"}.issubset(done):
-              raise SystemExit("Odyssey incomplete; see official receipt status")
-          print("All three stops confirmed; verify combined GLP receipt above")
+          # Public official documentation only; never forward the API key across redirects.
+          doc = urllib.request.Request(BASE+"agents/skill.md",headers={"Accept":"text/markdown, text/plain"})
+          with opener.open(doc,timeout=30) as res:
+              raw=res.read(100000).decode("utf-8")
+          print("BEGIN OFFICIAL PUBLIC SKILL")
+          for line in raw.splitlines():
+              print("DOC | "+line)
+          print("END OFFICIAL PUBLIC SKILL")
           PY
