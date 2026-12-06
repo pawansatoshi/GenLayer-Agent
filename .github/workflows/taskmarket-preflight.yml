@@ -1,0 +1,48 @@
+name: Taskmarket official CLI preflight
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/taskmarket-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install official CLI in isolated runner without secrets
+        run: |
+          npm view @lucid-agents/taskmarket version dist.integrity
+          npm install --global --ignore-scripts @lucid-agents/taskmarket@latest
+          taskmarket --version
+      - name: Check public API using first-party CLI (no wallet import, acceptance or payment)
+        run: |
+          export HOME="$(mktemp -d)"
+          taskmarket --network tempo legal status || true
+          taskmarket --network tempo wallet balance --address 0x804d703372A070525A8a8c633E98A87e2B52e3B4 || true
+          taskmarket --network tempo task list --limit 1 || true
+      - name: Inspect official public legal metadata and status classification
+        run: |
+          python3 - <<'PY'
+          import urllib.request, urllib.error, json
+          for url in ("https://api.taskmarket.dev/api/legal/current", "https://api.taskmarket.dev/openapi.json", "https://docs.taskmarket.dev/skill.md"):
+              try:
+                  req=urllib.request.Request(url,headers={"Accept":"application/json" if "api.taskmarket.dev" in url else "text/plain"})
+                  with urllib.request.urlopen(req,timeout=20) as res:
+                      print("PUBLIC_STATUS",url,res.status)
+                      if url.endswith("/legal/current"):
+                          print("LEGAL_METADATA",res.read(16000).decode())
+              except urllib.error.HTTPError as e:
+                  print("PUBLIC_STATUS",url,e.code)
+                  print("CONTENT_TYPE",e.headers.get("Content-Type"))
+                  try:
+                      data=json.loads(e.read(10000))
+                      print("ERROR_CLASS",data.get("code"),data.get("error"),data.get("taskmarket"))
+                  except (ValueError,TypeError):
+                      print("Non-JSON error; access policy not identified")
+              except OSError as e: print("READ_ERROR",type(e).__name__)
+          PY
