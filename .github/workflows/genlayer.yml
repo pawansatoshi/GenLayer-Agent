@@ -77,6 +77,24 @@ jobs:
                       if isinstance(value, str) and value in known:
                           print("Available mission:", value)
                           break
+          # Discover only documented workflow step metadata, not private response data.
+          for task in tasks:
+              if not isinstance(task, dict):
+                  continue
+              if "wizard" not in [task.get(k) for k in ("id", "slug", "task_id", "task", "key")]:
+                  continue
+              print("Wizard metadata field names:", sorted(str(k) for k in task))
+              steps = task.get("steps")
+              # Portal task steps are service instructions; redact any credential or
+              # user-specific URL data. No raw account profile or receipt is logged.
+              import re
+              def clean(v):
+                  s = str(v).replace(key, "[REDACTED]")
+                  s = re.sub(r"(?i)(bearer\\s+)[^\\s,;]+", r"\\1[REDACTED]", s)
+                  s = re.sub(r"0x[0-9a-fA-F]{40,}", "[HEX REDACTED]", s)
+                  s = re.sub(r"(https?://[^\\s\"']+)\\?[^\\s\"']+", r"\\1", s)
+                  return s[:18000]
+              print("Wizard task instructions:", clean(json.dumps(steps, ensure_ascii=True)))
           print("Recent receipt count:", len(data.get("receipts") or []))
           print("Read-only check complete; no mission submitted")
           PY
