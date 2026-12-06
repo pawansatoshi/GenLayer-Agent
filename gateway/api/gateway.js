@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const CLIENT = 'https://chatgpt.com/oauth/client.json';
 const REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
 const SCOPE = 'genlayer:read';
+const LOGIN_TTL = 600;
 const UPSTREAM = 'https://portal-admin.genlayer.foundation/api/v1/';
 const rand = () => crypto.randomBytes(32).toString('base64url');
 const digest = s => crypto.createHash('sha256').update(s).digest('base64url');
@@ -135,17 +136,23 @@ async function handler(req,res) {
       if(!validRequest(req.query,c)||!await rate(c,'authorize',30,60)||!await validateClient()) return bad(res,'invalid_request');
       const flow=rand(),csrf=rand();
       const {state,code_challenge}=req.query;
-      await put(c,'flow',flow,{state,challenge:code_challenge,csrf:digest(csrf)},300);
-      res.setHeader('Set-Cookie','__Host-genlayer_csrf='+csrf+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=300');
+      await put(c,'flow',flow,{state,challenge:code_challenge,csrf:digest(csrf)},LOGIN_TTL);
+      // no-referrer can cause browsers to serialize a form POST Origin as null.
+      // Send only the origin, never the OAuth query string, and still require same-origin POST.
+      res.setHeader('Referrer-Policy','strict-origin');
+      res.setHeader('Set-Cookie','__Host-genlayer_csrf='+csrf+'; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age='+LOGIN_TTL);
       res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
       res.status(200).setHeader('Content-Type','text/html; charset=utf-8');
       return res.end('<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><title>GenLayer owner access</title><style>body{font:16px system-ui;max-width:420px;margin:60px auto;padding:24px}input,button{font:inherit;box-sizing:border-box;width:100%;padding:12px;margin:10px 0}</style><h1>Connect Agent 698</h1><p>Authorize ChatGPT to read your GenLayer status and GLP receipts. No transactions are allowed.</p><form method="post" action="/authorize"><input type="hidden" name="flow" value="'+flow+'"><label>Gateway owner code<input type="password" name="owner_code" required autocomplete="current-password" maxlength="128"></label><button>Authorize read-only access</button></form><p>Use your separate gateway owner code, not your GenLayer API key.</p></html>');
     }
     if(route==='authorize'&&req.method==='POST'){
       const q=body(req),cookie=String(req.headers.cookie||'').match(/(?:^|;\s*)__Host-genlayer_csrf=([A-Za-z0-9_-]{43})(?:;|$)/)?.[1];
-      if(req.headers.origin!==c.origin||!safeToken(q.flow)||!cookie||!await rate(c,'owner-login',8,60))return bad(res,'access_denied',403);
+      if(req.headers.origin!==c.origin)return bad(res,'login_origin_invalid_restart_from_chatgpt',403);
+      if(!safeToken(q.flow)||!cookie)return bad(res,'login_session_missing_restart_from_chatgpt',403);
+      if(!await rate(c,'owner-login',8,60))return bad(res,'login_rate_limited',429);
       const f=await get(c,'flow',q.flow);
-      if(!f||!eq(f.csrf,digest(cookie))||!eq(q.owner_code,c.owner))return bad(res,'access_denied',403);
+      if(!f||!eq(f.csrf,digest(cookie)))return bad(res,'login_session_expired_restart_from_chatgpt',403);
+      if(!eq(typeof q.owner_code==='string'?q.owner_code.trim():null,c.owner))return bad(res,'owner_code_incorrect',403);
       if(!await get(c,'flow',q.flow,true))return bad(res,'invalid_request');
       const code=rand();await put(c,'code',code,{challenge:f.challenge,client:CLIENT,redirect:REDIRECT,resource:c.resource,scope:SCOPE},120);
       const u=new URL(REDIRECT);u.searchParams.set('code',code);u.searchParams.set('state',f.state);u.searchParams.set('iss',c.origin);
