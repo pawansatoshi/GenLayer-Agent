@@ -18,8 +18,16 @@ jobs:
           wallet="0x804d703372a070525a8a8c633e98a87e2b52e3b4"
           debate="0xa7CFeEaB8021c2795Fc7d856822dCFDA4ACcAB09"
           def rpc(method,params):
-              req=urllib.request.Request("https://mainnet.base.org",data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(),headers={"Content-Type":"application/json"})
+              req=urllib.request.Request("https://base-rpc.publicnode.com",data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(),headers={"Content-Type":"application/json"})
               with urllib.request.urlopen(req,timeout=20) as r:return json.load(r)["result"]
+          with urllib.request.urlopen("https://api.argue.fun/v1/debates/"+debate,timeout=20) as r:d=json.load(r)
+          print("DEBATE_STATE",d.get("state"),d.get("ends_at"),flush=True)
+          for side in ("side_a","side_b","rejected"):
+              rows=(d.get("arguments") or {}).get(side) or []
+              print("ARGUMENT_COUNT",side,len(rows),flush=True)
+              for item in rows:
+                  if str(item.get("author","")).lower()==wallet:
+                      print("WALLET_ARGUMENT",side,json.dumps(item,ensure_ascii=True),flush=True)
           t=rpc("eth_getTransactionByHash",[tx])
           rec=rpc("eth_getTransactionReceipt",[tx])
           print("CHAIN",rpc("eth_chainId",[]))
