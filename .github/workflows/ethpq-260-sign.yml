@@ -1,0 +1,68 @@
+name: ETHPQ PR 260 one-time public claim
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ethpq-260-sign.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ethpq-260-sign
+  cancel-in-progress: false
+jobs:
+  sign:
+    if: github.event.head_commit.message == 'Prepare official signed claim for preflight-passed ETHPQ PR 260' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install exact official reviewed tools without credentials
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch main https://github.com/MuncleUscles/verified-ethereum.git "$RUNNER_TEMP/config"
+          git clone --no-checkout https://github.com/MuncleUscles/pnp.fun.git "$RUNNER_TEMP/verifier"
+          git -C "$RUNNER_TEMP/verifier" checkout a2a28236abd2f4f91cd637333a4c75b36e625b31
+          npm --prefix "$RUNNER_TEMP/verifier" ci --ignore-scripts
+          git clone --no-checkout https://github.com/MuncleUscles/pnp.fun.git "$RUNNER_TEMP/client"
+          test "$(node -p 'require(process.argv[1]).clientCommit' "$RUNNER_TEMP/config/.open-math/wallet-intake.json")" = 339cb10a73aeb16bf62be51aa0bae3c1368d6a9c
+          git -C "$RUNNER_TEMP/client" checkout 339cb10a73aeb16bf62be51aa0bae3c1368d6a9c
+          npm --prefix "$RUNNER_TEMP/client" ci --ignore-scripts
+          git clone --depth 1 --branch ethpq-leanda-prefix-sharing https://github.com/pawansatoshi/verified-ethereum.git "$RUNNER_TEMP/contribution"
+          test "$(git -C "$RUNNER_TEMP/contribution" rev-parse HEAD)" = 6b65d8da97b4a1ec32aaaeed33bfed4f5d8e2c34
+      - name: Sign exact public claim with existing dedicated Studio wallet
+        env:
+          KEY: ${{ secrets.GENLAYER_AGENT_WALLET_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export OPEN_MATH_PROBLEM_DIR="$RUNNER_TEMP/config"
+          export OPEN_MATH_VERIFIER_DIR="$RUNNER_TEMP/verifier"
+          export CONTRIBUTOR_KEY_FILE="$RUNNER_TEMP/ethpq-260.key"
+          trap 'rm -f "$CONTRIBUTOR_KEY_FILE" "$RUNNER_TEMP/claim.md"' EXIT
+          python3 - <<'PY'
+          import os,re
+          k=os.environ["KEY"].strip()
+          assert re.fullmatch(r"(?:0x)?[a-fA-F0-9]{64}",k), "Invalid key format"
+          with open(os.environ["CONTRIBUTOR_KEY_FILE"],"x") as f: f.write("0x"+k.removeprefix("0x")+"\n")
+          PY
+          unset KEY
+          pnp() { node "$RUNNER_TEMP/client/scripts/open-agent.mjs" --worktree "$RUNNER_TEMP/contribution" "$@"; }
+          pnp wallet address "$CONTRIBUTOR_KEY_FILE" | python3 -c 'import json,sys; assert json.load(sys.stdin)["address"].lower()=="0x804d703372a070525a8a8c633e98a87e2b52e3b4"'
+          pnp sign 260 research/submissions/leanda-membership-prefix-sharing.json > "$RUNNER_TEMP/claim.md"
+          python3 - <<'PY'
+          import os,json,re,time,base64
+          s=open(os.environ["RUNNER_TEMP"]+"/claim.md").read()
+          m=re.fullmatch(r"Open-Mathematics-Claim: [0-9a-f]{64}\n```json\n(\{.*\})\n```\n",s,re.S)
+          assert m, "Unexpected claim output"
+          o=json.loads(m[1]); c=o["claim"]
+          assert set(o)=={"claim","signature"}
+          assert c["pr"]==260 and c["chainId"]==61999 and c["repository"]=="MuncleUscles/verified-ethereum"
+          assert c["head"]=="6b65d8da97b4a1ec32aaaeed33bfed4f5d8e2c34" and c["wallet"].lower()=="0x804d703372a070525a8a8c633e98a87e2b52e3b4"
+          assert c["contract"].lower()=="0xb0252576fdd4af7d0b33ee51242ab8aae8fc9cc1"
+          assert 0 < c["expires"]-int(time.time()*1000) <= 540000
+          assert re.fullmatch(r"0x[0-9a-fA-F]{130}",o["signature"])
+          # This envelope is explicitly intended for public posting on the PR.
+          print("PUBLIC_CLAIM_BASE64",base64.b64encode(s.encode()).decode())
+          PY
