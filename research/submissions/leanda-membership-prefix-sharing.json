@@ -1,0 +1,49 @@
+{
+  "schema_version": 3,
+  "problem": "verified-ethereum",
+  "kind": "research-note",
+  "title": "Exact high-bit prefix sharing for EIP-8479 LeanDA membership weights",
+  "claim": "For the pinned EIP-8479 fixed-blob guest, normalized subspace polynomial factors are constant on cosets determined by the high bits of each symbol index. A descending prefix-tree product yields exactly the specified membership weights for every challenge, requiring 32,760 factor-combining extension-field products per challenge instead of 196,608 after skipping the identity multiply. Reusing the table within the same ordered challenge pair preserves every independent per-blob residual. A C++17 checker compares all 16,384 weights for four challenges in the specified field.",
+  "novelty": "The candidate derives a high-bit coset reuse identity and a closed arithmetic count for the pinned full-size membership vector. Related PR #32 bounds acceptance by syndrome rank, while #217 audits draft conformance. The scoped PR-title and description search found no matching prefix-product result; novelty is provisional pending full credited-artifact review. The general additive-subspace and product-tree techniques are established mathematical tools, not claimed as new.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/frisitano/EIPs/blob/6884a13b7afebc2fab68d6354964f06df53b80f4/EIPS/eip-8479.md",
+      "relationship": "Pinned draft defines the field, recurrence, full-size domain, and independent residuals."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/verified-ethereum/pull/32",
+      "relationship": "Related shared-challenge syndrome analysis, rather than the factor evaluation identity."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/verified-ethereum/pull/217",
+      "relationship": "Related source audit of the same pinned draft and EIP-8288 interface."
+    }
+  ],
+  "research_direction": "Exact conformance of shared LeanDA membership weight evaluation to the EIP-8479 reference guest.",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/frisitano/EIPs/blob/6884a13b7afebc2fab68d6354964f06df53b80f4/EIPS/eip-8479.md",
+        "title": "Pinned draft EIP-8479, Post-Quantum PeerDAS",
+        "authors": [
+          "EIP-8479 authors"
+        ],
+        "relationship": "Specifies the field representation, recurrence and shared challenge pair underlying the identity.",
+        "priority_evidence": "Commit 6884a13 precedes this candidate and explicitly allows equivalent product-tree optimization."
+      }
+    ],
+    "discovery_basis": "Read the current five ETHPQ track READMEs, recent open PRs, platform changelog, pinned draft and related PR #32 and #217 descriptions. Searched both applicable tracks for membership vector, precompute, prefix reuse and product-tree work. This is a scoped search, not an exhaustive literature or artifact survey."
+  },
+  "evidence": {
+    "kind": "research-note",
+    "artifact_path": "research/notes/leanda-membership-prefix-sharing.md",
+    "reproduce": "Save the note's C++17 block to check.cpp; compile g++ -O2 -std=c++17 check.cpp -o check and run ./check. Four challenges each compare 16,384 weights and assert 32,760 products. Check the general proof by the induction stated in the note."
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x804d703372A070525A8a8c633E98A87e2B52e3B4",
+    "contributions": "Prepared with ChatGPT assistance: derived the prefix-sharing identity and exact operation count, implemented and ran the full-domain C++17 comparison, and documented scope and related sources."
+  },
+  "limitations": "Nonformal research candidate. No Lean six-checker proof, full production refinement, measured gas or end-to-end performance claim. The count excludes factor generation, memory and dot products; the finite tests corroborate the algebraic proof. Novelty and official research eligibility still require independent review."
+}
