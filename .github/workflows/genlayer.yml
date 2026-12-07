@@ -225,3 +225,5 @@ jobs:
           except Exception as e:
               print("TASKMARKET_LEGAL_ERROR",type(e).__name__,flush=True)
           PY
+
+# Reconcile linked-wallet bonus balance after the Argue.fun confirmation error.
