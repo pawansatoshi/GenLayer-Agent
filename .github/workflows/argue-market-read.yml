@@ -43,3 +43,5 @@ jobs:
               detail=get("/debates/"+address)
               print("DETAIL",address,json.dumps(detail,ensure_ascii=True)[:24000],flush=True)
           PY
+
+# Refresh candidate status before a new argument-bearing entry.
