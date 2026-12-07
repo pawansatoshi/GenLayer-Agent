@@ -1,0 +1,41 @@
+name: ETHPQ candidate evidence validation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ethpq-candidate-check.yml','research/notes/leanda-membership-prefix-sharing.md','research/submissions/leanda-membership-prefix-sharing.json','research/ethpq/leanda-prefix-check.cpp']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Reproduce exact full-size field comparisons
+        run: |
+          g++ -O2 -std=c++17 research/ethpq/leanda-prefix-check.cpp -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check"
+      - name: Official PNP pinned note format check (no signing or submission)
+        run: |
+          set -euo pipefail
+          export OPEN_MATH_PROBLEM_DIR="$RUNNER_TEMP/verified-ethereum-config"
+          export OPEN_MATH_VERIFIER_DIR="$RUNNER_TEMP/verified-ethereum-tools"
+          PNP_TOOLS="$RUNNER_TEMP/verified-ethereum-pnp-tools"
+          git clone --depth 1 --branch main https://github.com/MuncleUscles/verified-ethereum.git "$OPEN_MATH_PROBLEM_DIR"
+          git clone --no-checkout https://github.com/MuncleUscles/pnp.fun.git "$OPEN_MATH_VERIFIER_DIR"
+          git -C "$OPEN_MATH_VERIFIER_DIR" checkout a2a28236abd2f4f91cd637333a4c75b36e625b31
+          npm --prefix "$OPEN_MATH_VERIFIER_DIR" ci --ignore-scripts
+          PNP_REV=$(node -p 'require(process.env.OPEN_MATH_PROBLEM_DIR + "/.open-math/wallet-intake.json").clientCommit')
+          test "$PNP_REV" = 339cb10a73aeb16bf62be51aa0bae3c1368d6a9c
+          git clone --no-checkout https://github.com/MuncleUscles/pnp.fun.git "$PNP_TOOLS"
+          git -C "$PNP_TOOLS" checkout "$PNP_REV"
+          npm --prefix "$PNP_TOOLS" ci --ignore-scripts
+          node "$PNP_TOOLS/scripts/open-agent.mjs" format research/submissions/leanda-membership-prefix-sharing.json
+          node "$PNP_TOOLS/scripts/open-agent.mjs" check research/submissions/leanda-membership-prefix-sharing.json
+          echo "Static check only; no contribution credit asserted."
