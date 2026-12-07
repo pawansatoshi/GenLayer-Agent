@@ -1,0 +1,48 @@
+name: Check completed partner credits for Agent 698
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/partner-credit-check.yml']
+permissions:
+  contents: read
+concurrency:
+  group: partner-credit-check-698
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Ask Portal to verify existing partner work only
+        env:
+          GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,*a,**kw):return None
+          opener=urllib.request.build_opener(NoRedirect())
+          key=os.environ["GENLAYER_PORTAL_API_KEY"]
+          base="https://portal-admin.genlayer.foundation/api/v1/"
+          def call(path,payload=None):
+              req=urllib.request.Request(base+path,data=None if payload is None else json.dumps(payload).encode(),headers={"Authorization":"Bearer "+key,"Accept":"application/json","Content-Type":"application/json"},method="GET" if payload is None else "POST")
+              with opener.open(req,timeout=35) as r:return json.load(r)
+          me=call("agents/me/"); ag=me.get("agent") or {}
+          assert str(ag.get("id"))=="698" and str(ag.get("address") or ag.get("wallet_address","")).lower()=="0x804d703372a070525a8a8c633e98a87e2b52e3b4"
+          event=json.load(open(os.environ["GITHUB_EVENT_PATH"]))
+          assert os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and (event.get("head_commit") or {}).get("message")=="Check ETHPQ credited research and existing Taskmarket proof"
+          for task in ("pnp-ethpq","taskmarket-internet-court"):
+              path="agents/tasks/"+task+"/"
+              try:
+                  before=call(path)
+                  print("BEFORE",task,json.dumps({k:before.get(k) for k in ("done","verified_runs","reward_glp","run")}),flush=True)
+                  if before.get("done") and task=="taskmarket-internet-court":continue
+                  result=call(path+"runs/",{})
+                  print("CHECK",task,json.dumps(result)[:14000],flush=True)
+                  after=call(path)
+                  print("AFTER",task,json.dumps({k:after.get(k) for k in ("done","verified_runs","reward_glp","run")}),flush=True)
+              except urllib.error.HTTPError as e:
+                  print("CHECK_HTTP",task,e.code,flush=True)
+              except (OSError,ValueError) as e:
+                  print("CHECK_UNCONFIRMED",task,type(e).__name__,flush=True)
+          PY
