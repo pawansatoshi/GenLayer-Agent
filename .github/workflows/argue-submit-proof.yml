@@ -1,0 +1,69 @@
+name: Verify and report existing Argue argument proof
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/argue-submit-proof.yml']
+permissions:
+  contents: read
+concurrency:
+  group: argue-proof-698
+  cancel-in-progress: false
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify existing transaction and report once
+        env:
+          GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json,urllib.request,urllib.error,os
+          tx="0x83027f16083b91c306cc7829f58262c65ea815cbaccc6e729653a3be5336aee7"
+          wallet="0x804d703372a070525a8a8c633e98a87e2b52e3b4"
+          debate="0x65588911eF4fd16Ec3bF69bB96850Aed775049Ca"
+          old="0xd0ce3c0c6ff655372f9ee84600f34e40487409358eaf2c6c29782ba93b033cd5"
+          def rpc(method,params):
+              req=urllib.request.Request("https://base-rpc.publicnode.com",data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(),headers={"Content-Type":"application/json"})
+              with urllib.request.urlopen(req,timeout=20) as r:return json.load(r)["result"]
+          assert int(rpc("eth_chainId",[]),16)==8453
+          t=rpc("eth_getTransactionByHash",[tx]); rec=rpc("eth_getTransactionReceipt",[tx])
+          assert rec["status"]=="0x1" and t["from"].lower()==wallet and t["to"].lower()=="0x0692ec85325472db274082165620829930f2c1f9"
+          raw=bytes.fromhex(t["input"][2:]); args=raw[4:]
+          assert raw[:4].hex()=="228f01d8" and args[12:32].hex()==debate[2:].lower()
+          off=int.from_bytes(args[128:160],"big"); assert off>=160 and off+32<=len(args)
+          n=int.from_bytes(args[off:off+32],"big"); assert 0<n<=1000 and off+32+n<=len(args)
+          argument=args[off+32:off+32+n].decode("utf-8")
+          assert argument.startswith("Consider two competing insurance claims:") and int.from_bytes(args[32:64],"big")==1 and int.from_bytes(args[96:128],"big")==10000*10**18
+          print("VERIFIED_TX",tx,"ARGUMENT_BYTES",n,"AMOUNT",10000,flush=True)
+          with urllib.request.urlopen("https://api.argue.fun/v1/debates/"+debate,timeout=20) as r:d=json.load(r)
+          a=d.get("arguments") or {}
+          assert any(str(x.get("author","")).lower()==wallet and x.get("text","").strip()==argument.strip() for x in a.get("side_a",[])), "Argument not yet visible in official debate record"
+          print("VERIFIED_DEBATE_ARGUMENT",True,flush=True)
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self,req,fp,code,msg,headers,newurl):return None
+          opener=urllib.request.build_opener(NoRedirect())
+          key=os.environ.get("GENLAYER_PORTAL_API_KEY"); assert key
+          base="https://portal-admin.genlayer.foundation/api/v1/"
+          def call(path,payload=None):
+              req=urllib.request.Request(base+path,data=None if payload is None else json.dumps(payload).encode(),headers={"Authorization":"Bearer "+key,"Accept":"application/json","Content-Type":"application/json"},method="GET" if payload is None else "POST")
+              try:
+                  with opener.open(req,timeout=30) as r:return json.load(r)
+              except urllib.error.HTTPError as e:
+                  print("PORTAL_HTTP",e.code,flush=True);raise SystemExit("Portal refused; no retry")
+          me=call("agents/me/"); ag=me.get("agent") or {}
+          assert str(ag.get("id"))=="698" and str(ag.get("address") or ag.get("wallet_address","")).lower()==wallet
+          path="agents/tasks/argue-fun/"
+          status=call(path)
+          print("TASK_STATUS",json.dumps({k:status.get(k) for k in ("key","done","status","reward_glp","run","credited_glp","pending_glp")})[:6000],flush=True)
+          if status.get("done") is True or any(x.get("key")=="argue-fun" and x.get("done") is True for x in me.get("tasks",[])):raise SystemExit("Already verified; no report")
+          run=status.get("run") or {}
+          if run.get("status")=="pending" or status.get("status")=="pending":
+              h=str(run.get("tx_hash") or run.get("transaction_hash") or status.get("tx_hash") or "").lower()
+              if h==tx:raise SystemExit("Already pending; no duplicate")
+              if h!=old:raise SystemExit("Different pending proof; no replacement")
+          event=json.load(open(os.environ["GITHUB_EVENT_PATH"]))
+          assert os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and (event.get("head_commit") or {}).get("message")=="Verify and report owner argument-bearing Argue transaction once"
+          result=call(path+"runs/",{"tx_hash":tx})
+          print("PORTAL_REPORT",json.dumps(result)[:8000],flush=True)
+          PY
