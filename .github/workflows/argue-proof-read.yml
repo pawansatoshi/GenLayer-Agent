@@ -1,0 +1,47 @@
+name: Verify existing Argue transaction argument
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/argue-proof-read.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json,urllib.request
+          tx="0xd0ce3c0c6ff655372f9ee84600f34e40487409358eaf2c6c29782ba93b033cd5"
+          wallet="0x804d703372a070525a8a8c633e98a87e2b52e3b4"
+          debate="0xa7CFeEaB8021c2795Fc7d856822dCFDA4ACcAB09"
+          def rpc(method,params):
+              req=urllib.request.Request("https://mainnet.base.org",data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(),headers={"Content-Type":"application/json"})
+              with urllib.request.urlopen(req,timeout=20) as r:return json.load(r)["result"]
+          t=rpc("eth_getTransactionByHash",[tx])
+          rec=rpc("eth_getTransactionReceipt",[tx])
+          print("CHAIN",rpc("eth_chainId",[]))
+          assert t["from"].lower()==wallet and t["to"].lower()=="0x0692ec85325472db274082165620829930f2c1f9"
+          print("RECEIPT",rec["status"],rec["transactionHash"])
+          raw=bytes.fromhex(t["input"][2:]); args=raw[4:]
+          print("SELECTOR",raw[:4].hex())
+          print("CALL_DEBATE","0x"+args[12:32].hex())
+          assert args[12:32].hex()==debate[2:].lower()
+          off=int.from_bytes(args[128:160],"big")
+          if off>=160 and off+32<=len(args):
+              n=int.from_bytes(args[off:off+32],"big")
+              if n<=len(args)-off-32:
+                  print("ARGUMENT_BYTES",n)
+                  print("ARGUMENT_TEXT",json.dumps(args[off+32:off+32+n].decode("utf-8")))
+          print("SIDE",int.from_bytes(args[32:64],"big"))
+          print("LIQUID_WEI",int.from_bytes(args[96:128],"big"))
+          with urllib.request.urlopen("https://api.argue.fun/v1/debates/"+debate,timeout=20) as r:d=json.load(r)
+          print("DEBATE_STATE",d.get("state"),d.get("ends_at"))
+          a=d.get("arguments") or {}
+          for side in ("side_a","side_b","rejected"):
+              for item in a.get(side) or []:
+                  if str(item.get("author","")).lower()==wallet:
+                      print("WALLET_ARGUMENT",side,json.dumps(item,ensure_ascii=True))
+          PY
