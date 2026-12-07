@@ -78,3 +78,5 @@ jobs:
           show_receipt(status)
           for item in status.get("runs") or []: show_receipt(item)
           PY
+
+# Recheck the existing funded order after ETHPQ intake finality.
