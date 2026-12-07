@@ -136,6 +136,12 @@ jobs:
           for name in ("pnp-ethpq","argue-fun","taskmarket-internet-court"):
               print("PARTNER_STATUS",name)
               report(call("agents/tasks/"+name+"/"))
+          # Inspect any newly available free mission, without spending or claiming.
+          for line in raw.splitlines():
+              if any(v in line.lower() for v in ("wizard","attempts_left","coin","argue","ethpq")):
+                  print("CURRENT_SKILL",line[:2000],flush=True)
+          for t in data.get("tasks") or []:
+              print("TASK_SUMMARY",json.dumps({k:t.get(k) for k in ("key","done","reward_glp","status")}),flush=True)
           # Public, read-only prerequisites for the partner tasks.
           address="0x804d703372A070525A8a8c633E98A87e2B52e3B4"
           linked=data.get("agent") or {}
