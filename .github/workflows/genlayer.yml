@@ -136,6 +136,10 @@ jobs:
           for name in ("pnp-ethpq","argue-fun","taskmarket-internet-court"):
               print("PARTNER_STATUS",name)
               report(call("agents/tasks/"+name+"/"))
+          for t in data.get("tasks") or []:
+              if t.get("key")=="wizard":
+                  print("WIZARD_GUIDE",json.dumps({k:t.get(k) for k in ("key","done","reward_glp","instructions","steps","proof","contract_address")}),flush=True)
+          print("WIZARD_STATUS",json.dumps(call("agents/tasks/wizard/"),ensure_ascii=True)[:20000],flush=True)
           # Inspect any newly available free mission, without spending or claiming.
           for line in raw.splitlines():
               if any(v in line.lower() for v in ("wizard","attempts_left","coin","argue","ethpq")):
