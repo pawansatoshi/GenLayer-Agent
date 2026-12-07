@@ -1,0 +1,45 @@
+name: Read-only Argue.fun market comparison
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/argue-market-read.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read official public debate data
+        run: |
+          python3 - <<'PY'
+          import urllib.request,json
+          api="https://api.argue.fun/v1"
+          def get(path):
+              with urllib.request.urlopen(api+path,timeout=25) as r:return json.load(r)
+          candidates=[("0x6558","49ca"),("0xa7cf","ab09"),("0xc698","2b6b"),("0xc047","c693"),("0x13c1","8edc"),("0x00a4","e7f2")]
+          cursor=None
+          found={}
+          for _ in range(5):
+              from urllib.parse import urlencode
+              params={"status":"active","limit":50}
+              if cursor:params["cursor"]=cursor
+              raw=get("/debates?"+urlencode(params))
+              if isinstance(raw,list): rows=raw; cursor=None
+              else:
+                  rows=raw.get("debates") or raw.get("data") or raw.get("items") or []
+                  cursor=raw.get("next_cursor") or raw.get("nextCursor")
+                  if isinstance(rows,dict):
+                      cursor=rows.get("next_cursor") or cursor
+                      rows=rows.get("debates") or rows.get("items") or []
+              print("PAGE",len(rows),flush=True)
+              for row in rows:
+                  address=str(row.get("address") or row.get("debate") or row.get("debate_address") or row.get("contractAddress") or "").lower()
+                  if any(address.startswith(a) and address.endswith(b) for a,b in candidates):found[address]=row
+              if not cursor:break
+          for address,row in found.items():
+              print("CANDIDATE",json.dumps(row,ensure_ascii=True)[:7000],flush=True)
+              detail=get("/debates/"+address)
+              print("DETAIL",address,json.dumps(detail,ensure_ascii=True)[:24000],flush=True)
+          PY
