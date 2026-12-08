@@ -7,10 +7,10 @@ const data = '/dashboard/data';
 const message = text => { $('message').textContent = text; };
 const localTime = value => value ? new Date(value).toLocaleString() : 'Unavailable';
 
-function tokenAmount(baseUnits) {
-  const padded = baseUnits.padStart(7, '0');
-  const fractional = padded.slice(-6).replace(/0+$/, '');
-  return `${padded.slice(0, -6)}${fractional ? '.' + fractional : ''}`;
+function tokenAmount(baseUnits, decimals = 6) {
+  const padded = baseUnits.padStart(decimals + 1, '0');
+  const fractional = padded.slice(-decimals).replace(/0+$/, '');
+  return `${padded.slice(0, -decimals)}${fractional ? '.' + fractional : ''}`;
 }
 
 function list(id, rows, empty) {
@@ -93,6 +93,8 @@ async function load() {
       typeof item.pending_glp === 'number' ? `${item.pending_glp} GLP pending` : '', item.tx_hash || ''].filter(Boolean).join(' · ')]), 'No recent receipts reported');
     const learning = snapshot.learning, operation = snapshot.operation;
     list('learning', [['Wizard history',learning ? `${learning.given ?? 0} given · ${learning.kept} kept · ${learning.repeated_failures ?? 0} repeated failures` : 'Unavailable'],
+      ['Wizard settled primary fees',learning?.verified_primary_spend_wei === null || !learning?.fee_records ? 'Unavailable' :
+        `${tokenAmount(learning.verified_primary_spend_wei, 18)} GEN · ${learning.fee_records} receipts`],
       ['Wizard execution',snapshot.wizard?.bounty_won ? 'Bounty recorded' : 'Owner-reviewed candidate required'],
       ['Shared transaction journal',!operation ? 'Unavailable' : operation.stage === 'idle' ? 'Idle' :
         `${operation.workflow || 'Existing operation'} · ${operation.stage}${operation.tx ? ` · ${operation.tx}` : ''}`]], 'No execution evidence');

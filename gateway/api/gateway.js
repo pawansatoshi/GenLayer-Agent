@@ -232,8 +232,18 @@ async function wizardHistory() {
   if (history?.agent !== 698 || !Array.isArray(history.attempts)) return null;
   const kept = history.attempts.filter(row=>row?.verdict==='kept');
   const families = new Set(kept.map(row=>slug(row.strategy)).filter(Boolean));
+  let spent = 0n, verifiedFees = 0;
+  for (const row of history.attempts) {
+    const amounts = [row?.fee_wei, row?.primary_spent_wei, row?.primary_refunded_wei];
+    if (!amounts.every(value=>typeof value === 'string' && /^[0-9]{1,18}$/.test(value))) continue;
+    const [deposit, primarySpend, refund] = amounts.map(BigInt);
+    if (deposit !== primarySpend + refund) continue;
+    spent += primarySpend;
+    verifiedFees++;
+  }
   return {kept:kept.length,given:history.attempts.filter(row=>row?.verdict==='given').length,
-    failed_families:families.size,repeated_failures:kept.length-families.size,review_required:true};
+    failed_families:families.size,repeated_failures:kept.length-families.size,review_required:true,
+    verified_primary_spend_wei:verifiedFees ? String(spent) : null, fee_records:verifiedFees};
 }
 
 async function missionRuns(scheduled = false) {

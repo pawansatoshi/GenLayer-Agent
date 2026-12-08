@@ -71,6 +71,8 @@ class PlanningTests(unittest.TestCase):
         metrics=planner.history_metrics()
         self.assertEqual(metrics["kept_attempts"],5)
         self.assertEqual(metrics["repeated_failed_family_attempts"],1)
+        self.assertEqual(metrics["verified_primary_spend_wei"],"317796000003292")
+        self.assertEqual(metrics["fee_records"],4)
         self.assertIn("stewardship",metrics["excluded_families"])
         observation=missions.Observation("eligible_for_review","review_wizard_candidate",1)
         self.assertEqual(planner.plan("wizard",observation,"unverified",False,True,False,metrics),"review_new_candidate")
