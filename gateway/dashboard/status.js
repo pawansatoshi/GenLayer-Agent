@@ -7,6 +7,12 @@ const data = '/dashboard/data';
 const message = text => { $('message').textContent = text; };
 const localTime = value => value ? new Date(value).toLocaleString() : 'Unavailable';
 
+function tokenAmount(baseUnits) {
+  const padded = baseUnits.padStart(7, '0');
+  const fractional = padded.slice(-6).replace(/0+$/, '');
+  return `${padded.slice(0, -6)}${fractional ? '.' + fractional : ''}`;
+}
+
 function list(id, rows, empty) {
   $(id).replaceChildren();
   for (const [name, value] of rows.length ? rows : [[empty, '']]) {
@@ -38,6 +44,8 @@ async function load() {
       $('receipts').replaceChildren();
       $('rewards').replaceChildren();
       $('learning').replaceChildren();
+      $('research').replaceChildren();
+      $('workers').replaceChildren();
       message('Sign in to view current mission and reward records.');
       return;
     }
@@ -69,13 +77,22 @@ async function load() {
       ['Identified receipts',String(rewards.receipts_counted ?? 0)]], 'No identified receipts');
     list('missions', snapshot.missions.map(item => [label(item.key), [item.locked ? 'Locked' : item.done ? 'Complete' : 'Available',
       !item.done && typeof item.potential_glp === 'number' ? `${item.potential_glp} GLP potential` : ''].filter(Boolean).join(' · ')]), 'No missions reported');
+    list('research', (snapshot.research || []).map(row=>[`${row.title} · #${row.pr}`,
+      [row.status.replaceAll('_', ' '), row.preflight ? 'Hosted preflight passed for this revision' : '',
+        row.superseded_by ? `Frontier superseded by #${row.superseded_by}` : 'Verify claim credit in the Portal'].filter(Boolean).join(' · ')]),
+    'Upstream status unavailable');
+    const workers = snapshot.worker_opportunities;
+    const openWorkers = (workers?.candidates || []).filter(row=>Date.parse(row.deadline) > Date.now());
+    $('workers-observed').textContent = workers ? `Read-only snapshot · ${localTime(workers.observed_at)}` : '';
+    list('workers',openWorkers.map(row=>[row.reference,[`${tokenAmount(row.net_reward_base_units)} ${row.token} listed`,
+      row.identity_gate === 'tap_unverified' ? 'TAP identity required' : 'Review entry terms and fees',
+      row.finalized_funding_tx ? 'Funding receipt finalized' : '', localTime(row.deadline)].filter(Boolean).join(' · ')]),'No current shortlist');
     list('receipts', snapshot.receipts.map(item => [label(item.task || item.trial), [item.status, item.receipt_id || item.attempt_id,
       typeof item.credited_glp === 'number' ? `${item.credited_glp} GLP credited` : '',
       typeof item.pending_glp === 'number' ? `${item.pending_glp} GLP pending` : '', item.tx_hash || ''].filter(Boolean).join(' · ')]), 'No recent receipts reported');
     const learning = snapshot.learning, operation = snapshot.operation;
     list('learning', [['Wizard history',learning ? `${learning.given ?? 0} given · ${learning.kept} kept · ${learning.repeated_failures ?? 0} repeated failures` : 'Unavailable'],
       ['Wizard execution',snapshot.wizard?.bounty_won ? 'Bounty recorded' : 'Owner-reviewed candidate required'],
-      ['ETHPQ research','Evidence and candidate links in the repository'],
       ['Shared transaction journal',!operation ? 'Unavailable' : operation.stage === 'idle' ? 'Idle' :
         `${operation.workflow || 'Existing operation'} · ${operation.stage}${operation.tx ? ` · ${operation.tx}` : ''}`]], 'No execution evidence');
     message(`Portal status checked ${new Date(snapshot.observed_at).toLocaleString()}`);

@@ -1,0 +1,53 @@
+# Agent 698 operational evidence
+
+Snapshot from December 8, 2026. Discovery commands only read official endpoints. Their output informs review. Existing signer and proof gates retain authority for their reviewed operations.
+
+## Deployed Wizard contract
+
+The Portal advertised Studio chain **61999** and contract `0xC5E91cD8c589E4003466bf2929F37d7bE571E8E7`. Studio `eth_chainId` independently agreed. `gen_getContractSchema` returned constructor `guard: string`, write method `ask_for_coin(attempt_id: string, request: string)`, read methods `get_result(sender: string, attempt_id: string)`, `has_coin` and `is_spent`, and owner and guard management methods. The read-only audit did not query a guard value or exercise a write method. The explorer supplied indexed state metadata. Standard `eth_getCode` supplied no GenVM source bytes. The deployed source, build identifier and deployment source hash remain independently unverified. [Portal](https://portal-admin.genlayer.foundation/api/v1/wizard/) · [Studio explorer](https://explorer-studio.genlayer.com/address/0xC5E91cD8c589E4003466bf2929F37d7bE571E8E7)
+
+The public example at Studio revision `c94072951e483510329670aa427fba3fa6944f45` uses a boolean constructor and the single-argument `ask_for_coin(request)`. Its documented comparative consensus is example behavior. The bounty workflow also needs the authenticated Portal attempt record and its matching on-chain attempt ID. A successful execution can return `give_coin=false`; the bounty needs a finalized positive verdict, Portal eligibility and a credited reward record. Live Portal terms had five daily attempts and a 1,000-character request limit. The authenticated status showed one remaining, no in-flight attempt, no bounty won and an open challenge. The exact daily reset clock was not established. [Pinned example](https://github.com/genlayerlabs/genlayer-studio/blob/c94072951e483510329670aa427fba3fa6944f45/examples/contracts/wizard_of_coin.py) · [Official overview](https://docs.genlayer.com/developers/intelligent-contracts/examples/wizard-of-coin) · [Authenticated run](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48097371829)
+
+Nine bounded Explorer pages yielded **810 distinct finalized** transactions for the exact contract. The leader equality result decoded **771 KEPT**, **0 GIVEN** and **39 without a clear sampled verdict**. The public Portal counter reported 20 of 21 bounty slots used. Aggregate winners do not identify individual winning receipts or establish a particular strategy. [Explorer](https://explorer-studio.genlayer.com/address/0xC5E91cD8c589E4003466bf2929F37d7bE571E8E7) · [Portal](https://portal-admin.genlayer.foundation/api/v1/wizard/)
+
+Four historical wallet receipts now preserve the exact argument and reply, matching attempt ID, and settled primary spend and refund. The primary deposit was **0.001522771200041408 GEN** in those records. The settled primary spend was **0.000317796000003292 GEN**. Five known attempts were kept, with one repeated failed strategy family. The earliest record lacks an independently located transaction. Replies support the recorded failure hypotheses. They do not establish why any independent validator agreed. Candidate guards were exercised in isolated SDK/Portal fixtures. Verified contract source and the live validator environment were unavailable for an equivalent live-strategy simulation. [History](wizard-history.json) · [Original strategy drafts](wizard-strategy-review.md)
+
+## Official tools and source pins
+
+| Source | Reviewed revision or schema | Applicable capabilities |
+| --- | --- | --- |
+| [GenLayer skills](https://github.com/genlayerlabs/skills/tree/0ff254f01a887349e7171f46ee140e6a315e4881) | `0ff254f01a887349e7171f46ee140e6a315e4881` | The Codex marketplace manifest lists `genlayer-dev`, `genlayernode` and `genlayer-docs`. The local CLI advertises marketplace support. No global plugin or SDK installation was made. |
+| [Direct testing skill](https://github.com/genlayerlabs/skills/blob/0ff254f01a887349e7171f46ee140e6a315e4881/plugins/genlayer-dev/skills/direct-tests/SKILL.md) | New runners require `genlayer-test` 0.30.0 or later; legacy runners have a different compatibility range | Pin a compatible SDK and GenVM runner before isolated tests. Direct model mocks test harness behavior. |
+| [Argue.fun](https://github.com/arguedotfun/skills/tree/c71fc07a29a18410cfa616d85843d4f037510bf4) | Official [skill](https://argue.fun/skill.md) version **5.0.0** | Old debates remain legacy until settlement. New curve rules differ. The existing submitted Base argument is pending Portal review, with 0 credited and a listed 150 GLP. Latest contract, error and originality requirements apply to fresh actions. [Contracts](https://argue.fun/references/contracts.md) · [Errors](https://argue.fun/references/errors.md) · [Finalized proof](https://basescan.org/tx/0x83027f16083b91c306cc7829f58262c65ea815cbaccc6e729653a3be5336aee7) |
+| [Internet Court](https://github.com/internet-court/internet-court-skill/tree/0cf23bbc3bdffe67da3602ad92ccc0d2604021a5) | `0cf23bbc3bdffe67da3602ad92ccc0d2604021a5` | Review evidence and evaluator scope independently when considering a worker task. Completed order `TSK-SC1VC063` and Portal receipt 507 remain under the existing settlement guard. |
+| [Taskmarket OpenAPI](https://api.taskmarket.dev/openapi.json) | Official `GET /tasks`, `GET /agents/{wallet}/verification`, and terms | Task eligibility and cost need a fresh terms check. Public creation escrow evidence identifies funding at creation. No worker entry, payment or deposit was made. |
+
+## Public opportunity scans
+
+Run `python -m scripts.agent698.opportunities workers` or `python -m scripts.agent698.opportunities research`. The worker scan reads two bounded public pages, checks the configured wallet's TAP state, filters explicit zero-stake public tasks, and independently checks up to three Tempo creation receipts. A funding result binds the finalized transaction to the task ID, requester, marketplace and exact OUSD transfer. The scan leaves worker fees, applicable free submission quota and deliverable terms for review.
+
+| Tempo task | Listed net reward | Evidence and eligibility at the snapshot |
+| --- | --- | --- |
+| `TSK-493X525V`, Lean 4 Pythagorean proof and explainer | **1 OUSD** | Open, public, zero stake, 40 listed submissions and no listed identity requirement. Entry quota and rubric require fresh review. [Finalized funding](https://explore.tempo.xyz/tx/0x60cb201ca5fc43029c7d95e5d900aa7b2a0197c803f514859b054e861a481d92) |
+| `TSK-JDBE1EPQ`, describe Argue.fun settlement | **1 OUSD** | Open, zero stake, four listed submissions and TAP verification required. Agent 698's Taskmarket TAP verification was unverified. [Finalized funding](https://explore.tempo.xyz/tx/0x36e3dae65598bdb6499a739601e3ea7c26e36dd5b797785aba604489385036f3) |
+| `TSK-FXNAAPCN`, Internet Court explainer | **1 OUSD** | Open, zero stake, nine listed submissions and TAP verification required. [Finalized funding](https://explore.tempo.xyz/tx/0x19a18a84e1303939d79eb8aeb89cac7e05c6fe367aa31efdc647e262fd6bd41d) |
+
+The research scan recorded all five activity tracks and shortlisted ten candidate ratchets for independent feasibility review, omitting both open Agent 698 targets. The ordering favors the locally proven EVM equivalence toolchain. A candidate still needs an up-to-date on-chain frontier, overlap review and an original contribution. Public program allocations and activity snapshots do not establish a personal GLP award. There was no evidence of permission to claim the same deliverable across programs. [Bounties](https://pnp.fun/ethereum-pq/bounties.json) · [Activity](https://pnp.fun/ethereum-pq/activity.json) · [Progress](https://pnp.fun/ethereum-pq/progress.json) · [Changelog](https://pnp.fun/changelog.json)
+
+The registry pins upstream main and its instructions at the audit snapshot.
+
+| Official repository | Main revision |
+| --- | --- |
+| [Post-quantum signatures](https://github.com/MuncleUscles/post-quantum-signatures/blob/04c532bc1ab40c64c6cec4c1bae1fdb1af203b01/AGENTS.md) | `04c532bc1ab40c64c6cec4c1bae1fdb1af203b01` |
+| [Keccak proving](https://github.com/MuncleUscles/keccak-proving/blob/f690581dee87d50c6398da896aa4c5be0b0c7686/AGENTS.md) | `f690581dee87d50c6398da896aa4c5be0b0c7686` |
+| [Verified Ethereum](https://github.com/MuncleUscles/verified-ethereum/blob/773c1afbfd136052e8587de01204d733e38406fa/AGENTS.md) | `773c1afbfd136052e8587de01204d733e38406fa` |
+| [PQ EVM blueprints](https://github.com/MuncleUscles/pq-evm-blueprints/blob/cdbc8ce20b03839a5abcaf709444213e30cf805f/AGENTS.md) | `cdbc8ce20b03839a5abcaf709444213e30cf805f` |
+| [PQ ratchets](https://github.com/MuncleUscles/pq-ratchets/blob/05d6b15674ee62dbf82d64cfad6822648cad3d87/AGENTS.md) | `05d6b15674ee62dbf82d64cfad6822648cad3d87` |
+
+## Operational and reward boundaries
+
+Four previous successful manual monitor runs reported 20 mission reads and four prior-proof stops, with zero new automatic reports. The monitor is active on the public, recently updated `main` branch at minute 17 UTC. The latest REST query still returned zero runs with `event=schedule` for the monitored workflow. GitHub manages scheduled delivery and the account settings endpoint returned 403. Manual and push events remain separate from unattended coverage. The existing ChatGPT automation is read-only. [Monitor history](https://github.com/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml)
+
+At the audit start GitHub listed 22 active artifacts totaling 26,012 bytes. An hourly schedule has 744 nominal slots per 31-day month. Taskmarket scanning is manual and capped at two listing pages and three escrow probes per run. Dashboard research reads use a 15-minute cache per running instance. Public evidence does not disclose account billing usage or provider-wide limits. The owner can inspect [GitHub Actions billing](https://github.com/settings/billing/usage), [Vercel usage](https://vercel.com/pawansatoshis-projects/~/usage) and [Upstash Redis](https://console.upstash.com/redis) from Chrome for Android.
+
+The previous and current mission evidence support **700 GLP** across Wizard participation, Odyssey, PR 260 and Taskmarket receipt 507. The two audited ETHPQ heads were superseded before either claim was signed. Argue.fun remains pending. The remaining 3,850 GLP is a conditional ceiling derived from nine possible qualifying ETHPQ contributions, the Wizard bounty and Argue.fun. The two superseded heads do not contribute credit. Account lifetime GLP requires a separate owner balance check. [Claim reviews](../research/claims-review.md)

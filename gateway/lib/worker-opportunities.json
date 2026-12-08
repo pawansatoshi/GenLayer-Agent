@@ -1,0 +1,29 @@
+{
+  "observed_at": "2026-12-08T15:50:02.249070+00:00",
+  "candidates": [
+    {
+      "reference": "TSK-493X525V",
+      "token": "OUSD",
+      "net_reward_base_units": "1000000",
+      "deadline": "2026-12-15T13:51:51+00:00",
+      "identity_gate": "no_listed_requirement",
+      "finalized_funding_tx": "0x60cb201ca5fc43029c7d95e5d900aa7b2a0197c803f514859b054e861a481d92"
+    },
+    {
+      "reference": "TSK-JDBE1EPQ",
+      "token": "OUSD",
+      "net_reward_base_units": "1000000",
+      "deadline": "2026-12-11T09:05:59+00:00",
+      "identity_gate": "tap_unverified",
+      "finalized_funding_tx": "0x36e3dae65598bdb6499a739601e3ea7c26e36dd5b797785aba604489385036f3"
+    },
+    {
+      "reference": "TSK-FXNAAPCN",
+      "token": "OUSD",
+      "net_reward_base_units": "1000000",
+      "deadline": "2026-12-11T02:02:56+00:00",
+      "identity_gate": "tap_unverified",
+      "finalized_funding_tx": "0x19a18a84e1303939d79eb8aeb89cac7e05c6fe367aa31efdc647e262fd6bd41d"
+    }
+  ]
+}

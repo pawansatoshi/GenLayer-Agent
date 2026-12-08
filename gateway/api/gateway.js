@@ -197,7 +197,7 @@ async function dashboard(c, req, res, route) {
     return bad(res, 'agent_wallet_mismatch', 502);
   }
   const states = await Promise.allSettled([portal(c, 'wizard/'), portal(c, 'trials/'), missionRuns(),
-    coordination.inspect((...args)=>redis(c,...args)), wizardHistory(), missionRuns(true)]);
+    coordination.inspect((...args)=>redis(c,...args)), wizardHistory(), missionRuns(true), require('../lib/research-status').current()]);
   const studio = states.slice(0, 2).map(result => {
     if (result.status !== 'fulfilled' || result.value.chain?.chain_id !== 61999 ||
         result.value.chain.rpc_url !== 'https://studio.genlayer.com/api') return null;
@@ -220,7 +220,8 @@ async function dashboard(c, req, res, route) {
   return send(res, 200, {agent_id: 698, wallet, observed_at: new Date().toISOString(), missions, receipts,
     rewards:rewardTotals(receipts), wizard: studio[0], odyssey: studio[1],
     reconciliation_run: states[2].value || null, operation:states[3].value || null,learning:states[4].value || null,
-    schedule:states[5].value || null});
+    schedule:states[5].value || null, research:states[6].value || [],
+    worker_opportunities:require('../lib/worker-opportunities.json')});
 }
 
 async function wizardHistory() {
