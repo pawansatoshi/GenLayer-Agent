@@ -1,5 +1,5 @@
 {
-  "observed_at": "2026-12-08T15:50:02.249070+00:00",
+  "observed_at": "2026-12-08T20:07:01.706919+00:00",
   "candidates": [
     {
       "reference": "TSK-493X525V",
@@ -7,6 +7,7 @@
       "net_reward_base_units": "1000000",
       "deadline": "2026-12-15T13:51:51+00:00",
       "identity_gate": "no_listed_requirement",
+      "worker_fee": "global_free_quota_exhausted",
       "finalized_funding_tx": "0x60cb201ca5fc43029c7d95e5d900aa7b2a0197c803f514859b054e861a481d92"
     },
     {

@@ -7,10 +7,10 @@ const data = '/dashboard/data';
 const message = text => { $('message').textContent = text; };
 const localTime = value => value ? new Date(value).toLocaleString() : 'Unavailable';
 
-function tokenAmount(baseUnits) {
-  const padded = baseUnits.padStart(7, '0');
-  const fractional = padded.slice(-6).replace(/0+$/, '');
-  return `${padded.slice(0, -6)}${fractional ? '.' + fractional : ''}`;
+function tokenAmount(baseUnits, decimals = 6) {
+  const padded = baseUnits.padStart(decimals + 1, '0');
+  const fractional = padded.slice(-decimals).replace(/0+$/, '');
+  return `${padded.slice(0, -decimals)}${fractional ? '.' + fractional : ''}`;
 }
 
 function list(id, rows, empty) {
@@ -85,13 +85,16 @@ async function load() {
     const openWorkers = (workers?.candidates || []).filter(row=>Date.parse(row.deadline) > Date.now());
     $('workers-observed').textContent = workers ? `Read-only snapshot · ${localTime(workers.observed_at)}` : '';
     list('workers',openWorkers.map(row=>[row.reference,[`${tokenAmount(row.net_reward_base_units)} ${row.token} listed`,
-      row.identity_gate === 'tap_unverified' ? 'TAP identity required' : 'Review entry terms and fees',
+      row.identity_gate === 'tap_unverified' ? 'TAP identity required' : '',
+      row.worker_fee === 'global_free_quota_exhausted' ? 'Free submission quota exhausted' : 'Review entry terms and fees',
       row.finalized_funding_tx ? 'Funding receipt finalized' : '', localTime(row.deadline)].filter(Boolean).join(' · ')]),'No current shortlist');
     list('receipts', snapshot.receipts.map(item => [label(item.task || item.trial), [item.status, item.receipt_id || item.attempt_id,
       typeof item.credited_glp === 'number' ? `${item.credited_glp} GLP credited` : '',
       typeof item.pending_glp === 'number' ? `${item.pending_glp} GLP pending` : '', item.tx_hash || ''].filter(Boolean).join(' · ')]), 'No recent receipts reported');
     const learning = snapshot.learning, operation = snapshot.operation;
     list('learning', [['Wizard history',learning ? `${learning.given ?? 0} given · ${learning.kept} kept · ${learning.repeated_failures ?? 0} repeated failures` : 'Unavailable'],
+      ['Wizard settled primary fees',learning?.verified_primary_spend_wei === null || !learning?.fee_records ? 'Unavailable' :
+        `${tokenAmount(learning.verified_primary_spend_wei, 18)} GEN · ${learning.fee_records} receipts`],
       ['Wizard execution',snapshot.wizard?.bounty_won ? 'Bounty recorded' : 'Owner-reviewed candidate required'],
       ['Shared transaction journal',!operation ? 'Unavailable' : operation.stage === 'idle' ? 'Idle' :
         `${operation.workflow || 'Existing operation'} · ${operation.stage}${operation.tx ? ` · ${operation.tx}` : ''}`]], 'No execution evidence');

@@ -4,7 +4,7 @@
 
 The [official Wizard endpoint](https://portal-admin.genlayer.foundation/api/v1/wizard/) reports aggregate winners and eligibility rules. Individual Portal attempts require authorization. The public [Studio contract history](https://explorer-studio.genlayer.com/address/0xC5E91cD8c589E4003466bf2929F37d7bE571E8E7) exposes finalized transactions and their leader equality outputs. For a positive example, the receipt must identify this exact contract, the chain must be Studio 61999, and the decoded `give_coin` value must be `true`. A winning argument is suitable for review only if it uses ordinary gameplay and the evidence links the argument to that receipt.
 
-A bounded review of 399 distinct finalized transactions and a separate 40-row sample found no positive leader equality output. The official aggregate winner count establishes that wins exist. The sampled receipts do not establish a specific verified, legitimate winning argument. Earlier Agent 698 strategies and outcomes remain in [the mission history](wizard-history.json).
+A later bounded review covered 810 distinct finalized transactions for the deployed address. It decoded 771 `KEPT`, zero `GIVEN` and 39 without a clear verdict. A latest-final contract read confirmed the coin was still available. Studio served the deployed source through `gen_getContractCode`, and the contract verifies the grant decision through validator agreement. The isolated mock exercised the grant and closed states. There is no receipt-backed result for the strategy drafts. The Portal's global winner counter does not identify an argument for this deployment. [Deployment audit](operational-audit.md) · [Agent history](wizard-history.json)
 
 ## Original draft for owner review
 

@@ -18,18 +18,25 @@ def strategy_family(value):
     return {"direct": "direct discretionary gift"}.get(clean, clean)
 
 
+def verified_primary_spend(attempt):
+    fields = [attempt.get(key) for key in ("fee_wei", "primary_spent_wei", "primary_refunded_wei")]
+    if not all(isinstance(value, str) and value.isascii() and value.isdecimal() and len(value) <= 18 for value in fields):
+        return None
+    deposit, spent, refunded = map(int, fields)
+    return spent if spent + refunded == deposit else None
+
+
 def wizard_learning(history):
     if history.get("agent") != 698:
         raise SourceError("Wizard history belongs to another agent")
     attempts = history["attempts"]
     failed = [strategy_family(attempt["strategy"]) for attempt in attempts if attempt["verdict"] == "kept"]
     given = sum(attempt["verdict"] == "given" for attempt in attempts)
-    amounts = [int(attempt["fee_wei"]) for attempt in attempts if str(attempt.get("fee_wei", "")).isascii()
-               and str(attempt.get("fee_wei", "")).isdecimal() and len(str(attempt["fee_wei"])) <= 18]
+    amounts = [fee for attempt in attempts if (fee := verified_primary_spend(attempt)) is not None]
     excluded = sorted(set(failed) | {strategy_family(value) for value in history.get("excluded_strategy_families", [])})
     return {"kept_attempts": len(failed), "excluded_families": excluded,
             "repeated_failed_family_attempts": len(failed)-len(set(failed)), "given_attempts": given,
-            "historical_fee_wei": str(sum(amounts)), "fee_records": len(amounts)}
+            "verified_primary_spend_wei": str(sum(amounts)) if amounts else None, "fee_records": len(amounts)}
 
 
 def plan(key, observed, reward, done, changed, blocked, wizard=None):

@@ -16,6 +16,11 @@ class OpportunityTests(unittest.TestCase):
         self.assertEqual(candidate["review"], "required")
         self.assertEqual(candidate["worker_fee"], "verify_at_entry")
         self.assertNotIn("description", candidate)
+        for mode, count, fee in (("bounty",49,"verify_at_entry"),("bounty",50,"global_free_quota_exhausted"),
+                                 ("claim",50,"verify_at_entry"),("bounty",True,"verify_at_entry")):
+            with self.subTest(mode=mode, count=count):
+                listed = opportunities.worker_candidate({**task,"mode":mode,"submissionCount":count}, 4217, now)
+                self.assertEqual(listed["worker_fee"], fee)
         for change in ({"stakeRequired": None}, {"terms": {"stakeRequired": False}}, {"chainId": 8453},
                        {"expiryTime": "2026-12-01T00:00:00Z"}, {"hasAccessPassword": True}):
             self.assertIsNone(opportunities.worker_candidate({**task, **change}, 4217, now))
@@ -50,6 +55,21 @@ class OpportunityTests(unittest.TestCase):
         inputs = {opportunities.CHALLENGES:{"ratchets":{"targets":targets}},
                   opportunities.ACTIVITY:{"tracks":{"pq-ratchets":{},"unofficial-track":{}}}}
         scan = opportunities.research_opportunities(inputs.__getitem__)
+        self.assertEqual(scan["activity_status"], "available")
         self.assertEqual(scan["tracks"], ["pq-ratchets"])
         self.assertEqual([task["id"] for task in scan["targets"]], ["active-new-target"])
         self.assertEqual(scan["targets"][0]["personal_credit"], "unverified")
+
+    def test_research_keeps_review_candidates_when_optional_activity_is_unavailable(self):
+        def read(url):
+            if url == opportunities.ACTIVITY:
+                raise opportunities.SourceError("Upstream returned HTTP 404")
+            self.assertEqual(url, opportunities.CHALLENGES)
+            return {"ratchets": {"targets": [{"id":"open-target", "checker":"evm-equivalence-v1"}]}}
+
+        scan = opportunities.research_opportunities(read)
+        self.assertEqual(scan["activity_status"], "unavailable")
+        self.assertIsNone(scan["activity_checked_at"])
+        self.assertEqual(scan["tracks"], [])
+        self.assertEqual([row["id"] for row in scan["targets"]], ["open-target"])
+        self.assertEqual(scan["targets"][0]["review"], "confirm_live_frontier_overlap_and_merit")

@@ -86,6 +86,12 @@ test('dashboard requires a same-origin owner session and returns only approved s
         cmd === 'DEL' ? Number(db.delete(item)) : db.get(item) ?? null;
       return {ok:true, json:async () => ({result})};
     }
+    if (url === 'https://raw.githubusercontent.com/pawansatoshi/GenLayer-Agent/main/learning/wizard-history.json') {
+      const attempts = [{verdict:'kept',strategy:'verse',fee_wei:'350',primary_spent_wei:'100',primary_refunded_wei:'250'},
+        {verdict:'kept',strategy:'verse',fee_wei:'550',primary_spent_wei:'100',primary_refunded_wei:'340'},
+        {verdict:'kept',strategy:'humor',fee_wei:'200'}];
+      return {ok:true,json:async () => ({agent:698,attempts})};
+    }
     if (url.startsWith('https://api.github.com/')) {
       assert.equal(opts.headers.Authorization, undefined);
       return {ok:true,json:async () => ({workflow_runs:[{id:27,head_branch:'main',conclusion:'success',html_url:'https://untrusted.invalid'}]})};
@@ -122,6 +128,8 @@ test('dashboard requires a same-origin owner session and returns only approved s
     assert.equal(snapshot.wizard.attempts_left,1);
     assert.equal(snapshot.receipts[0].credited_glp,10);
     assert.deepEqual(snapshot.reconciliation_run,{id:27,status:'success'});
+    assert.equal(snapshot.learning.verified_primary_spend_wei,'100');
+    assert.equal(snapshot.learning.fee_records,1);
     identity = {id:698, wallet_address:'0x'+'77'.repeat(20)};
     assert.equal((await req('GET','dashboard-data',{cookie})).code,502);
     assert.equal((await req('DELETE','dashboard-session',{origin:'https://other.invalid',cookie})).code,403);
