@@ -28,8 +28,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def get_json(url, *, token=None, payload=None):
+def get_json(url, *, token=None, payload=None, github_token=None):
     headers = {"Accept": "application/json", "User-Agent": "GenLayer-Agent-698"}
+    if github_token is not None:
+        if not url.startswith("https://api.github.com/repos/MuncleUscles/verified-ethereum/") or token is not None or payload is not None:
+            raise ValueError("GitHub credential may only be used for upstream research reads")
+        headers["Authorization"] = "Bearer " + github_token
     if token is not None:
         if not url.startswith(PORTAL) or payload is not None:
             raise ValueError("Portal credential may only be used for Portal reads")

@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import os
 import subprocess  # nosec B404
 import tempfile
 from pathlib import Path
@@ -17,7 +18,11 @@ CHECKER = "research/ethpq/leanda-prefix-check.cpp"
 CREDITED_PR = 260
 
 
-def current_policy(get=get_json):
+def upstream_json(url):
+    return get_json(url, github_token=os.environ.get("GH_TOKEN") or None)
+
+
+def current_policy(get=upstream_json):
     commit = get(REPO + "commits/main").get("sha", "")
     if len(commit) != 40 or any(char not in "0123456789abcdef" for char in commit):
         raise SourceError("Official policy revision unavailable")
@@ -37,21 +42,21 @@ def current_policy(get=get_json):
     return {"revision": commit, "digest": checksum, "milestones": [row["id"] for row in milestones]}
 
 
-def upstream(get=get_json):
+def upstream(get=upstream_json):
     pr = get(REPO + f"pulls/{CREDITED_PR}")
     if pr.get("number") != CREDITED_PR or type(pr.get("merged")) is not bool:
         raise SourceError("Prior contribution could not be verified")
     return pr
 
 
-def status(get=get_json):
+def status(get=upstream_json):
     pr = upstream(get)
     if pr["merged"]:
         return Observation("contribution_merged", "reconcile_existing_portal_receipt", [CREDITED_PR, pr.get("merge_commit_sha")])
     return Observation("review_required", "recheck_existing_contribution", CREDITED_PR)
 
 
-def preflight(root, get=get_json):
+def preflight(root, get=upstream_json):
     root = Path(root).resolve()
     pr = upstream(get)
     changed = get(REPO + f"pulls/{CREDITED_PR}/files")

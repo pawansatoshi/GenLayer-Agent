@@ -87,7 +87,9 @@ def main():
         else:
             output = research.preflight(Path(__file__).resolve().parents[2])
         print(json.dumps(output, sort_keys=True))
-    except (SourceError, sqlite3.Error, ValueError, TypeError, KeyError, OSError) as exc:
+    except SourceError as exc:
+        raise SystemExit(f"Mission read failed ({exc})") from None
+    except (sqlite3.Error, ValueError, TypeError, KeyError, OSError) as exc:
         raise SystemExit(f"Mission read failed ({type(exc).__name__})") from None
 
 

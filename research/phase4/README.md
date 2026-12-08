@@ -1,0 +1,12 @@
+# leanPCS privacy sumcheck
+
+The prior ETHDILITHIUM track now has a merged 4,294-gas rung. The next improvement requires at most 2,844 gas, with a 2,500-gas hard floor. Phase 4 selected the independently enrolled six-round privacy PIOP sumcheck. Its GF(2^128) field and Fiat–Shamir transcript differ from the LeanDA weights in the already credited PR #260. [ETHDILITHIUM rung](https://github.com/MuncleUscles/pq-ratchets/pull/104) · [Target enrollment](https://github.com/MuncleUscles/pq-ratchets/pull/99)
+
+The proved candidate executes eight carryless-product coefficient updates per loop, in ascending bit order, keeping the reference’s sign-extension masks. That reduces loop counter, condition and jump work across 36 calls to the 64-bit multiply. The field reduction, canonical input checks, transcript and PCS claim logic remain the pinned reference implementations. The open competing PR #102 reduces the cost of each coefficient mask while keeping the single-bit loop. [Competing candidate](https://github.com/MuncleUscles/pq-ratchets/pull/102)
+
+- [UnrolledSumcheck.sol](UnrolledSumcheck.sol) passed the pinned official local checker with five candidate paths and 21 hash axioms. The symbolic worst case and its revm replay both measured 197,403 gas against the pinned 276,027 reference. [Full report](unrolled-equivalence.json)
+- [ByteGroupedSumcheck.sol](ByteGroupedSumcheck.sol) combines eight products and shifts one group result into position. The pinned corpus matched for all 10 valid and 11 behavior vectors, measuring 134,043 gas. That number is corpus evidence. Whole-program symbolic equivalence is still open for this variant. [Benchmark](grouped-corpus.json)
+
+## Reproduce
+
+Use the official protocol at `f5ca9a41da8a4f847ff4e6b79f97097f35abe8db`, solc `0.8.37+commit.f401782d`, Anvil `1.7.1` and `z3-solver==5.5.0.0`. Compile with `solc --evm-version prague --metadata-hash none --no-cbor-metadata --optimize --optimize-runs 10000 --bin-runtime`. Put the runtime as lowercase `0x` hex and the exact source in an `evm-equivalence-v1` artifact for `leanpcs-privacy-piop-sumcheck-evm`. Set the compiler fields to Solidity, optimize true, 10000 runs, via_ir false and the source contract name. From the official protocol checkout run `python -B -m ratchet.run evm-equivalence-v1 ARTIFACT.json`. The corpus-only benchmark uses the same checkout's `ratchet.evm_miter.measure_gas` with the pinned target and local Anvil. [Official checker instructions](https://github.com/MuncleUscles/pq-ratchets/blob/main/AGENTS.md)

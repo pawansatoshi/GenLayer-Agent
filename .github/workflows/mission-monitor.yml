@@ -36,6 +36,7 @@ jobs:
       - name: Reconcile current missions with official read APIs
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           flags=()
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
