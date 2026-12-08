@@ -1,0 +1,55 @@
+import unittest
+from datetime import UTC, datetime
+
+from scripts.agent698 import opportunities
+
+
+class OpportunityTests(unittest.TestCase):
+    def test_worker_shortlist_requires_explicit_zero_stake_and_future_deadline(self):
+        now = datetime(2026, 12, 8, tzinfo=UTC)
+        task = {"referenceCode": "TSK-12345678", "id": "0x" + "12" * 32, "chainId": 4217,
+                "status": "open", "taskVisibility": "public", "mode": "bounty", "submissionWindowOpen": True,
+                "stakeRequired": False, "terms": {"stakeRequired": False, "stakeBps": 0},
+                "netReward": "1000000", "expiryTime": "2026-12-10T00:00:00Z",
+                "description": "Write software testing documentation.", "verifiedBy": []}
+        candidate = opportunities.worker_candidate(task, 4217, now)
+        self.assertEqual(candidate["review"], "required")
+        self.assertEqual(candidate["worker_fee"], "verify_at_entry")
+        self.assertNotIn("description", candidate)
+        for change in ({"stakeRequired": None}, {"terms": {"stakeRequired": False}}, {"chainId": 8453},
+                       {"expiryTime": "2026-12-01T00:00:00Z"}, {"hasAccessPassword": True}):
+            self.assertIsNone(opportunities.worker_candidate({**task, **change}, 4217, now))
+
+    def test_funding_requires_exact_task_creation_and_matching_ousd_transfer(self):
+        digest, task_id, block = ("0x" + value * 32 for value in ("aa", "bb", "cc"))
+        sender = "0x" + "11" * 20
+        task = {"escrowTxHash": digest, "id": task_id, "requester": sender, "reward": "1000000"}
+        amount = f"0x{1000000:064x}"
+        receipt = {"transactionHash":digest,"status":"0x1","blockNumber":"0x10","blockHash":block,"logs":[
+            {"address":opportunities.MARKET,"topics":[opportunities.TASK_CREATED, task_id, opportunities._topic(sender)],"data":amount},
+            {"address":opportunities.OUSD,"topics":[opportunities.TRANSFER, opportunities._topic(sender),
+                                                    opportunities._topic(opportunities.MARKET)],"data":amount},
+        ]}
+
+        def read(_chain, method, params):
+            if method == "eth_chainId":
+                return hex(4217)
+            if method == "eth_getTransactionReceipt":
+                return receipt
+            return {"number":"0x20" if params[0] == "finalized" else "0x10", "hash":block}
+
+        self.assertEqual(opportunities.verify_tempo_funding(task, read), digest)
+        self.assertIsNone(opportunities.verify_tempo_funding({**task,"id":"0x" + "dd" * 32},read))
+        receipt["logs"][1]["address"] = sender
+        self.assertIsNone(opportunities.verify_tempo_funding(task, read))
+
+    def test_research_lists_only_review_candidates_and_excludes_existing_prs(self):
+        targets = [{"id": target, "checker": "evm-equivalence-v1"}
+                   for target in sorted(opportunities.SUBMITTED_TARGETS | {"active-new-target"})]
+        targets.append({"id":"retired","status":"closed","checker":"evm-equivalence-v1"})
+        inputs = {opportunities.CHALLENGES:{"ratchets":{"targets":targets}},
+                  opportunities.ACTIVITY:{"tracks":{"pq-ratchets":{},"unofficial-track":{}}}}
+        scan = opportunities.research_opportunities(inputs.__getitem__)
+        self.assertEqual(scan["tracks"], ["pq-ratchets"])
+        self.assertEqual([task["id"] for task in scan["targets"]], ["active-new-target"])
+        self.assertEqual(scan["targets"][0]["personal_credit"], "unverified")
