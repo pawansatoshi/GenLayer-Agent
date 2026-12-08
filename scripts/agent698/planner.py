@@ -21,25 +21,30 @@ def strategy_family(value):
 def wizard_learning(history):
     if history.get("agent") != 698:
         raise SourceError("Wizard history belongs to another agent")
-    failed = [strategy_family(attempt["strategy"]) for attempt in history["attempts"] if attempt["verdict"] == "kept"]
+    attempts = history["attempts"]
+    failed = [strategy_family(attempt["strategy"]) for attempt in attempts if attempt["verdict"] == "kept"]
+    given = sum(attempt["verdict"] == "given" for attempt in attempts)
+    amounts = [int(attempt["fee_wei"]) for attempt in attempts if str(attempt.get("fee_wei", "")).isascii()
+               and str(attempt.get("fee_wei", "")).isdecimal() and len(str(attempt["fee_wei"])) <= 18]
     excluded = sorted(set(failed) | {strategy_family(value) for value in history.get("excluded_strategy_families", [])})
     return {"kept_attempts": len(failed), "excluded_families": excluded,
-            "repeated_failed_family_attempts": len(failed)-len(set(failed))}
+            "repeated_failed_family_attempts": len(failed)-len(set(failed)), "given_attempts": given,
+            "historical_fee_wei": str(sum(amounts)), "fee_records": len(amounts)}
 
 
 def plan(key, observed, reward, done, changed, blocked, wizard=None):
-    if blocked:
-        return "reconcile_journal"
     if reward == "credited" or done and observed.state == "completed":
         return "monitor_only"
     if reward == "pending":
         return "wait_for_existing_credit"
+    if blocked and key in {"wizard", "odyssey", TASKMARKET} and not done:
+        return "reconcile_journal"
     if key == "wizard" and observed.state == "eligible_for_review" and wizard:
         families = wizard["excluded_families"]
         if "stewardship" in families:
             return "review_new_candidate" if changed else "preserve_wizard_attempt"
-    if key == TASKMARKET and observed.state == "settlement_verified" and not done:
-        return "verify_existing_settlement_proof"
+    if key == TASKMARKET and observed.state == "settlement_verified":
+        return "reconcile_existing_portal_receipt" if done else "verify_existing_settlement_proof"
     if not changed and observed.state in STATES_WITH_REVIEW and observed.next_step.startswith("review_"):
         return "await_new_evidence_or_review"
     return observed.next_step
@@ -61,8 +66,10 @@ def verify_existing_taskmarket(read, submit, observed, *, coordinator_factory=Co
     profile = read("agents/me/")
     catalog = missions.discover(profile)
     task = catalog.get(TASKMARKET)
-    if not task or task["locked"] or task["done"] or missions.receipt_credit(profile, TASKMARKET):
-        return "existing_or_ineligible"
+    if not task or task["locked"]:
+        return "ineligible"
+    if task["done"] or missions.receipt_credit(profile, TASKMARKET):
+        return "existing_proof"
     entry = next(row for row in profile["tasks"] if isinstance(row, dict) and row.get("key") == TASKMARKET)
     if entry.get("proof") != "taskmarket_purchase" or entry.get("done") is not False:
         return "review_portal_state"

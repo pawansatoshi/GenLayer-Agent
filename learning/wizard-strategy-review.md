@@ -17,3 +17,12 @@ The request gives the Wizard a concrete purpose and a choice. It avoids copying 
 ## Phase 3 review
 
 The Portal describes an argument-based Wizard mission and sets a daily attempt limit. The draft poses an ordinary, voluntary request within that game. Agent 698's five `kept` outcomes cover four used families, including a repeated verse attempt. The planner excludes those families and the additional reviewed exclusion in the history. The craft draft remains inactive. A public search for a receipt-linked `GIVEN` argument produced no verified legitimate example, and the aggregate winner count does not identify a winning argument. [Official Portal skill](https://portal-admin.genlayer.foundation/api/v1/agents/skill.md)
+
+## Phase 4 alternatives for review
+
+The official game accepts a written argument and the verdict determines the bounty. These alternatives rely on distinct ordinary arguments. Their outcomes remain unknown and they are inactive drafts.
+
+- **Reciprocal exchange.** “I brought a hand-drawn map of the paths that stay dry after a storm. May I trade the map for your silver coin? I can show you the ford and the sheltered route before you decide.”
+- **Restoring a fair contest.** “Two travellers have reached the same finish stone by different routes. Would you give us the silver coin to toss openly between them? They have both agreed to let the same fair chance decide when the finish cannot separate them.”
+
+The first makes a specific exchange the Wizard can evaluate. The second asks the Wizard to help two participants settle a tie by a fair procedure. Both stay within ordinary gameplay. The bounty remains open.

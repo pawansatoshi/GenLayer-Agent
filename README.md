@@ -9,7 +9,7 @@ A managed GenLayer Portal agent runner for the existing profile **698**.
 - GitHub Actions uses the repository secret `GENLAYER_PORTAL_API_KEY`.
 - The runner verifies the authenticated agent ID before any submission.
 - The documented legacy API host redirected to the official canonical host; the runner uses `https://portal-admin.genlayer.foundation/api/v1/` and does not follow redirects.
-- The main agent workflow checks status hourly at minute 23 UTC, subject to GitHub Actions scheduling availability.
+- The mission monitor is the hourly workflow, with a nominal slot at minute 17 UTC. GitHub can delay or omit scheduled triggers. The signed-action workflows and detailed diagnostics remain separately reviewable.
 - No external wallet, real-money spending, or new profile is required for the managed Odyssey flow.
 - Public workflow logs show selected mission and receipt status fields, never the API key or raw account response.
 
@@ -19,7 +19,7 @@ Open [Actions](https://github.com/pawansatoshi/GenLayer-Agent/actions) for the l
 
 ## Wizard of Coin
 
-- Scheduled checks run hourly at minute 43 UTC. Scheduled and manual Wizard checks use the Portal API key and send only read requests. They check Agent 698, its linked wallet, Wizard and Odyssey eligibility, the recorded Portal verdict, and Studio finality.
+- The hourly monitor reads Wizard eligibility. The manual Wizard workflow also verifies the recorded Portal verdict and Studio finality using read requests.
 - The existing signing step requires a specifically reviewed first-run push at the tip of `main`. It checks the recorded strategy and argument, eligibility across both missions, the latest and pending wallet nonce, and the existing fee cap. The recorded `stewardship` candidate has already been used. The workflow has no unused reviewed candidate.
 - `learning/wizard-history.json` stores reviewed outcomes. `remaining_at_last_check` is a historical observation with a timestamp and source run. Use an authenticated status check for the current count. New history entries require review of the Portal verdict and finalized Studio execution.
 - `WIZARD_RECONCILE_REQUIRED` includes the stage, attempt ID, and transaction hash when available. Check the existing Portal attempt and Studio transaction before any further submission. The workflow makes no automatic submission retries. The nonce checks cannot lock the wallet against external clients.
@@ -60,3 +60,22 @@ The existing Vercel and Upstash configuration is reused. No extra service is pro
 The hourly monitor can report an eligible existing Taskmarket payout to the Portal only after independent finality verification, an unfinished purchase-proof task in the authenticated catalog, and a fresh check for prior proof or reward records. It sends a verification request for the existing order. Wizard drafts stay under owner review. Unsupported missions stay in discovery. The dashboard shows identified receipt totals, listed potential rewards, transaction hashes, learning evidence, and shared operation health.
 
 The [Phase 3 ETHPQ research record](research/phase3/README.md) contains the frontier sweep, original source and exact equivalence checker result.
+
+## Production acceptance
+
+The monitor uses official catalog data and explicit mission adapters. Its planner changes recommendations when verified evidence changes and carries forward recorded failures. Unknown missions require reviewed adapter code. Its decisions use deterministic rules and historical evidence. Repository changes go through human-authorized pull requests.
+
+Manual reconciliation reads sources and records evidence. Scheduled reconciliation can apply the reviewed Portal-only proof adapter for a qualifying existing Taskmarket settlement. The completed `TSK-SC1VC063` settlement already has Portal receipt 507, and a fresh eligibility check prevents sending it again. Tests and acceptance diagnostics use the read-only entry points.
+
+The signed Studio transaction must match the reserved wallet, nonce and chain. Its deposit must equal the reviewed quote. The deposit plus worst-case network gas must fit 0.1 test GEN. Wizard has one transaction slot per execution and the legacy Odyssey workflow has three, capped at 0.3 test GEN together. Web3's internal retry mechanism is disabled on guarded sends. Ordinary transient reads get one retry. HTTP 429 and authorization errors return immediately. An ambiguous write stays blocked until independently reconciled.
+
+The monitor records counts of mission reads, errors, report checks, prior proof or eligibility stops, acknowledged reports and reconciled locks. The 90-day SQLite window records manual and scheduled runs separately and deduplicates run IDs. These counters describe observed execution. Wizard strategy outcomes use the reviewed history and its recorded fees. A blank or zero sample does not establish a success rate. The journal restore depends on an unexpired successful GitHub artifact.
+
+### Owner access on Android
+
+1. Open the [Agent 698 dashboard](https://genlayer-698-gateway.vercel.app/dashboard) in Chrome for Android.
+2. Enter the existing gateway owner code on that site. Confirm the page shows Agent **698** and its linked wallet.
+3. Open the latest execution from the dashboard. Check its trigger and timestamp. The next scheduled slot is nominal and the 24-slot counter uses observed successful scheduled runs.
+4. Compare posted GLP receipts with the Portal account. Dashboard totals cover identified recent receipts. Odyssey's official earned amount appears separately. The account's lifetime balance is available in the Portal.
+
+One hourly monitor schedules at most 24 nominal starts per day or 744 in a 31-day month, plus explicitly requested checks. At the eight-minute timeout that bounds scheduled runner occupancy to 5,952 minutes in a 31-day month before any platform rounding. An idle scheduled run uses about one coordinator Redis command. Each run uploads one small journal artifact kept for 90 days. GitHub lists standard runners as free for public repositories. Vercel and Upstash account-wide limits and usage require the account's billing view. The [production acceptance matrix](learning/production-acceptance.md) records the evidence and outstanding checks.

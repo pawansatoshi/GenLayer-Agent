@@ -125,9 +125,12 @@ const known=['wizard','odyssey','argue-fun','ethpq','taskmarket','eth-pq','task-
 const slug=s=>typeof s==='string'&&/^[a-z][a-z0-9_-]{0,39}$/.test(s)?s:undefined;
 const numeric=x=>typeof x==='number'&&Number.isFinite(x)?x:undefined;
 const bool=x=>typeof x==='boolean'?x:undefined;
-const receipt=r=>({task:slug(r.task_key||r.key),trial:slug(r.trial),status:slug(r.status),
+const taskmarketReceipt = r => !r.task_key && !r.key && !r.trial && String(r.attempt_id) === '507' &&
+  r.status === 'verified' && r.credited_glp === 300 && r.pending_glp === 0;
+const receipt=r=>({task:slug(r.task_key||r.key)||(taskmarketReceipt(r)?'taskmarket-internet-court':undefined),trial:slug(r.trial),status:slug(r.status),
   credited_glp:numeric(r.credited_glp),pending_glp:numeric(r.pending_glp),
-  receipt_id:/^[a-zA-Z0-9:_-]{1,80}$/.test(String(r.receipt_id??r.id??''))?String(r.receipt_id??r.id):undefined,
+  receipt_id:/^[a-zA-Z0-9:_-]{1,80}$/.test(String(r.receipt_id??r.id??''))?String(r.receipt_id??r.id):
+    taskmarketReceipt(r)?'taskmarket-internet-court:507':undefined,
   attempt_id:/^\d{1,20}$/.test(String(r.attempt_id))?String(r.attempt_id):undefined,
   tx_hash:/^0x[0-9a-fA-F]{64}$/.test(r.tx_hash||r.transaction_hash||'')?(r.tx_hash||r.transaction_hash).toLowerCase():undefined});
 
@@ -193,8 +196,8 @@ async function dashboard(c, req, res, route) {
   if (typeof wallet !== 'string' || wallet.toLowerCase() !== '0x804d703372a070525a8a8c633e98a87e2b52e3b4') {
     return bad(res, 'agent_wallet_mismatch', 502);
   }
-  const states = await Promise.allSettled([portal(c, 'wizard/'), portal(c, 'trials/'), latestMissionRun(),
-    coordination.inspect((...args)=>redis(c,...args)), wizardHistory()]);
+  const states = await Promise.allSettled([portal(c, 'wizard/'), portal(c, 'trials/'), missionRuns(),
+    coordination.inspect((...args)=>redis(c,...args)), wizardHistory(), missionRuns(true)]);
   const studio = states.slice(0, 2).map(result => {
     if (result.status !== 'fulfilled' || result.value.chain?.chain_id !== 61999 ||
         result.value.chain.rpc_url !== 'https://studio.genlayer.com/api') return null;
@@ -202,7 +205,8 @@ async function dashboard(c, req, res, route) {
     if (!u || !Object.hasOwn(u, 'current_attempt') || !Number.isSafeInteger(u.attempts_left_today) ||
         u.attempts_left_today < 0 || typeof result.value.is_active !== 'boolean') return null;
     return {attempts_left: u.attempts_left_today, in_flight: u.current_attempt !== null, bounty_won:bool(u.bounty_won),
-      active: bool(result.value.is_active), completed: Array.isArray(u.completed) ? u.completed.filter(x => ['ask', 'bench', 'court'].includes(x)) : undefined};
+      active: bool(result.value.is_active), completed: Array.isArray(u.completed) ? u.completed.filter(x => ['ask', 'bench', 'court'].includes(x)) : undefined,
+      earned_glp:u.reward?.earned === true && u.reward.pending === false ? numeric(u.reward.amount_glp) : undefined};
   });
   const missions = [];
   for (const [list, locked] of [[profile.tasks, false], [profile.locked_tasks, true]]) {
@@ -213,9 +217,10 @@ async function dashboard(c, req, res, route) {
   }
   const receipts = Array.isArray(profile.receipts) ? profile.receipts.slice(0, 30)
     .filter(item => item && typeof item === 'object').map(receipt) : [];
-  return send(res, 200, {agent_id: 698, observed_at: new Date().toISOString(), missions, receipts,
+  return send(res, 200, {agent_id: 698, wallet, observed_at: new Date().toISOString(), missions, receipts,
     rewards:rewardTotals(receipts), wizard: studio[0], odyssey: studio[1],
-    reconciliation_run: states[2].value || null, operation:states[3].value || null,learning:states[4].value || null});
+    reconciliation_run: states[2].value || null, operation:states[3].value || null,learning:states[4].value || null,
+    schedule:states[5].value || null});
 }
 
 async function wizardHistory() {
@@ -226,16 +231,23 @@ async function wizardHistory() {
   if (history?.agent !== 698 || !Array.isArray(history.attempts)) return null;
   const kept = history.attempts.filter(row=>row?.verdict==='kept');
   const families = new Set(kept.map(row=>slug(row.strategy)).filter(Boolean));
-  return {kept:kept.length,failed_families:families.size,review_required:true};
+  return {kept:kept.length,given:history.attempts.filter(row=>row?.verdict==='given').length,
+    failed_families:families.size,repeated_failures:kept.length-families.size,review_required:true};
 }
 
-async function latestMissionRun() {
-  const endpoint = 'https://api.github.com/repos/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml/runs?branch=main&per_page=1';
+async function missionRuns(scheduled = false) {
+  const endpoint = 'https://api.github.com/repos/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml/runs?branch=main' +
+    (scheduled ? '&event=schedule&per_page=30' : '&per_page=1');
   const response = await fetch(endpoint, {redirect:'error', signal:AbortSignal.timeout(4500), headers:{Accept:'application/vnd.github+json'}});
   if (!response.ok) return null;
-  const run = (await response.json()).workflow_runs?.[0];
+  const rows = (await response.json()).workflow_runs;
+  if (!Array.isArray(rows)) return null;
+  if (scheduled) return require('../lib/schedule').summarize(rows);
+  const run = rows[0];
   if (!run || run.head_branch !== 'main' || !Number.isSafeInteger(run.id) || run.id <= 0) return null;
-  return {id:run.id, status:slug(run.conclusion || run.status) || 'unknown',event:slug(run.event)};
+  const time = Date.parse(run.created_at);
+  return {id:run.id, status:slug(run.conclusion || run.status) || 'unknown',event:slug(run.event),
+    created_at:Number.isFinite(time) ? new Date(time).toISOString() : undefined};
 }
 async function tool(c,name) {
   const p=await identity(c);

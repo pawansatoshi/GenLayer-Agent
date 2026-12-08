@@ -28,6 +28,7 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
     pending = bool(ledger.unresolved()) or bool(coordinator and coordinator.get("stage") not in {"idle", "confirmed", "expired_unused"})
     result = {}
     for key, flags in sorted(catalog.items()):
+        prior_proof = key == planner.TASKMARKET and flags["done"]
         try:
             if flags["locked"]:
                 observed = missions.Observation("locked", "wait_for_eligibility")
@@ -45,6 +46,8 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
                 ledger.record_verified_transaction(key, 4217, observed.evidence)
             credit = missions.receipt_credit(profile, key)
             reward = missions.reward_state(key, observed, credit)
+            if key == planner.TASKMARKET and reward in {"credited", "pending"}:
+                prior_proof = True
             changed = ledger.observe(key, observed.state, [observed.next_step, observed.evidence, credit, flags])
             next_step = planner.plan(key, observed, reward, flags["done"], changed, pending, wizard=metrics)
             result[key] = {"state": observed.state, "next": next_step, "reward": reward, "new_evidence": changed}
@@ -52,6 +55,8 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
                 result[key]["execution"] = planner.verify_existing_taskmarket(read, submit, observed)
         except (Conflict, SourceError, ValueError, TypeError, KeyError):
             result[key] = {"state": "read_failed", "next": "review_source", "new_evidence": False}
+        if prior_proof or result[key].get("execution") == "existing_proof":
+            result[key]["prior_proof"] = True
     return result
 
 
@@ -73,8 +78,11 @@ def main():
                 coordinator = {"stage": "unavailable"}
             metrics = planner.history_metrics()
             submit = (lambda: submit_existing_taskmarket(token)) if args.execute_reviewed_free and coordinator.get("stage") == "idle" else None
-            output = collect(lambda path: portal(token, path), Ledger(args.journal), coordinator=coordinator,
-                             submit=submit, metrics=metrics)
+            journal = Ledger(args.journal)
+            output = collect(lambda path: portal(token, path), journal, coordinator=coordinator, submit=submit, metrics=metrics)
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                journal.record_run(os.environ.get("GITHUB_RUN_ID"), os.environ.get("GITHUB_EVENT_NAME"), output, coordinator.get("stage"))
+            output["_metrics"] = journal.metrics()
             output["_learning"] = {**metrics, "repeated_observations": sum(row.get("new_evidence") is False and row.get("state") != "read_failed" for row in output.values()),
                                    "coordination_stage": coordinator.get("stage")}
         elif args.mode == "taskmarket":
@@ -84,7 +92,9 @@ def main():
         else:
             output = research.preflight(Path(__file__).resolve().parents[2])
         print(json.dumps(output, sort_keys=True))
-    except (SourceError, sqlite3.Error, ValueError, TypeError, KeyError, OSError) as exc:
+    except SourceError as exc:
+        raise SystemExit(f"Mission read failed ({exc})") from None
+    except (sqlite3.Error, ValueError, TypeError, KeyError, OSError) as exc:
         raise SystemExit(f"Mission read failed ({type(exc).__name__})") from None
 
 

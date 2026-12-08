@@ -1,8 +1,6 @@
 name: ETHPQ candidate evidence validation
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '11 3 * * *'
   pull_request:
     branches: [main]
     paths: &ethpq_paths
@@ -32,6 +30,8 @@ jobs:
           python-version: '3.12'
       - name: Reproduce and check for an existing contribution
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python -B -m scripts.agent698.monitor ethpq-preflight | tee "$RUNNER_TEMP/ethpq-preflight.json"
       - name: Official PNP pinned note format check (no signing or submission)
         run: |

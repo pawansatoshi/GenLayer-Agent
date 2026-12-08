@@ -41,6 +41,12 @@ class Ledger:
                   chain INTEGER NOT NULL, tx_hash TEXT NOT NULL, mission TEXT NOT NULL,
                   verified_at TEXT NOT NULL, PRIMARY KEY (chain, tx_hash)
                 );
+                CREATE TABLE IF NOT EXISTS monitor_runs (
+                  run_id TEXT PRIMARY KEY, trigger TEXT NOT NULL, observed_at TEXT NOT NULL,
+                  available INTEGER NOT NULL, read_failed INTEGER NOT NULL,
+                  eligible_reports INTEGER NOT NULL, acknowledged_reports INTEGER NOT NULL,
+                  prior_proof_blocks INTEGER NOT NULL, recoveries INTEGER NOT NULL
+                );
             ''')
 
     @contextmanager
@@ -98,3 +104,28 @@ class Ledger:
     def unresolved(self):
         with self.connection() as db:
             return db.execute("SELECT operation, mission, state FROM operations WHERE state IN ('claimed','uncertain')").fetchall()
+
+    def record_run(self, run_id, trigger, missions, coordination_stage):
+        if not isinstance(run_id, str) or not run_id.isascii() or not run_id.isdecimal() or len(run_id) > 20:
+            raise ValueError("Invalid monitor run identity")
+        if trigger not in {"workflow_dispatch", "schedule"}:
+            raise ValueError("Unexpected monitor trigger")
+        rows = list(missions.values())
+        executions = [row["execution"] for row in rows if "execution" in row]
+        with self.connection() as db:
+            db.execute("INSERT OR IGNORE INTO monitor_runs VALUES (?,?,?,?,?,?,?,?,?)", (
+                run_id, trigger, now(), len(rows), sum(row["state"] == "read_failed" for row in rows),
+                len(executions), executions.count("portal_acknowledged"), sum(row.get("prior_proof") is True for row in rows),
+                int(coordination_stage in {"confirmed", "expired_unused"}),
+            ))
+            db.execute("DELETE FROM monitor_runs WHERE observed_at < strftime('%Y-%m-%dT%H:%M:%S+00:00','now','-90 days')")
+
+    def metrics(self):
+        with self.connection() as db:
+            runs = db.execute('''SELECT trigger, count(*), sum(available), sum(read_failed),
+                sum(eligible_reports), sum(acknowledged_reports), sum(prior_proof_blocks), sum(recoveries)
+                FROM monitor_runs GROUP BY trigger''').fetchall()
+            transactions = db.execute("SELECT count(*) FROM verified_transactions").fetchone()[0]
+        counters = ("runs", "mission_reads", "failed_reads", "report_checks", "acknowledged_reports", "prior_proof_blocks", "reconciled_locks")
+        return {"by_trigger": {trigger: dict(zip(counters, values, strict=True)) for trigger, *values in runs},
+                "verified_transactions": transactions, "window_days": 90}

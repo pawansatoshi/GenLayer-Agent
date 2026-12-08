@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -17,14 +18,22 @@ RPC = {8453: "https://base-rpc.publicnode.com", 4217: "https://rpc.tempo.xyz"}
 class SourceError(RuntimeError):
     """Read failure with no upstream payload or credential in its text."""
 
+    def __init__(self, message, *, transient=False):
+        super().__init__(message)
+        self.transient = transient
+
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 
 
-def get_json(url, *, token=None, payload=None):
+def get_json(url, *, token=None, payload=None, github_token=None):
     headers = {"Accept": "application/json", "User-Agent": "GenLayer-Agent-698"}
+    if github_token is not None:
+        if not url.startswith("https://api.github.com/repos/MuncleUscles/verified-ethereum/") or token is not None or payload is not None:
+            raise ValueError("GitHub credential may only be used for upstream research reads")
+        headers["Authorization"] = "Bearer " + github_token
     if token is not None:
         if not url.startswith(PORTAL) or payload is not None:
             raise ValueError("Portal credential may only be used for Portal reads")
@@ -32,7 +41,14 @@ def get_json(url, *, token=None, payload=None):
     if payload is not None:
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=json.dumps(payload).encode() if payload is not None else None, headers=headers)
-    return _reply(request)
+    try:
+        return _reply(request)
+    except SourceError as error:
+        if not error.transient:
+            raise
+        # One bounded retry for reads only. 429 and HTTP 403 go straight to the caller.
+        time.sleep(1)
+        return _reply(request)
 
 
 def _reply(request):
@@ -43,9 +59,11 @@ def _reply(request):
                 raise SourceError("Upstream response exceeds read limit")
             return json.loads(data)
     except urllib.error.HTTPError as error:
-        raise SourceError(f"Upstream returned HTTP {error.code}") from None
-    except (OSError, ValueError):
-        raise SourceError("Upstream response unavailable or invalid") from None
+        raise SourceError(f"Upstream returned HTTP {error.code}", transient=error.code in {502, 503, 504}) from None
+    except OSError:
+        raise SourceError("Upstream transport unavailable", transient=True) from None
+    except ValueError:
+        raise SourceError("Upstream response invalid") from None
 
 
 def portal(token, path):
