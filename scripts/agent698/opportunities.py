@@ -131,8 +131,13 @@ def workers(get=get_json, read=rpc, now=None):
 
 
 def research_opportunities(get=get_json):
-    program, activity = get(CHALLENGES), get(ACTIVITY)
-    tracks = activity.get("tracks", {})
+    program = get(CHALLENGES)
+    try:
+        activity = get(ACTIVITY)
+    except SourceError:
+        activity = None
+    tracks = activity.get("tracks") if isinstance(activity, dict) else None
+    activity_available = isinstance(tracks, dict)
     ratchets = program.get("ratchets", {})
     targets = []
     for target in ratchets.get("targets", []):
@@ -146,7 +151,9 @@ def research_opportunities(get=get_json):
         targets.append({"id": identifier, "checker": checker, "local_toolchain_known": checker == "evm-equivalence-v1",
                         "review": "confirm_live_frontier_overlap_and_merit", "personal_credit": "unverified"})
     targets.sort(key=lambda row: (not row["local_toolchain_known"], row["id"]))
-    return {"activity_checked_at": activity.get("checkedAt"), "tracks": [track for track in TRACKS if track in tracks],
+    return {"activity_status": "available" if activity_available else "unavailable",
+            "activity_checked_at": activity.get("checkedAt") if activity_available else None,
+            "tracks": [track for track in TRACKS if track in tracks] if activity_available else [],
             "targets": targets, "excluded_active_submissions": sorted(SUBMITTED_TARGETS)}
 
 

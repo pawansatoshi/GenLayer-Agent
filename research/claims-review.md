@@ -1,6 +1,6 @@
 # Agent 698 research claim review
 
-**Both reviewed heads are superseded.** PR 111 set the leanPCS frontier to **59,656 gas**, so a next candidate must reach **56,906 gas** or less. PR 113 set the WOTS+C frontier to **6,532 gas**, so its next candidate must reach **5,772 gas** or less. The hosted preflight receipts below establish the earlier checks. Neither old envelope is eligible for signing or submission. [LeanPCS frontier](https://github.com/MuncleUscles/pq-ratchets/pull/111) · [WOTS+C frontier](https://github.com/MuncleUscles/pq-ratchets/pull/113)
+**Both reviewed heads are superseded.** PR 111 first superseded the leanPCS head. The next merged rung, PR 129, reached **32,689 gas** and the finalized ledger set the next threshold at **29,939 gas**. PR 113 set the WOTS+C frontier to **6,532 gas** and the finalized ledger set its next threshold at **5,772 gas**. The hosted preflight receipts below establish the earlier checks. Neither old envelope is eligible for signing or submission. [LeanPCS frontier](https://github.com/MuncleUscles/pq-ratchets/pull/129) · [WOTS+C frontier](https://github.com/MuncleUscles/pq-ratchets/pull/113)
 
 The official `pnp prepare` command verified both immutable records from GitHub using the public address `0x804d703372A070525A8a8c633E98A87e2B52e3B4`. The prepared envelopes were unsigned and are not reusable after expiration. The common canonical base at review was `2816653d5b771994bef530f1bc43941ef2dfa24b` on `MuncleUscles/pq-ratchets:research`. PR author and fork owner were both `pawansatoshi`.
 

@@ -50,6 +50,21 @@ class OpportunityTests(unittest.TestCase):
         inputs = {opportunities.CHALLENGES:{"ratchets":{"targets":targets}},
                   opportunities.ACTIVITY:{"tracks":{"pq-ratchets":{},"unofficial-track":{}}}}
         scan = opportunities.research_opportunities(inputs.__getitem__)
+        self.assertEqual(scan["activity_status"], "available")
         self.assertEqual(scan["tracks"], ["pq-ratchets"])
         self.assertEqual([task["id"] for task in scan["targets"]], ["active-new-target"])
         self.assertEqual(scan["targets"][0]["personal_credit"], "unverified")
+
+    def test_research_keeps_review_candidates_when_optional_activity_is_unavailable(self):
+        def read(url):
+            if url == opportunities.ACTIVITY:
+                raise opportunities.SourceError("Upstream returned HTTP 404")
+            self.assertEqual(url, opportunities.CHALLENGES)
+            return {"ratchets": {"targets": [{"id":"open-target", "checker":"evm-equivalence-v1"}]}}
+
+        scan = opportunities.research_opportunities(read)
+        self.assertEqual(scan["activity_status"], "unavailable")
+        self.assertIsNone(scan["activity_checked_at"])
+        self.assertEqual(scan["tracks"], [])
+        self.assertEqual([row["id"] for row in scan["targets"]], ["open-target"])
+        self.assertEqual(scan["targets"][0]["review"], "confirm_live_frontier_overlap_and_merit")
