@@ -85,7 +85,8 @@ async function load() {
     const openWorkers = (workers?.candidates || []).filter(row=>Date.parse(row.deadline) > Date.now());
     $('workers-observed').textContent = workers ? `Read-only snapshot · ${localTime(workers.observed_at)}` : '';
     list('workers',openWorkers.map(row=>[row.reference,[`${tokenAmount(row.net_reward_base_units)} ${row.token} listed`,
-      row.identity_gate === 'tap_unverified' ? 'TAP identity required' : 'Review entry terms and fees',
+      row.identity_gate === 'tap_unverified' ? 'TAP identity required' : '',
+      row.worker_fee === 'global_free_quota_exhausted' ? 'Free submission quota exhausted' : 'Review entry terms and fees',
       row.finalized_funding_tx ? 'Funding receipt finalized' : '', localTime(row.deadline)].filter(Boolean).join(' · ')]),'No current shortlist');
     list('receipts', snapshot.receipts.map(item => [label(item.task || item.trial), [item.status, item.receipt_id || item.attempt_id,
       typeof item.credited_glp === 'number' ? `${item.credited_glp} GLP credited` : '',

@@ -26,6 +26,8 @@ NETWORKS = {4217: "OUSD", 8453: "USDC"}
 CODE = re.compile(r"TSK-[A-Z0-9]{8}")
 AMOUNT = re.compile(r"[0-9]{1,78}")
 TASK_CREATED = "0xe0dc4072f8420c56e984e9c6eec7bad2e5616825f0d1ca581bd96ff3e8eec948"
+# Taskmarket's public submission fee schedule ends the bounty free tier at 50 entries.
+BOUNTY_FREE_SUBMISSION_LIMIT = 50
 TOPICS = (
     ("formal verification", re.compile(r"\b(lean\s*4?|formal proof|formal verification|theorem proving)\b", re.IGNORECASE)),
     ("technical documentation", re.compile(r"\b(documentation|write a short summary|summarize|technical guide)\b", re.IGNORECASE)),
@@ -59,12 +61,15 @@ def worker_candidate(task, chain, now):
     if not categories:
         return None
     count = task.get("submissionCount")
+    count = count if type(count) is int and count >= 0 else None
+    fee = "verify_at_entry"
+    if task["mode"] == "bounty" and count is not None and count >= BOUNTY_FREE_SUBMISSION_LIMIT:
+        fee = "global_free_quota_exhausted"
     checks = task.get("verifiedBy")
     return {"reference": code, "task_id": digest, "chain": chain, "token": NETWORKS[chain],
             "net_reward_base_units": reward, "mode": task["mode"], "deadline": deadline.astimezone(UTC).isoformat(),
-            "categories": categories, "review": "required", "worker_fee": "verify_at_entry",
-            "verification_required": bool(checks) if isinstance(checks, list) else None,
-            "submissions": count if type(count) is int and count >= 0 else None}
+            "categories": categories, "review": "required", "worker_fee": fee,
+            "verification_required": bool(checks) if isinstance(checks, list) else None, "submissions": count}
 
 
 def verify_tempo_funding(task, read):
@@ -117,7 +122,8 @@ def workers(get=get_json, read=rpc, now=None):
                 else:
                     listed["identity_gate"] = "review_required"
                 candidates.append((listed, row))
-    candidates.sort(key=lambda pair: (pair[0]["verification_required"] is not False,
+    candidates.sort(key=lambda pair: (pair[0]["worker_fee"] == "global_free_quota_exhausted",
+                                      pair[0]["verification_required"] is not False,
                                       pair[0]["submissions"] if pair[0]["submissions"] is not None else float("inf"),
                                       -int(pair[0]["net_reward_base_units"])))
     for candidate, source in [pair for pair in candidates if pair[0]["chain"] == 4217][:3]:

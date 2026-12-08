@@ -16,6 +16,11 @@ class OpportunityTests(unittest.TestCase):
         self.assertEqual(candidate["review"], "required")
         self.assertEqual(candidate["worker_fee"], "verify_at_entry")
         self.assertNotIn("description", candidate)
+        for mode, count, fee in (("bounty",49,"verify_at_entry"),("bounty",50,"global_free_quota_exhausted"),
+                                 ("claim",50,"verify_at_entry"),("bounty",True,"verify_at_entry")):
+            with self.subTest(mode=mode, count=count):
+                listed = opportunities.worker_candidate({**task,"mode":mode,"submissionCount":count}, 4217, now)
+                self.assertEqual(listed["worker_fee"], fee)
         for change in ({"stakeRequired": None}, {"terms": {"stakeRequired": False}}, {"chainId": 8453},
                        {"expiryTime": "2026-12-01T00:00:00Z"}, {"hasAccessPassword": True}):
             self.assertIsNone(opportunities.worker_candidate({**task, **change}, 4217, now))
