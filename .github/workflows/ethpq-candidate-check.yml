@@ -1,9 +1,19 @@
 name: ETHPQ candidate evidence validation
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '11 3 * * *'
+  pull_request:
+    branches: [main]
+    paths: &ethpq_paths
+      - '.github/workflows/ethpq-candidate-check.yml'
+      - 'research/notes/leanda-membership-prefix-sharing.md'
+      - 'research/submissions/leanda-membership-prefix-sharing.json'
+      - 'research/ethpq/leanda-prefix-check.cpp'
+      - 'scripts/agent698/**'
   push:
     branches: [main]
-    paths: ['.github/workflows/ethpq-candidate-check.yml','research/notes/leanda-membership-prefix-sharing.md','research/submissions/leanda-membership-prefix-sharing.json','research/ethpq/leanda-prefix-check.cpp']
+    paths: *ethpq_paths
 permissions:
   contents: read
 jobs:
@@ -11,31 +21,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22'
-      - name: Reproduce exact full-size field comparisons
-        run: |
-          g++ -O2 -std=c++17 research/ethpq/leanda-prefix-check.cpp -o "$RUNNER_TEMP/check"
-          "$RUNNER_TEMP/check"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Reproduce and check for an existing contribution
+        shell: bash
+        run: python -B -m scripts.agent698.monitor ethpq-preflight | tee "$RUNNER_TEMP/ethpq-preflight.json"
       - name: Official PNP pinned note format check (no signing or submission)
         run: |
           set -euo pipefail
           export OPEN_MATH_PROBLEM_DIR="$RUNNER_TEMP/verified-ethereum-config"
           export OPEN_MATH_VERIFIER_DIR="$RUNNER_TEMP/verified-ethereum-tools"
-          PNP_TOOLS="$RUNNER_TEMP/verified-ethereum-pnp-tools"
-          git clone --depth 1 --branch main https://github.com/MuncleUscles/verified-ethereum.git "$OPEN_MATH_PROBLEM_DIR"
-          git clone --no-checkout https://github.com/MuncleUscles/pnp.fun.git "$OPEN_MATH_VERIFIER_DIR"
-          git -C "$OPEN_MATH_VERIFIER_DIR" checkout a2a28236abd2f4f91cd637333a4c75b36e625b31
-          npm --prefix "$OPEN_MATH_VERIFIER_DIR" ci --ignore-scripts
+          git clone --filter=blob:none --no-checkout https://github.com/MuncleUscles/verified-ethereum.git "$OPEN_MATH_PROBLEM_DIR"
+          git -C "$OPEN_MATH_PROBLEM_DIR" checkout 1b67a61086fea42806e12b34c4bb0abdd678181e
+          git clone --filter=blob:none --no-checkout https://github.com/MuncleUscles/pnp.fun.git "$OPEN_MATH_VERIFIER_DIR"
           PNP_REV=$(node -p 'require(process.env.OPEN_MATH_PROBLEM_DIR + "/.open-math/wallet-intake.json").clientCommit')
-          test "$PNP_REV" = 339cb10a73aeb16bf62be51aa0bae3c1368d6a9c
-          git clone --no-checkout https://github.com/MuncleUscles/pnp.fun.git "$PNP_TOOLS"
-          git -C "$PNP_TOOLS" checkout "$PNP_REV"
-          npm --prefix "$PNP_TOOLS" ci --ignore-scripts
-          node "$PNP_TOOLS/scripts/open-agent.mjs" format research/submissions/leanda-membership-prefix-sharing.json
-          node "$PNP_TOOLS/scripts/open-agent.mjs" check research/submissions/leanda-membership-prefix-sharing.json
+          test "$PNP_REV" = 0eaa55ef6a9763a762c6997af95dd5997a31b8ca
+          git -C "$OPEN_MATH_VERIFIER_DIR" checkout "$PNP_REV"
+          # Patch vulnerable transitive packages in this temporary checkout only.
+          npm --prefix "$OPEN_MATH_VERIFIER_DIR" pkg set 'overrides.cross-spawn=7.1.2' 'overrides.ws=8.23.1'
+          npm --prefix "$OPEN_MATH_VERIFIER_DIR" install --ignore-scripts --no-fund --no-audit
+          npm --prefix "$OPEN_MATH_VERIFIER_DIR" audit --omit=dev --audit-level=high
+          git -C "$OPEN_MATH_VERIFIER_DIR" restore --worktree --source HEAD -- package.json package-lock.json
+          node "$OPEN_MATH_VERIFIER_DIR/scripts/open-agent.mjs" format research/submissions/leanda-membership-prefix-sharing.json
+          node "$OPEN_MATH_VERIFIER_DIR/scripts/open-agent.mjs" check research/submissions/leanda-membership-prefix-sharing.json
           echo "Static check only; no contribution credit asserted."
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ethpq-preflight
+          path: ${{ runner.temp }}/ethpq-preflight.json
+          if-no-files-found: error

@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 7
     steps:
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22'
       - name: Verify and install pinned CLI
@@ -69,8 +69,9 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          export HOME="$(mktemp -d)"
-          trap 'rm -rf "$HOME"' EXIT
+          state_dir=$(mktemp -d)
+          export TASKMARKET_HOME="$state_dir/wallet"
+          trap 'rm -rf "$state_dir"' EXIT
           if [[ -z "$TASKMARKET_IMPORT_KEY" ]]; then echo 'Missing existing wallet secret'; exit 1; fi
           # Validate the secret without printing it. No assent or payment.
           python3 - <<'PY'
@@ -81,11 +82,11 @@ jobs:
           PY
           # No --yes, no interactive assent, no paid actions, no credential artifacts.
           set +e
-          timeout 75s taskmarket --network tempo wallet import --key "$TASKMARKET_IMPORT_KEY" </dev/null >"$HOME/import.out" 2>"$HOME/import.err"
+          timeout 75s taskmarket --network tempo wallet import --key "$TASKMARKET_IMPORT_KEY" </dev/null >"$state_dir/import.out" 2>"$state_dir/import.err"
           result=$?
           set -e
           echo "IMPORT_EXIT=$result"
-          python3 - "$HOME/import.out" "$HOME/import.err" <<'PY'
+          python3 - "$state_dir/import.out" "$state_dir/import.err" <<'PY'
           import json,sys
           import re
           for p in sys.argv[1:]:
@@ -144,10 +145,10 @@ jobs:
                       if re.search(term,raw,re.I): print("IMPORT_DIAGNOSTIC",term)
           PY
           unset TASKMARKET_IMPORT_KEY
-          if [[ ! -f "$HOME/.taskmarket/keystore.json" ]]; then echo 'KEYSTORE_NOT_CREATED'; exit 1; fi
-          chmod 600 "$HOME/.taskmarket/keystore.json"
-          taskmarket --network tempo address >"$HOME/address.out"
-          python3 - "$HOME/address.out" <<'PY'
+          if [[ ! -f "$TASKMARKET_HOME/keystore.json" ]]; then echo 'KEYSTORE_NOT_CREATED'; exit 1; fi
+          chmod 600 "$TASKMARKET_HOME/keystore.json"
+          taskmarket --network tempo address >"$state_dir/address.out"
+          python3 - "$state_dir/address.out" <<'PY'
           import json,sys
           s=open(sys.argv[1]).read().strip()
           try:
@@ -157,11 +158,11 @@ jobs:
           print("EXISTING_WALLET_CONFIRMED")
           PY
           set +e
-          taskmarket --network tempo legal status >"$HOME/legal.out" 2>"$HOME/legal.err"
+          taskmarket --network tempo legal status >"$state_dir/legal.out" 2>"$state_dir/legal.err"
           result=$?
           set -e
           echo "LEGAL_EXIT=$result"
-          python3 - "$HOME/legal.out" <<'PY'
+          python3 - "$state_dir/legal.out" <<'PY'
           import json,sys
           try:
               x=json.load(open(sys.argv[1]))

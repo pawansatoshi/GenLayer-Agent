@@ -3,9 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/taskmarket-settlement.yml']
-  schedule:
-    - cron: '17 * * * *'
+    paths: ['.github/workflows/taskmarket-settlement.yml', 'scripts/agent698/**']
 permissions:
   contents: read
 concurrency:
@@ -13,74 +11,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          node-version: '22'
-      - name: Verify pinned CLI and read existing order only
-        run: |
-          set -euo pipefail
-          umask 077
-          test "$(npm view @lucid-agents/taskmarket@1.57.1 dist.integrity)" = 'sha512-UgyYVq3PYd0+TBtbNJK4pok2vLrr1HboekM3r2Vd5JR5255AlR45U3WcbMwCozNebboIQhI8OV+jcaA9C97FRA=='
-          npm install -g --ignore-scripts @lucid-agents/taskmarket@1.57.1
-          taskmarket --network tempo task get 0xe1d6253f8747235dfc246c8755e896c47907842845541e86925cb52f91b4009a > "$RUNNER_TEMP/taskmarket-order.json"
-      - name: Check official GenLayer proof for this existing order
-        env:
-          GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
-        run: |
-          python3 - <<'PY'
-          import json,os,urllib.request,urllib.error
-          x=json.load(open(os.path.join(os.environ["RUNNER_TEMP"],"taskmarket-order.json")))
-          if x.get("ok") is not True: raise SystemExit("Task read failed")
-          d=x["data"]
-          assert d["id"]=="0xe1d6253f8747235dfc246c8755e896c47907842845541e86925cb52f91b4009a"
-          assert d["requester"].lower()=="0x804d703372a070525a8a8c633e98a87e2b52e3b4"
-          assert d["chainId"]==4217 and int(d["reward"])>=1000000
-          assert "tap:identity:verified" in d["verifiedBy"]
-          assert d["evaluator"].lower()=="0x967571c1332800d72eee2e381984155748599246"
-          for k in ("referenceCode","status","phase","submissionCount","awardCount","verdictType","verdictScore","expiryTime","claimedAt","evaluatorDeadline","appealDeadline","auctionSettledPrice"):
-              print("ORDER",k,json.dumps(d.get(k)),flush=True)
-          for a in d.get("pendingActions") or []:
-              print("NEXT_ROLE",a.get("role"),"ACTION",a.get("action"))
-          class NoRedirect(urllib.request.HTTPRedirectHandler):
-              def redirect_request(self,*args,**kwargs): return None
-          opener=urllib.request.build_opener(NoRedirect())
-          base="https://portal-admin.genlayer.foundation/api/v1/"
-          key=os.environ["GENLAYER_PORTAL_API_KEY"]
-          def call(path,body=None):
-              req=urllib.request.Request(base+path,data=None if body is None else json.dumps(body).encode(),headers={"Authorization":"Bearer "+key,"Accept":"application/json","Content-Type":"application/json"},method="GET" if body is None else "POST")
-              with opener.open(req,timeout=30) as res: return json.load(res)
-          me=call("agents/me/")
-          assert str(me["agent"]["id"])=="698"
-          assert str(me["agent"].get("address") or me["agent"].get("wallet_address","")).lower()==d["requester"].lower()
-          task=next(t for t in me["tasks"] if t["key"]=="taskmarket-internet-court")
-          print("PORTAL_DONE",task.get("done"),flush=True)
-          def show_receipt(obj):
-              if not isinstance(obj,dict): return
-              for k in ("status","credited_glp","pending_glp","reward_glp","receipt_id","code"):
-                  if k in obj: print("PORTAL",k,obj[k])
-              for k in ("receipt","run"):
-                  if isinstance(obj.get(k),dict): show_receipt(obj[k])
-          for item in me.get("receipts") or []:
-              if item.get("task_key")=="taskmarket-internet-court" or item.get("key")=="taskmarket-internet-court": show_receipt(item)
-          if task.get("done") is True:
-              print("Portal already verified; no duplicate submission.")
-          elif d.get("phase")=="settled" and d.get("status") in ("settled","paid","released","completed"):
-              # A terminal label alone is not independent payout evidence.
-              print("REVIEW_REQUIRED: verify finalized payout transaction before Portal proof",flush=True)
-          elif False:
-              # This endpoint checks public purchase proof. It cannot move mainnet funds.
-              result=call("agents/tasks/taskmarket-internet-court/runs/",{})
-              print("PROOF_CHECK",result.get("code"),flush=True)
-              for item in result.get("new_runs") or []: show_receipt(item)
-              show_receipt(result)
-          else:
-              print("Await independent delivery and settlement; no payment or task creation.")
-          status=call("agents/tasks/taskmarket-internet-court/")
-          show_receipt(status)
-          for item in status.get("runs") or []: show_receipt(item)
-          PY
-
-# Recheck the existing funded order after ETHPQ intake finality.
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Check the existing award and finalized Tempo payout
+        run: python -B -m scripts.agent698.monitor taskmarket

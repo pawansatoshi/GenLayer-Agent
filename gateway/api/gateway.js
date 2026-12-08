@@ -5,6 +5,8 @@ const REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
 const SCOPE = 'genlayer:read';
 const LOGIN_TTL = 900;
 const UPSTREAM = 'https://portal-admin.genlayer.foundation/api/v1/';
+const DASHBOARD_COOKIE = '__Host-agent698';
+const DASHBOARD_TTL = 900;
 const rand = () => crypto.randomBytes(32).toString('base64url');
 const digest = s => crypto.createHash('sha256').update(s).digest('base64url');
 const eq = (a,b) => typeof a === 'string' && typeof b === 'string' &&
@@ -131,6 +133,79 @@ async function identity(c) {
   if(String(p.agent?.id)!=='698') throw Error('Agent identity mismatch');
   return p;
 }
+
+function dashboardToken(req) {
+  const matches = String(req.headers.cookie || '').split(';').map(part => part.trim())
+    .filter(part => part.startsWith(`${DASHBOARD_COOKIE}=`));
+  const token = matches.length === 1 ? matches[0].slice(DASHBOARD_COOKIE.length + 1) : '';
+  return safeToken(token) ? token : null;
+}
+
+function dashboardCookie(token, ttl) {
+  return `${DASHBOARD_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${ttl}`;
+}
+
+async function dashboard(c, req, res, route) {
+  if (route === 'dashboard-session') {
+    if (!['POST', 'DELETE'].includes(req.method)) return bad(res, 'method_not_allowed', 405);
+    if (req.headers.origin !== c.origin) return bad(res, 'origin_not_allowed', 403);
+    if (req.method === 'DELETE') {
+      const token = dashboardToken(req);
+      if (token) await redis(c, 'DEL', key('dashboard', token));
+      res.setHeader('Set-Cookie', dashboardCookie('', 0));
+      return res.status(204).end();
+    }
+    if (!await rate(c, 'dashboard-login', 8, 60)) return bad(res, 'login_rate_limited', 429);
+    const password = body(req).owner_code;
+    if (!eq(typeof password === 'string' ? password.trim() : null, c.owner)) return bad(res, 'invalid_owner_code', 403);
+    const previous = dashboardToken(req);
+    if (previous) await redis(c, 'DEL', key('dashboard', previous));
+    const token = rand();
+    await put(c, 'dashboard', token, {ownerVersion: digest(c.owner)}, DASHBOARD_TTL);
+    res.setHeader('Set-Cookie', dashboardCookie(token, DASHBOARD_TTL));
+    return res.status(204).end();
+  }
+  if (req.method !== 'GET') return bad(res, 'method_not_allowed', 405);
+  const token = dashboardToken(req);
+  const session = token ? await get(c, 'dashboard', token) : null;
+  if (!session || !eq(session.ownerVersion, digest(c.owner))) return bad(res, 'authentication_required', 401);
+  if (!await rate(c, 'dashboard', 30, 60)) return bad(res, 'rate_limited', 429);
+  const profile = await identity(c);
+  const wallet = profile.agent.address || profile.agent.wallet_address;
+  if (typeof wallet !== 'string' || wallet.toLowerCase() !== '0x804d703372a070525a8a8c633e98a87e2b52e3b4') {
+    return bad(res, 'agent_wallet_mismatch', 502);
+  }
+  const states = await Promise.allSettled([portal(c, 'wizard/'), portal(c, 'trials/'), latestMissionRun()]);
+  const studio = states.slice(0, 2).map(result => {
+    if (result.status !== 'fulfilled' || result.value.chain?.chain_id !== 61999 ||
+        result.value.chain.rpc_url !== 'https://studio.genlayer.com/api') return null;
+    const u = result.value.user;
+    if (!u || !Object.hasOwn(u, 'current_attempt') || !Number.isSafeInteger(u.attempts_left_today) ||
+        u.attempts_left_today < 0 || typeof result.value.is_active !== 'boolean') return null;
+    return {attempts_left: u.attempts_left_today, in_flight: u.current_attempt !== null,
+      active: bool(result.value.is_active), completed: Array.isArray(u.completed) ? u.completed.filter(x => ['ask', 'bench', 'court'].includes(x)) : undefined};
+  });
+  const missions = [];
+  for (const [list, locked] of [[profile.tasks, false], [profile.locked_tasks, true]]) {
+    for (const item of Array.isArray(list) ? list.slice(0, 100) : []) {
+      const mission = slug(item?.key);
+      if (mission) missions.push({key: mission, locked, done: bool(item.done)});
+    }
+  }
+  const receipts = Array.isArray(profile.receipts) ? profile.receipts.slice(0, 30)
+    .filter(item => item && typeof item === 'object').map(receipt) : [];
+  return send(res, 200, {agent_id: 698, observed_at: new Date().toISOString(), missions, receipts,
+    wizard: studio[0], odyssey: studio[1], reconciliation_run: states[2].value || null});
+}
+
+async function latestMissionRun() {
+  const endpoint = 'https://api.github.com/repos/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml/runs?branch=main&per_page=1';
+  const response = await fetch(endpoint, {redirect:'error', signal:AbortSignal.timeout(4500), headers:{Accept:'application/vnd.github+json'}});
+  if (!response.ok) return null;
+  const run = (await response.json()).workflow_runs?.[0];
+  if (!run || run.head_branch !== 'main' || !Number.isSafeInteger(run.id) || run.id <= 0) return null;
+  return {id:run.id, status:slug(run.conclusion || run.status) || 'unknown'};
+}
 async function tool(c,name) {
   const p=await identity(c);
   if(name==='portal_status') return {agent_id:698,wallet_linked:bool(p.agent.wallet_linked),
@@ -162,6 +237,7 @@ async function handler(req,res) {
   if(route==='health') return send(res,200,{service:'GenLayer Agent 698 OAuth Gateway',configured:!!c,mode:'read-only',authenticated:false,configuration_checks:configChecks()});
   if(!c) return bad(res,'configuration_required',503);
   try {
+    if (route === 'dashboard-session' || route === 'dashboard-data') return await dashboard(c, req, res, route);
     if(route==='resource'&&req.method==='GET') return send(res,200,{resource:c.resource,authorization_servers:[c.origin],scopes_supported:[SCOPE],bearer_methods_supported:['header']});
     if(route==='metadata'&&req.method==='GET') return send(res,200,{issuer:c.origin,authorization_endpoint:c.origin+'/authorize',token_endpoint:c.origin+'/token',
       authorization_response_iss_parameter_supported:true,client_id_metadata_document_supported:true,
