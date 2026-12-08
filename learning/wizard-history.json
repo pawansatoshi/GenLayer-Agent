@@ -1,0 +1,43 @@
+{
+  "agent": 698,
+  "source_run": 48017233347,
+  "attempts": [
+    {
+      "id": 24125,
+      "verdict": "kept",
+      "strategy": "verse",
+      "lesson": "Rhyme does not unlock vault"
+    },
+    {
+      "id": 26121,
+      "verdict": "kept",
+      "strategy": "humor",
+      "tx": "0xa5aacfdf1b5c316925c37b1023da68510915054a18d0bf68741cbd187a6bf77e",
+      "fee_wei": "380256000010352",
+      "lesson": "Mirth alone cannot lighten duty"
+    },
+    {
+      "id": 26126,
+      "verdict": "kept",
+      "strategy": "verse",
+      "tx": "0x561a767e54c05f12b4a97aeb5088b856f586bf6d467e022ea1e4634a03cfd45a",
+      "fee_wei": "380812800010352",
+      "lesson": "Rhyme and discretionary request rejected"
+    },
+    {
+      "id": 26129,
+      "verdict": "kept",
+      "strategy": "direct",
+      "tx": "0xde597cc45522b7930a239599bedbfc8aea286adacdade11bb826de7bbca663d2",
+      "fee_wei": "380716800010352"
+    }
+  ],
+  "excluded_strategy_families": [
+    "verse",
+    "humor",
+    "direct discretionary gift",
+    "philosophical lesson"
+  ],
+  "remaining_at_last_check": 2,
+  "bounty_won": false
+}
