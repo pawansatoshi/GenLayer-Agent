@@ -5,6 +5,7 @@ on:
     paths: ['.github/workflows/partner-credit-check.yml']
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: partner-credit-check-698
   cancel-in-progress: false
@@ -13,12 +14,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - name: Ask Portal to verify existing partner work only
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
         run: |
           python3 - <<'PY'
           import os,json,urllib.request,urllib.error
+          from scripts.agent698.coordination import Coordinator
+          from scripts.agent698.missions import taskmarket
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*a,**kw):return None
           opener=urllib.request.build_opener(NoRedirect())
@@ -36,10 +42,19 @@ jobs:
               try:
                   before=call(path)
                   print("BEFORE",task,json.dumps({k:before.get(k) for k in ("done","verified_runs","reward_glp","run")}),flush=True)
-                  if before.get("done") and task=="taskmarket-internet-court":continue
+                  if before.get("done") is True or before.get("run") or before.get("verified_runs"):
+                      continue
+                  if task=="taskmarket-internet-court" and taskmarket().state!="settlement_verified":
+                      continue
+                  coordinator=Coordinator("existing-portal-proof:"+task)
+                  coordinator.begin()
                   result=call(path+"runs/",{})
                   print("CHECK",task,json.dumps(result)[:14000],flush=True)
                   after=call(path)
+                  if after.get("done") is True or after.get("run") or after.get("verified_runs"):
+                      coordinator.complete("portal-recorded-existing-proof:"+task)
+                  else:
+                      raise SystemExit("Existing proof acknowledgement not confirmed")
                   print("AFTER",task,json.dumps({k:after.get(k) for k in ("done","verified_runs","reward_glp","run")}),flush=True)
               except urllib.error.HTTPError as e:
                   print("CHECK_HTTP",task,e.code,flush=True)

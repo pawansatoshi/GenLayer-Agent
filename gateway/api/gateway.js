@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
+const coordination = require('../lib/coordination');
 const CLIENT = 'https://chatgpt.com/oauth/client.json';
 const REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
 const SCOPE = 'genlayer:read';
@@ -126,8 +127,25 @@ const numeric=x=>typeof x==='number'&&Number.isFinite(x)?x:undefined;
 const bool=x=>typeof x==='boolean'?x:undefined;
 const receipt=r=>({task:slug(r.task_key||r.key),trial:slug(r.trial),status:slug(r.status),
   credited_glp:numeric(r.credited_glp),pending_glp:numeric(r.pending_glp),
+  receipt_id:/^[a-zA-Z0-9:_-]{1,80}$/.test(String(r.receipt_id??r.id??''))?String(r.receipt_id??r.id):undefined,
   attempt_id:/^\d{1,20}$/.test(String(r.attempt_id))?String(r.attempt_id):undefined,
-  tx_hash:/^0x[0-9a-fA-F]{64}$/.test(r.tx_hash||'')?r.tx_hash:undefined});
+  tx_hash:/^0x[0-9a-fA-F]{64}$/.test(r.tx_hash||r.transaction_hash||'')?(r.tx_hash||r.transaction_hash).toLowerCase():undefined});
+
+function rewardTotals(receipts) {
+  const values = new Map(), ambiguous = new Set();
+  for (const row of receipts) {
+    if (!row.receipt_id) continue;
+    const previous = values.get(row.receipt_id);
+    if (previous && (previous.credited_glp !== row.credited_glp || previous.pending_glp !== row.pending_glp)) ambiguous.add(row.receipt_id);
+    values.set(row.receipt_id,row);
+  }
+  const verified = [...values].filter(([id])=>!ambiguous.has(id)).map(([,value])=>value);
+  const total = field => {
+    const numbers = verified.map(row=>row[field]).filter(value=>typeof value==='number' && value>=0);
+    return numbers.length ? numbers.reduce((sum,value)=>sum+value,0) : null;
+  };
+  return {credited_glp:total('credited_glp'),pending_glp:total('pending_glp'),receipts_counted:verified.length,conflicting_receipts:ambiguous.size};
+}
 async function identity(c) {
   const p=await portal(c,'agents/me/');
   if(String(p.agent?.id)!=='698') throw Error('Agent identity mismatch');
@@ -175,27 +193,40 @@ async function dashboard(c, req, res, route) {
   if (typeof wallet !== 'string' || wallet.toLowerCase() !== '0x804d703372a070525a8a8c633e98a87e2b52e3b4') {
     return bad(res, 'agent_wallet_mismatch', 502);
   }
-  const states = await Promise.allSettled([portal(c, 'wizard/'), portal(c, 'trials/'), latestMissionRun()]);
+  const states = await Promise.allSettled([portal(c, 'wizard/'), portal(c, 'trials/'), latestMissionRun(),
+    coordination.inspect((...args)=>redis(c,...args)), wizardHistory()]);
   const studio = states.slice(0, 2).map(result => {
     if (result.status !== 'fulfilled' || result.value.chain?.chain_id !== 61999 ||
         result.value.chain.rpc_url !== 'https://studio.genlayer.com/api') return null;
     const u = result.value.user;
     if (!u || !Object.hasOwn(u, 'current_attempt') || !Number.isSafeInteger(u.attempts_left_today) ||
         u.attempts_left_today < 0 || typeof result.value.is_active !== 'boolean') return null;
-    return {attempts_left: u.attempts_left_today, in_flight: u.current_attempt !== null,
+    return {attempts_left: u.attempts_left_today, in_flight: u.current_attempt !== null, bounty_won:bool(u.bounty_won),
       active: bool(result.value.is_active), completed: Array.isArray(u.completed) ? u.completed.filter(x => ['ask', 'bench', 'court'].includes(x)) : undefined};
   });
   const missions = [];
   for (const [list, locked] of [[profile.tasks, false], [profile.locked_tasks, true]]) {
     for (const item of Array.isArray(list) ? list.slice(0, 100) : []) {
       const mission = slug(item?.key);
-      if (mission) missions.push({key: mission, locked, done: bool(item.done)});
+      if (mission) missions.push({key: mission, locked, done: bool(item.done), potential_glp:numeric(item.reward_glp)});
     }
   }
   const receipts = Array.isArray(profile.receipts) ? profile.receipts.slice(0, 30)
     .filter(item => item && typeof item === 'object').map(receipt) : [];
   return send(res, 200, {agent_id: 698, observed_at: new Date().toISOString(), missions, receipts,
-    wizard: studio[0], odyssey: studio[1], reconciliation_run: states[2].value || null});
+    rewards:rewardTotals(receipts), wizard: studio[0], odyssey: studio[1],
+    reconciliation_run: states[2].value || null, operation:states[3].value || null,learning:states[4].value || null});
+}
+
+async function wizardHistory() {
+  const endpoint = 'https://raw.githubusercontent.com/pawansatoshi/GenLayer-Agent/main/learning/wizard-history.json';
+  const response = await fetch(endpoint,{redirect:'error',signal:AbortSignal.timeout(4500)});
+  if (!response.ok) return null;
+  const history = await response.json();
+  if (history?.agent !== 698 || !Array.isArray(history.attempts)) return null;
+  const kept = history.attempts.filter(row=>row?.verdict==='kept');
+  const families = new Set(kept.map(row=>slug(row.strategy)).filter(Boolean));
+  return {kept:kept.length,failed_families:families.size,review_required:true};
 }
 
 async function latestMissionRun() {
@@ -204,7 +235,7 @@ async function latestMissionRun() {
   if (!response.ok) return null;
   const run = (await response.json()).workflow_runs?.[0];
   if (!run || run.head_branch !== 'main' || !Number.isSafeInteger(run.id) || run.id <= 0) return null;
-  return {id:run.id, status:slug(run.conclusion || run.status) || 'unknown'};
+  return {id:run.id, status:slug(run.conclusion || run.status) || 'unknown',event:slug(run.event)};
 }
 async function tool(c,name) {
   const p=await identity(c);
@@ -237,6 +268,17 @@ async function handler(req,res) {
   if(route==='health') return send(res,200,{service:'GenLayer Agent 698 OAuth Gateway',configured:!!c,mode:'read-only',authenticated:false,configuration_checks:configChecks()});
   if(!c) return bad(res,'configuration_required',503);
   try {
+    if (route === 'coordination') {
+      if (req.method !== 'POST') return bad(res,'method_not_allowed',405);
+      try {
+        const identity = await coordination.authenticate(req.headers.authorization);
+        const result = await coordination.command(identity,body(req),(...args)=>redis(c,...args),undefined,path=>portal(c,path));
+        return send(res,result.ok?200:409,result);
+      } catch (error) {
+        if (error instanceof coordination.Denied) return bad(res,'coordination_denied',403);
+        throw error;
+      }
+    }
     if (route === 'dashboard-session' || route === 'dashboard-data') return await dashboard(c, req, res, route);
     if(route==='resource'&&req.method==='GET') return send(res,200,{resource:c.resource,authorization_servers:[c.origin],scopes_supported:[SCOPE],bearer_methods_supported:['header']});
     if(route==='metadata'&&req.method==='GET') return send(res,200,{issuer:c.origin,authorization_endpoint:c.origin+'/authorize',token_endpoint:c.origin+'/token',
@@ -308,4 +350,4 @@ async function handler(req,res) {
   }catch{return bad(res,'service_unavailable',503);}
 }
 module.exports=handler;
-module.exports._test={config,validRequest,digest,pkceVerifier,eq,receipt,tools,body,issueForm,readForm};
+module.exports._test={config,validRequest,digest,pkceVerifier,eq,receipt,rewardTotals,tools,body,issueForm,readForm};

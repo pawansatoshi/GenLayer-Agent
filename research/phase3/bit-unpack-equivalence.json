@@ -1,0 +1,47 @@
+{
+  "baseline_value": 142586,
+  "bytecode_sha256": "0668fffefc887a3f0883debbd14fad88d081fefe0212a20cb7afea1f90d730aa",
+  "checker": "evm-equivalence-v1",
+  "metric": "exec_gas",
+  "metric_value": 15915,
+  "reference_hash": "8f9b9f40c7b9459537eb50a65cf78283da752c6cd896238bf351e128247ab97d",
+  "result": "pass",
+  "target": "ethdilithium-bitunpack-evm",
+  "tools": {
+    "z3-solver": "5.5.0.0"
+  },
+  "proof": {
+    "pairs": {
+      "bv": 7,
+      "int": 0,
+      "refined": 0,
+      "skipped": 9
+    },
+    "source": {
+      "cli": [
+        "solc",
+        "--evm-version",
+        "prague",
+        "--metadata-hash",
+        "none",
+        "--no-cbor-metadata",
+        "--optimize",
+        "--optimize-runs",
+        "10000",
+        "--bin-runtime"
+      ],
+      "language": "Solidity",
+      "solc": "0.8.37+commit.f401782d",
+      "source_sha256": "08f0deee3af06bc0517224bd5aeaccc9475cb60316c9c358483072e19f8bb291",
+      "spdx": "MIT"
+    },
+    "anvil": "anvil Version: 1.7.1",
+    "reference_worst_gas": 142586,
+    "candidate_worst_gas": 15915
+  },
+  "current_credited_rung": {
+    "upstream_pr": 70,
+    "gas": 5751,
+    "required_step": 1450
+  }
+}

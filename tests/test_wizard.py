@@ -197,7 +197,7 @@ class WizardTests(unittest.TestCase):
         self.client.wait_for_transaction_receipt.return_value = self.transaction(NEW_HASH)
         with patch.dict(wizard.os.environ, PUSH, clear=True), patch.object(wizard.Account, "from_key") as account:
             account.return_value.address = wizard.WALLET
-            wizard.run_reviewed(self.portal, self.client, history)
+            wizard.run_reviewed(self.portal, self.client, history, coordinator_factory=Mock())
 
 
 if __name__ == "__main__":

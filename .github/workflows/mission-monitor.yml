@@ -1,10 +1,11 @@
 name: Agent 698 mission reconciliation
 on:
   schedule:
-    - cron: '7 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
 permissions:
   contents: read
+  id-token: write
   actions: read
 concurrency:
   group: genlayer-698-mission-journal
@@ -35,7 +36,7 @@ jobs:
       - name: Reconcile current missions with official read APIs
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
-        run: python -B -m scripts.agent698.monitor observe --journal "$RUNNER_TEMP/mission-state/journal.sqlite3"
+        run: python -B -m scripts.agent698.monitor observe --execute-reviewed-free --journal "$RUNNER_TEMP/mission-state/journal.sqlite3"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: mission-journal

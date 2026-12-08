@@ -33,6 +33,8 @@ async function load() {
       $('data').hidden = $('logout').hidden = true;
       $('missions').replaceChildren();
       $('receipts').replaceChildren();
+      $('rewards').replaceChildren();
+      $('learning').replaceChildren();
       message('Sign in to view current mission and reward records.');
       return;
     }
@@ -47,12 +49,22 @@ async function load() {
     $('run-unavailable').hidden = Boolean(run);
     if (run) {
       $('latest-run').href = `https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/${run.id}`;
-      $('latest-run').textContent = `GitHub Actions · ${run.status.replaceAll('_', ' ')}`;
+      $('latest-run').textContent = `GitHub Actions · ${run.status.replaceAll('_', ' ')}${run.event === 'schedule' ? ' · scheduled' : ''}`;
     }
-    list('missions', snapshot.missions.map(item => [label(item.key), item.locked ? 'Locked' : item.done ? 'Complete' : 'Available']), 'No missions reported');
+    const rewards = snapshot.rewards || {};
+    const amount = value => typeof value === 'number' ? `${value} GLP` : 'Not verified';
+    list('rewards', [['Credited',amount(rewards.credited_glp)],['Pending',amount(rewards.pending_glp)],
+      ['Identified receipts',String(rewards.receipts_counted ?? 0)]], 'No identified receipts');
+    list('missions', snapshot.missions.map(item => [label(item.key), [item.locked ? 'Locked' : item.done ? 'Complete' : 'Available',
+      !item.done && typeof item.potential_glp === 'number' ? `${item.potential_glp} GLP potential` : ''].filter(Boolean).join(' · ')]), 'No missions reported');
     list('receipts', snapshot.receipts.map(item => [label(item.task || item.trial), [item.status,
       typeof item.credited_glp === 'number' ? `${item.credited_glp} GLP credited` : '',
-      typeof item.pending_glp === 'number' ? `${item.pending_glp} GLP pending` : ''].filter(Boolean).join(' · ')]), 'No recent receipts reported');
+      typeof item.pending_glp === 'number' ? `${item.pending_glp} GLP pending` : '', item.tx_hash || ''].filter(Boolean).join(' · ')]), 'No recent receipts reported');
+    const learning = snapshot.learning, operation = snapshot.operation;
+    list('learning', [['Wizard history',learning ? `${learning.kept} kept · ${learning.failed_families} failed strategy families` : 'Unavailable'],
+      ['Wizard execution',snapshot.wizard?.bounty_won ? 'Bounty recorded' : 'Owner-reviewed candidate required'],
+      ['Shared transaction journal',!operation ? 'Unavailable' : operation.stage === 'idle' ? 'Idle' :
+        `${operation.workflow || 'Existing operation'} · ${operation.stage}${operation.tx ? ` · ${operation.tx}` : ''}`]], 'No execution evidence');
     message(`Portal status checked ${new Date(snapshot.observed_at).toLocaleString()}`);
   } catch {
     message('Current status could not be loaded.');

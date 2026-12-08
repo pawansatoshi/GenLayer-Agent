@@ -1,0 +1,107 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {generateKeyPairSync, sign} = require('node:crypto');
+const net = require('node:net');
+const coordinator = require('../lib/coordination');
+const {ISSUER,AUDIENCE,authorize,finalized} = coordinator._test;
+const wallet = '0x804d703372a070525a8a8c633e98a87e2b52e3b4';
+const now = Math.floor(Date.now()/1000);
+const verified = {iss:ISSUER,aud:AUDIENCE,repository:'pawansatoshi/GenLayer-Agent',repository_id:'1485421808',
+  ref:'refs/heads/main',event_name:'push',run_attempt:'1',run_id:'23',exp:now+200,iat:now,nbf:now,
+  workflow_ref:'pawansatoshi/GenLayer-Agent/.github/workflows/wizard-one-attempt.yml@refs/heads/main'};
+const probe = {workflow:'coordination-check.yml',owner:'coordination-check.yml:1',chain:-1};
+const op = '2a'.repeat(32), other = {workflow:probe.workflow,owner:'coordination-check.yml:2',chain:-1};
+const h = '0x' + 'cd'.repeat(32);
+
+function signFixture(claims, key) {
+  const encode = value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+  const payload = `${encode({alg:'RS256',kid:'fixture'})}.${encode(claims)}`;
+  return `Bearer ${payload}.${sign('RSA-SHA256',Buffer.from(payload),key).toString('base64url')}`;
+}
+
+test('OIDC requires exact main workflow identity, issuer, event and a valid signature', async()=>{
+  const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+  const jwt=signFixture(verified,privateKey), resolve=async()=>publicKey.export({format:'jwk'});
+  assert.equal((await coordinator.authenticate(jwt,resolve,now)).chain,61999);
+  const parts = jwt.split('.');
+  parts[2] = (parts[2][0] === 'a' ? 'b' : 'a') + parts[2].slice(1);
+  await assert.rejects(coordinator.authenticate(parts.join('.'),resolve,now),coordinator.Denied);
+  for (const claim of [{ref:'refs/heads/other'},{repository_id:'11'},{aud:'unrelated'},{event_name:'schedule'},
+    {workflow_ref:'pawansatoshi/GenLayer-Agent/.github/workflows/other.yml@refs/heads/main'},
+    {run_attempt:'2'},{exp:now-1}]) {
+    assert.throws(()=>authorize({...verified,...claim},now),coordinator.Denied);
+  }
+});
+
+test('finality is bound to reservation nonce, wallet, hash and network', async()=>{
+  const txn={nonce:9,hash:h,status:'FINALIZED',from_address:wallet};
+  const read = async (_chain, method)=>method==='eth_chainId'?'0xf22f':txn;
+  assert.equal(await finalized({tx:h,nonce:9,chain:61999},read),h);
+  assert.equal(await finalized({tx:h,nonce:8,chain:61999},read),null);
+  txn.status='ACCEPTED';
+  assert.equal(await finalized({tx:h,nonce:9,chain:61999},read),null);
+});
+
+function redis(...args) {
+  const data=`*${args.length}\r\n`+args.map(value=>`$${Buffer.byteLength(String(value))}\r\n${value}\r\n`).join('');
+  return new Promise((resolve,reject)=>{
+    const connection=net.createConnection(Number(process.env.COORDINATION_REDIS_TEST_PORT),'127.0.0.1',()=>connection.write(data));
+    let buffer='';
+    connection.setTimeout(5000,()=>connection.destroy(new Error('Redis fixture timed out')));
+    connection.on('error',reject);
+    connection.on('data',chunk=>{
+      buffer+=chunk;
+      const end=buffer.indexOf('\r\n');
+      if (end<0) return;
+      const head=buffer.slice(0,end);
+      if (head.startsWith('-')) {connection.end();reject(Error(head));return;}
+      if (!head.startsWith('$')) {connection.end();resolve(head.slice(1));return;}
+      const length=Number(head.slice(1));
+      if (length!==-1 && Buffer.byteLength(buffer.slice(end+2))<length+2) return;
+      connection.end();resolve(length===-1?null:buffer.slice(end+2,end+2+length));
+    });
+  });
+}
+
+test('Redis persists active operations across clients and makes reserve, replay and recovery atomic',
+  {skip:!process.env.COORDINATION_REDIS_TEST_PORT},async()=>{
+    const key=coordinator._test.namespace(-1);
+    await redis('DEL',key);
+    const replies=await Promise.all([coordinator.command(probe,{action:'reserve',operation:op},redis),
+      coordinator.command(other,{action:'reserve',operation:'9f'.repeat(32)},redis)]);
+    const first=replies[0].ok;
+    assert.equal(replies.filter(row=>row.ok).length,1);
+    const owner=first?probe:other, loser=first?other:probe, id=first?op:'9f'.repeat(32);
+    const action=(identity,name,fields={})=>coordinator.command(identity,{action:name,operation:id,...fields},redis);
+    assert.equal((await action(loser,'intent')).error,'conflict');
+    const entered=await action(owner,'intent');
+    assert.equal(entered.stage,'intent');
+    assert.equal((await action(loser,'reconcile')).stage,'intent');
+    assert.equal((await action(owner,'complete',{evidence:'4c'.repeat(32)})).stage,'confirmed');
+    assert.equal((await action(owner,'reserve')).error,'duplicate');
+    assert.equal((await action(owner,'inspect')).stage,'idle');
+    await redis('DEL',key);
+  });
+
+test('on-chain writes cannot enter a busy nonce or publish without an intent',async()=>{
+  const identity=authorize(verified,now);
+  const read=async (_chain, method, params)=>method==='eth_chainId'?'0xf22f':params[1]==='pending'?'0x6':'0x5';
+  const fail=()=>{throw Error('Redis called despite unsafe nonce');};
+  assert.deepEqual(await coordinator.command(identity,{action:'reserve',operation:op,nonce:5},fail,read),{ok:false,error:'nonce_conflict'});
+  await assert.rejects(coordinator.command(identity,{action:'complete',operation:op,evidence:'4c'.repeat(32)},fail,read),coordinator.Denied);
+});
+
+test('only an expired unused reservation can be cleared without external evidence',
+  {skip:!process.env.COORDINATION_REDIS_TEST_PORT},async()=>{
+    const key=coordinator._test.namespace(-1);
+    await redis('DEL',key);
+    const start=await coordinator.command(probe,{action:'reserve',operation:op},redis);
+    const row=JSON.parse(await redis('HGET',key,start.operation));
+    row.updated='2001-01-01T00:00:00.000Z';
+    await redis('HSET',key,start.operation,JSON.stringify(row));
+    assert.equal((await coordinator.command(other,{action:'reconcile'},redis)).stage,'expired_unused');
+    assert.equal((await coordinator.command(probe,{action:'intent',operation:op},redis)).error,'conflict');
+    assert.equal((await coordinator.command(probe,{action:'reserve',operation:op},redis)).error,'duplicate');
+    await redis('DEL',key);
+  });

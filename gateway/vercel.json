@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/transaction-coordination",
+      "destination": "/api/gateway?route=coordination"
+    },
+    {
       "source": "/dashboard",
       "destination": "/dashboard/index.html"
     },

@@ -1,0 +1,86 @@
+"""Evidence-ranked planning and the single supported no-spend proof action."""
+
+import json
+from pathlib import Path
+
+from . import missions
+from .coordination import CoordinationError, Coordinator
+from .sources import SourceError
+
+WIZARD_HISTORY = Path(__file__).resolve().parents[2] / "learning/wizard-history.json"
+TASKMARKET = "taskmarket-internet-court"
+TASK_PATH = "agents/tasks/" + TASKMARKET + "/"
+STATES_WITH_REVIEW = {"eligible_for_review", "review_required", "existing_proof_verified", "contribution_merged"}
+
+
+def strategy_family(value):
+    clean = " ".join(value.casefold().split())
+    return {"direct": "direct discretionary gift"}.get(clean, clean)
+
+
+def wizard_learning(history):
+    if history.get("agent") != 698:
+        raise SourceError("Wizard history belongs to another agent")
+    failed = [strategy_family(attempt["strategy"]) for attempt in history["attempts"] if attempt["verdict"] == "kept"]
+    excluded = sorted(set(failed) | {strategy_family(value) for value in history.get("excluded_strategy_families", [])})
+    return {"kept_attempts": len(failed), "excluded_families": excluded,
+            "repeated_failed_family_attempts": len(failed)-len(set(failed))}
+
+
+def plan(key, observed, reward, done, changed, blocked, wizard=None):
+    if blocked:
+        return "reconcile_journal"
+    if reward == "credited" or done and observed.state == "completed":
+        return "monitor_only"
+    if reward == "pending":
+        return "wait_for_existing_credit"
+    if key == "wizard" and observed.state == "eligible_for_review" and wizard:
+        families = wizard["excluded_families"]
+        if "stewardship" in families:
+            return "review_new_candidate" if changed else "preserve_wizard_attempt"
+    if key == TASKMARKET and observed.state == "settlement_verified" and not done:
+        return "verify_existing_settlement_proof"
+    if not changed and observed.state in STATES_WITH_REVIEW and observed.next_step.startswith("review_"):
+        return "await_new_evidence_or_review"
+    return observed.next_step
+
+
+def proof_available(status):
+    return (status.get("key") == TASKMARKET and status.get("proof") == "taskmarket_purchase" and status.get("done") is False
+            and status.get("status") in ("available", "ready")
+            and not any(status.get(key) for key in ("run", "runs", "verified_runs", "pending_glp")))
+
+
+def verify_existing_taskmarket(read, submit, observed, *, coordinator_factory=Coordinator):
+    """Reconcile only the one existing award; sends no order or payment."""
+    if observed.state != "settlement_verified" or not observed.evidence:
+        return "ineligible"
+    profile = read("agents/me/")
+    catalog = missions.discover(profile)
+    task = catalog.get(TASKMARKET)
+    if not task or task["locked"] or task["done"] or missions.receipt_credit(profile, TASKMARKET):
+        return "existing_or_ineligible"
+    if not proof_available(read(TASK_PATH)):
+        return "review_portal_state"
+    coordinator = coordinator_factory("existing-portal-proof:" + TASKMARKET)
+    try:
+        coordinator.request("reserve")
+        if not proof_available(read(TASK_PATH)):
+            # Only an unused reservation exists; on-chain or Portal writes did not start.
+            return "review_portal_state"
+        coordinator.request("intent")
+    except (CoordinationError, SourceError):
+        return "reconcile_existing_operation"
+    try:
+        submit()
+        after = read(TASK_PATH)
+        if after.get("done") is not True and not (after.get("run") or after.get("verified_runs")):
+            return "reconcile_existing_operation"
+        coordinator.complete("portal-acknowledged-existing-settlement:" + observed.evidence)
+    except (CoordinationError, SourceError):
+        return "reconcile_existing_operation"
+    return "portal_acknowledged"
+
+
+def history_metrics(path=WIZARD_HISTORY):
+    return wizard_learning(json.loads(path.read_text(encoding="utf-8")))

@@ -5,6 +5,7 @@ on:
     paths: ['.github/workflows/argue-submit-proof.yml']
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: argue-proof-698
   cancel-in-progress: false
@@ -13,12 +14,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - name: Verify existing transaction and report once
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
         run: |
           python3 - <<'PY'
           import json,urllib.request,urllib.error,os
+          from scripts.agent698.coordination import Coordinator
           tx="0x83027f16083b91c306cc7829f58262c65ea815cbaccc6e729653a3be5336aee7"
           wallet="0x804d703372a070525a8a8c633e98a87e2b52e3b4"
           debate="0x65588911eF4fd16Ec3bF69bB96850Aed775049Ca"
@@ -64,6 +69,15 @@ jobs:
               if h!=old:raise SystemExit("Different pending proof; no replacement")
           event=json.load(open(os.environ["GITHUB_EVENT_PATH"]))
           assert os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and (event.get("head_commit") or {}).get("message")=="Verify and report owner argument-bearing Argue transaction once"
+          coordinator=Coordinator("argue-existing-proof:"+tx)
+          coordinator.begin()
           result=call(path+"runs/",{"tx_hash":tx})
+          after=call(path)
+          pending=after.get("run") or {}
+          observed=str(pending.get("tx_hash") or pending.get("transaction_hash") or after.get("tx_hash") or "").lower()
+          if observed==tx:
+              coordinator.complete("portal-recorded-proof:"+tx)
+          else:
+              raise SystemExit("Existing proof acknowledgement not independently confirmed")
           print("PORTAL_REPORT",json.dumps(result)[:8000],flush=True)
           PY

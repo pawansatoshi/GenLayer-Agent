@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: genlayer-698-managed
@@ -20,6 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - name: Install pinned public RPC client
         run: python3 -m pip install --disable-pip-version-check 'web3==7.14.0'
       - name: Inspect linked-wallet mission instructions
@@ -28,6 +32,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, json, re, time, urllib.request, urllib.error
+          from scripts.agent698.coordination import Coordinator
 
           BASE = "https://portal-admin.genlayer.foundation/api/v1/"
           EXPECTED = "698"
@@ -179,6 +184,8 @@ jobs:
               authorized=os.environ.get("GITHUB_EVENT_NAME")=="push" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and (event.get("head_commit") or {}).get("message")=="Fund linked Agent 698 with one free Studionet test GEN for ETHPQ"
               if authorized and balance==0 and any(t.get("key")=="pnp-ethpq" for t in data.get("tasks") or []):
                   # The official research guide permits this single free faucet request on chain 61999.
+                  coordinator=Coordinator("existing-agent-studio-one-test-gen-faucet")
+                  coordinator.begin()
                   out=stable.provider.make_request("sim_fundAccount",[address,"1000000000000000000"])
                   tx=out.get("result")
                   if isinstance(tx,str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",tx):
@@ -189,6 +196,8 @@ jobs:
                       time.sleep(3)
                       balance=stable.eth.get_balance(address)
                       if balance>0:break
+                  if balance>0 and isinstance(tx,str) and re.fullmatch(r"0x[0-9a-fA-F]{64}",tx):
+                      coordinator.complete("studio-faucet-balance-confirmed:"+tx)
                   print("PNP post-faucet balance wei:",balance,flush=True)
           except Exception as e:
               print("PNP public balance unavailable:",type(e).__name__)

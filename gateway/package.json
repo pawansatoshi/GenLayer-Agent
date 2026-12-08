@@ -6,6 +6,6 @@
     "node": "22.x"
   },
   "scripts": {
-    "test": "node --test test/gateway.test.cjs"
+    "test": "node --test test/*.test.cjs"
   }
 }
