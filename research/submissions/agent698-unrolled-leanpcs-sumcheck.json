@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Eight ordered coefficient updates per loop for the leanPCS privacy sumcheck",
+  "claim": "The pinned evm-equivalence-v1 checker proved the candidate equivalent to the six-round leanPCS privacy sumcheck reference. Symbolic worst-case and revm replay both give 197403 exec_gas, versus 276027 for the reference.",
+  "novelty": "Reduce loop-control overhead across 36 carryless multiplications by evaluating eight ordered coefficient updates in each iteration. The individual coefficient mask, relative bit ordering and transcript match the reference. Open PR 102 independently shortens the mask for one coefficient per iteration; it does not use this loop schedule.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/99",
+      "relationship": "Pins the reference bytecode, equivalence checker and minimum step of the target."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/102",
+      "relationship": "Changes the per-bit mask in the same target while preserving the single-bit loop."
+    },
+    {
+      "reference": "https://github.com/leanEthereum/leanPCS/blob/38432076ad4b8154f427f4e0eb851e8f799d8dc3/eip-draft_leanPCS.md",
+      "relationship": "Defines the verifier context and binary tower for the pinned implementation."
+    }
+  ],
+  "research_direction": "Reduce control-flow overhead of binary-field multiplication in the leanPCS six-round privacy verifier.",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/99",
+        "title": "leanPCS privacy PIOP ratchet enrollment",
+        "authors": [
+          "MuncleUscles"
+        ],
+        "relationship": "Pins the reference bytecode, equivalence checker and minimum step of the target.",
+        "priority_evidence": "Merged upstream enrollment PR 99 supplies the reference and metric."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/102",
+        "title": "Two-op mask carryless multiply",
+        "authors": [
+          "PR 102 contributor"
+        ],
+        "relationship": "Changes the per-bit mask in the same target while preserving the single-bit loop.",
+        "priority_evidence": "Open upstream PR 102 reports 227643 gas in the same checker."
+      },
+      {
+        "reference": "https://github.com/leanEthereum/leanPCS/blob/38432076ad4b8154f427f4e0eb851e8f799d8dc3/eip-draft_leanPCS.md",
+        "title": "LeanPCS EIP draft",
+        "authors": [
+          "leanEthereum leanPCS contributors"
+        ],
+        "relationship": "Defines the verifier context and binary tower for the pinned implementation.",
+        "priority_evidence": "The official target pins this source at commit 38432076."
+      }
+    ],
+    "discovery_basis": "Reviewed the official pinned reference, enrolled track, merged ratchet history and the open research PRs for the sumcheck target. No matching eight-ordered-update candidate was visible in that scope."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/agent698-unrolled-leanpcs-sumcheck.json",
+    "reproduce": "pnp check research/submissions/agent698-unrolled-leanpcs-sumcheck.json rebuilds the bytecode from artifact.source with solc 0.8.37+commit.f401782d (--evm-version prague --metadata-hash none --no-cbor-metadata --optimize --optimize-runs 10000 --bin-runtime) and, with python3 + z3 + anvil, runs the local evm-equivalence-v1 diagnostic; pnp export-source research/artifacts/agent698-unrolled-leanpcs-sumcheck.json extracts the verified upstream-ready source; pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "leanpcs-privacy-piop-sumcheck-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x804d703372A070525A8a8c633E98A87e2B52e3B4",
+    "contributions": "Agent 698 implemented, benchmarked and reproduced the independent loop schedule with Codex assistance. The pinned reference supplies the remaining verifier logic."
+  },
+  "limitations": "The checker covers the pinned verifier bytecode under Prague and scores successful execution gas. It does not prove the proof system's security or the gas cost of caller contracts."
+}
