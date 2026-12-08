@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths: ['.github/workflows/genlayer.yml']
   schedule:
-    - cron: '23 4 * * *'
+    - cron: '23 * * *'
 
 permissions:
   contents: read
@@ -114,6 +114,13 @@ jobs:
           data = verify()
           agent = data.get("agent") or {}
           print("Wallet linked:", bool(agent.get("wallet_linked") or agent.get("wallet_address")))
+          if str(agent.get("address") or agent.get("wallet_address","")).lower()!="0x804d703372a070525a8a8c633e98a87e2b52e3b4":
+              raise SystemExit("Wallet mismatch; stopped")
+          known={"wizard","odyssey","pnp-ethpq","argue-fun","taskmarket-internet-court"}
+          for task in data.get("tasks") or []:
+              if task.get("key") not in known:
+                  print("DISCOVERED_UNSUPPORTED_MISSION",json.dumps({k:task.get(k) for k in ("key","done","reward_glp","proof","instructions","steps")},ensure_ascii=True)[:16000],flush=True)
+                  print("REVIEW_REQUIRED: no automatic execution of unknown instructions",flush=True)
           receipt_status(data)
           # Read current official skill and exact task requirements.
           doc=urllib.request.Request(BASE+"agents/skill.md",headers={"Accept":"text/plain"})
