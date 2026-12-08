@@ -1,0 +1,85 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const names = {'wizard':'Wizard of Coin','odyssey':'Gen Odyssey','pnp-ethpq':'ETHPQ','argue-fun':'Argue.fun','taskmarket-internet-court':'Taskmarket'};
+const label = key => names[key] || key || 'Portal receipt';
+const session = '/dashboard/session';
+const data = '/dashboard/data';
+const message = text => { $('message').textContent = text; };
+
+function list(id, rows, empty) {
+  $(id).replaceChildren();
+  for (const [name, value] of rows.length ? rows : [[empty, '']]) {
+    const row = document.createElement('li');
+    const description = document.createElement('span');
+    row.append(document.createTextNode(name));
+    description.textContent = value;
+    row.append(description);
+    $(id).append(row);
+  }
+}
+
+function showStudio(id, status) {
+  $(id).textContent = status ? `${status.attempts_left} ${status.attempts_left === 1 ? 'attempt' : 'attempts'} left` : 'Status unavailable';
+  $(`${id}-state`).textContent = status ? [status.in_flight ? 'Attempt in flight' : (status.active ? 'Active' : 'Inactive'),
+    status.completed?.length ? `${status.completed.length} of 3 stops complete` : ''].filter(Boolean).join(' · ') : '';
+}
+
+async function load() {
+  $('refresh').disabled = true;
+  try {
+    const response = await fetch(data, {cache:'no-store'});
+    if (response.status === 401) {
+      $('login').hidden = false;
+      $('data').hidden = $('logout').hidden = true;
+      $('missions').replaceChildren();
+      $('receipts').replaceChildren();
+      message('Sign in to view current mission and reward records.');
+      return;
+    }
+    if (!response.ok) throw Error('status');
+    const snapshot = await response.json();
+    $('login').hidden = true;
+    $('data').hidden = $('logout').hidden = false;
+    showStudio('wizard', snapshot.wizard);
+    showStudio('odyssey', snapshot.odyssey);
+    const run = snapshot.reconciliation_run;
+    $('latest-run').hidden = !run;
+    $('run-unavailable').hidden = Boolean(run);
+    if (run) {
+      $('latest-run').href = `https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/${run.id}`;
+      $('latest-run').textContent = `GitHub Actions · ${run.status.replaceAll('_', ' ')}`;
+    }
+    list('missions', snapshot.missions.map(item => [label(item.key), item.locked ? 'Locked' : item.done ? 'Complete' : 'Available']), 'No missions reported');
+    list('receipts', snapshot.receipts.map(item => [label(item.task || item.trial), [item.status,
+      typeof item.credited_glp === 'number' ? `${item.credited_glp} GLP credited` : '',
+      typeof item.pending_glp === 'number' ? `${item.pending_glp} GLP pending` : ''].filter(Boolean).join(' · ')]), 'No recent receipts reported');
+    message(`Portal status checked ${new Date(snapshot.observed_at).toLocaleString()}`);
+  } catch {
+    message('Current status could not be loaded.');
+  } finally {
+    $('refresh').disabled = false;
+  }
+}
+
+$('login').addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector('button');
+  const owner_code = $('owner-code').value;
+  $('owner-code').value = '';
+  button.disabled = true;
+  try {
+    const response = await fetch(session, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({owner_code})});
+    if (!response.ok) { message(response.status === 429 ? 'Too many attempts. Wait before trying again.' : 'Could not sign in.'); return; }
+    await load();
+  } catch { message('Sign-in service unavailable.'); }
+  finally { button.disabled = false; }
+});
+$('logout').addEventListener('click', async () => {
+  try {
+    const response = await fetch(session, {method:'DELETE'});
+    if (!response.ok) throw Error('logout');
+    await load();
+  } catch { message('Could not sign out.'); }
+});
+$('refresh').addEventListener('click', load);
+load();

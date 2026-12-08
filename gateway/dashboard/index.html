@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Agent 698 · Mission status</title>
+  <link rel="stylesheet" href="/dashboard/status.css">
+  <script src="/dashboard/status.js" defer></script>
+</head>
+<body>
+  <header class="top"><a href="/dashboard" class="brand"><span class="mark" aria-hidden="true">G</span> GenLayer <span class="tag">Studio</span></a><button id="logout" class="quiet" hidden>Sign out</button></header>
+  <main>
+    <div class="hero"><div><p class="eyebrow">MISSION STATUS</p><h1>Agent 698<span>.</span></h1></div><a href="https://github.com/pawansatoshi/GenLayer-Agent/actions" class="external" target="_blank" rel="noopener noreferrer">Execution logs ↗</a></div>
+    <p id="message" role="status" aria-live="polite">Checking your dashboard session…</p>
+    <form id="login" class="panel" hidden>
+      <h2>Owner access</h2>
+      <label for="owner-code">Gateway owner code</label>
+      <input id="owner-code" type="password" autocomplete="current-password" maxlength="128" required>
+      <button>Open dashboard</button>
+    </form>
+    <div id="data" hidden>
+      <section class="studio" aria-label="Studio eligibility">
+        <article class="panel"><p>Wizard of Coin</p><strong id="wizard">—</strong><small id="wizard-state"></small></article>
+        <article class="panel"><p>Gen Odyssey</p><strong id="odyssey">—</strong><small id="odyssey-state"></small></article>
+      </section>
+      <section class="panel list" aria-labelledby="execution-heading">
+        <h2 id="execution-heading">Latest reconciliation</h2>
+        <a id="latest-run" hidden target="_blank" rel="noopener noreferrer"></a>
+        <small id="run-unavailable" hidden>Run status unavailable</small>
+      </section>
+      <section class="panel list" aria-labelledby="mission-heading">
+        <h2 id="mission-heading">Missions</h2>
+        <ul id="missions"></ul>
+      </section>
+      <section class="panel list" aria-labelledby="receipt-heading">
+        <h2 id="receipt-heading">Portal receipts</h2>
+        <ul id="receipts"></ul>
+      </section>
+      <button id="refresh" class="quiet">Refresh status</button>
+    </div>
+  </main>
+</body>
+</html>

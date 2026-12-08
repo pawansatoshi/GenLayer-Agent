@@ -38,3 +38,15 @@ npm --prefix gateway test
 Do not put keys in source, messages, or screenshots. If an attempt is pending or a request fails ambiguously, inspect its existing status before another submission. Paid or wallet-dependent partner missions are not enabled. The runner does not automatically retry submissions.
 
 Official instructions: [GenLayer Portal Agent Skill](https://portal-admin.genlayer.foundation/api/v1/agents/skill.md).
+
+## Mission reconciliation
+
+The credential-scoped [mission monitor](https://github.com/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml) reads the Portal catalog, validates Agent 698 and the linked wallet, and records evidence for Wizard, Odyssey, ETHPQ, Argue.fun, and Taskmarket. Unrecognized missions require review of their official terms. The monitor distinguishes credited, pending, and unverified Portal receipts and uses prior observations to suppress repeated review recommendations until evidence changes. Its SQLite journal deduplicates observations and supports one unresolved operation claim at a time. GitHub Actions restores the journal from the latest successful `main` monitor run and retains journal artifacts for 90 days. Public artifacts contain mission keys, fixed states, timestamps, and evidence digests. They exclude raw receipt bodies and credentials.
+
+The shared journal coordinates processes that use the same database. Existing separately authorized signing workflows retain their own safeguards. A durable shared write journal must be available to those workflows and external wallet clients before its lock can coordinate them. An unresolved operation requires independent Portal or chain evidence to close. The monitor only plans and reconciles; it never opens an attempt, signs, or submits proof.
+
+- **ETHPQ** runs the existing full-size C++ check, reads and hashes the current official policy, checks the existing PR, and runs the pinned official format and static verifier. The output is an unsigned preflight artifact. PR 260 already merged upstream. Formal proof checking, independent novelty review, and any new publication are separate steps.
+- **Taskmarket** checks the existing order and matches its award against a finalized Tempo receipt, a marketplace `TaskCompleted` event, and the exact OUSD transfer. An appeal, an award without a confirmed transfer, or a terminal status label cannot establish payout.
+- **Argue.fun** checks the existing finalized Base transaction against its calldata, wallet, and public debate record. The monitor reports credit only when a Portal receipt references a verified transaction. It makes no additional stake or proof submission.
+
+The [Agent 698 dashboard](https://genlayer-698-gateway.vercel.app/dashboard) uses the existing gateway owner code. It shows live Studio eligibility, sanitized Portal reward records, and the latest GitHub reconciliation run. The browser receives a short-lived session cookie, and the Portal API key stays on the server. See the [Wizard strategy review](learning/wizard-strategy-review.md) for the draft and evidence limits.

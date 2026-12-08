@@ -71,3 +71,65 @@ test('cookie-free login preserves origin, owner password, single-use grant and P
  assert.equal(list.code,200);assert.equal(JSON.parse(list.body).result.tools.length,2);
  }finally{global.fetch=oldFetch;for(const k of Object.keys(process.env))if(!(k in before))delete process.env[k];Object.assign(process.env,before)}
 });
+
+test('dashboard requires a same-origin owner session and returns only approved status fields', async () => {
+  const handler = require('../api/gateway');
+  const oldEnv = {...process.env}, oldFetch = global.fetch, db = new Map();
+  const wallet = '0x804d703372a070525a8a8c633e98a87e2b52e3b4';
+  let identity = {id:698, wallet_address:wallet};
+  let reads = 0;
+  Object.assign(process.env, env);
+  global.fetch = async (url, opts) => {
+    if (url === env.UPSTASH_REDIS_REST_URL) {
+      const [cmd, item, value] = JSON.parse(opts.body);
+      const result = cmd === 'EVAL' ? 1 : cmd === 'SET' ? (db.set(item, value), 'OK') :
+        cmd === 'DEL' ? Number(db.delete(item)) : db.get(item) ?? null;
+      return {ok:true, json:async () => ({result})};
+    }
+    if (url.startsWith('https://api.github.com/')) {
+      assert.equal(opts.headers.Authorization, undefined);
+      return {ok:true,json:async () => ({workflow_runs:[{id:27,head_branch:'main',conclusion:'success',html_url:'https://untrusted.invalid'}]})};
+    }
+    assert.ok(url.startsWith('https://portal-admin.genlayer.foundation/api/v1/'));
+    assert.equal(opts.method, undefined);
+    reads++;
+    const result = url.endsWith('agents/me/') ? {agent:identity, tasks:[{key:'wizard',done:false,raw:'private'}],
+      receipts:[{task_key:'wizard',credited_glp:10,pending_glp:0,secret:'private'}]} :
+      {chain:{chain_id:61999,rpc_url:'https://studio.genlayer.com/api'},is_active:true,
+        user:{attempts_left_today:1,current_attempt:null,completed:['ask']}};
+    return {ok:true,json:async () => result};
+  };
+  async function req(method, route, headers={}, requestBody={}) {
+    const response = {code:200, headers:{}, status(n){this.code=n;return this;},
+      setHeader(k,v){this.headers[k.toLowerCase()]=v;return this;},end(value=''){this.value=value;return this;}};
+    return handler({method,query:{route},headers,body:requestBody},response);
+  }
+  try {
+    assert.equal((await req('GET','dashboard-data')).code,401);
+    assert.equal((await req('POST','dashboard-session',{origin:'https://other.invalid'},{owner_code:env.GATEWAY_OWNER_CODE})).code,403);
+    assert.equal(reads,0);
+    const origin = env.GATEWAY_ORIGIN;
+    assert.equal((await req('POST','dashboard-session',{origin},{owner_code:'incorrect'})).code,403);
+    const login = await req('POST','dashboard-session',{origin},{owner_code:env.GATEWAY_OWNER_CODE});
+    assert.equal(login.code,204);
+    assert.match(login.headers['set-cookie'], /^__Host-agent698=.*; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=900$/);
+    const cookie = login.headers['set-cookie'].split(';')[0];
+    const status = await req('GET','dashboard-data',{cookie});
+    assert.equal(status.code,200);
+    assert.equal(status.headers['cache-control'],'no-store');
+    assert.doesNotMatch(status.value,/private|untrusted\.invalid/);
+    const snapshot = JSON.parse(status.value);
+    assert.equal(snapshot.wizard.attempts_left,1);
+    assert.equal(snapshot.receipts[0].credited_glp,10);
+    assert.deepEqual(snapshot.reconciliation_run,{id:27,status:'success'});
+    identity = {id:698, wallet_address:'0x'+'77'.repeat(20)};
+    assert.equal((await req('GET','dashboard-data',{cookie})).code,502);
+    assert.equal((await req('DELETE','dashboard-session',{origin:'https://other.invalid',cookie})).code,403);
+    assert.equal((await req('DELETE','dashboard-session',{origin,cookie})).code,204);
+    assert.equal((await req('GET','dashboard-data',{cookie})).code,401);
+  } finally {
+    global.fetch = oldFetch;
+    Object.assign(process.env, oldEnv);
+    for (const name of Object.keys(env)) if (!(name in oldEnv)) delete process.env[name];
+  }
+});

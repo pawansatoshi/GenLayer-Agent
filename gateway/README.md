@@ -16,3 +16,7 @@ First check `/health` returns `configured: true`. Add a custom MCP server with U
 ## Verification
 
 Run `npm test` in gateway. The initial CI unit tests passed. Production health responded HTTP 200 with `configured: false` before secrets were added. Full OAuth/Redis interoperability and ChatGPT connection are not yet tested. A successful OAuth connection does not repair GenLayer's Studio transaction service failures. Mission execution remains disabled until separately implemented and tested.
+
+## Owner dashboard
+
+Open `/dashboard` and sign in with the existing gateway owner code. The dashboard uses a separate 15-minute HTTP-only session, checks the linked Agent 698 wallet, and shows Portal receipts separately from mission completion. GitHub Actions run status is read from the public repository. The existing OAuth MCP endpoints and tokens keep their original behavior.

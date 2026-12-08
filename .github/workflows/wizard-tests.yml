@@ -3,11 +3,10 @@ on:
   pull_request:
     branches: [main]
     paths: &checked_paths
-      - '.github/workflows/wizard-*.yml'
-      - 'scripts/wizard.py'
-      - 'scripts/wizard-requirements.txt'
+      - '.github/workflows/**'
+      - 'scripts/**'
       - 'learning/wizard-history.json'
-      - 'tests/test_wizard.py'
+      - 'tests/**'
       - 'gateway/**'
   push:
     branches: [main]
@@ -19,16 +18,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22'
-      - name: Test Wizard with mocked Portal and Studio
+      - name: Run mission, journal and Wizard tests
         run: |
           python -m pip install --disable-pip-version-check -r scripts/wizard-requirements.txt
           python -m pip check
@@ -44,5 +43,4 @@ jobs:
             --output "$archive"
           printf '%s  %s\n' 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 "$archive" | sha256sum --check
           tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -shellcheck= -pyflakes=
-          "$RUNNER_TEMP/actionlint" .github/workflows/wizard-one-attempt.yml .github/workflows/wizard-tests.yml
+          "$RUNNER_TEMP/actionlint" -pyflakes=

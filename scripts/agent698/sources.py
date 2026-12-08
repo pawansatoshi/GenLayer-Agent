@@ -1,0 +1,79 @@
+"""Fixed-source read clients. Only explicitly listed JSON-RPC read methods can use POST."""
+
+import json
+import re
+import urllib.error
+import urllib.request
+
+PORTAL = "https://portal-admin.genlayer.foundation/api/v1/"
+WALLET = "0x804d703372a070525a8a8c633e98a87e2b52e3b4"
+HASH = re.compile(r"0x[0-9a-fA-F]{64}")
+ADDRESS = re.compile(r"0x[0-9a-fA-F]{40}")
+KEY = re.compile(r"[a-z][a-z0-9_-]{0,39}")
+READS = {"eth_chainId", "eth_getTransactionByHash", "eth_getTransactionReceipt", "eth_getBlockByNumber"}
+RPC = {8453: "https://base-rpc.publicnode.com", 4217: "https://rpc.tempo.xyz"}
+
+
+class SourceError(RuntimeError):
+    """Read failure with no upstream payload or credential in its text."""
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def get_json(url, *, token=None, payload=None):
+    headers = {"Accept": "application/json", "User-Agent": "GenLayer-Agent-698"}
+    if token is not None:
+        if not url.startswith(PORTAL) or payload is not None:
+            raise ValueError("Portal credential may only be used for Portal reads")
+        headers["Authorization"] = "Bearer " + token
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=json.dumps(payload).encode() if payload else None, headers=headers)
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=15) as response:
+            data = response.read(2_000_001)
+            if len(data) > 2_000_000:
+                raise SourceError("Upstream response exceeds read limit")
+            return json.loads(data)
+    except urllib.error.HTTPError as error:
+        raise SourceError(f"Upstream returned HTTP {error.code}") from None
+    except (OSError, ValueError):
+        raise SourceError("Upstream response unavailable or invalid") from None
+
+
+def portal(token, path):
+    if path not in {"agents/me/", "wizard/", "trials/"} and not re.fullmatch(r"agents/tasks/[a-z][a-z0-9_-]{0,39}/", path):
+        raise ValueError("Unknown Portal read route")
+    return get_json(PORTAL + path, token=token)
+
+
+def rpc(chain, method, params):
+    if method not in READS:
+        raise ValueError("RPC method outside the read allowlist")
+    response = get_json(RPC[chain], payload={"jsonrpc": "2.0", "id": 698, "method": method, "params": params})
+    if not isinstance(response, dict) or response.get("id") != 698 or "result" not in response:
+        raise SourceError("RPC result unavailable")
+    return response["result"]
+
+
+def final_receipt(read, chain, digest):
+    if not isinstance(digest, str) or not HASH.fullmatch(digest):
+        raise ValueError("Invalid transaction hash")
+    if int(read(chain, "eth_chainId", []), 16) != chain:
+        raise SourceError("Unexpected RPC chain ID")
+    receipt = read(chain, "eth_getTransactionReceipt", [digest])
+    if receipt is None:
+        return None
+    if receipt.get("transactionHash", "").lower() != digest.lower() or receipt.get("status") != "0x1":
+        raise SourceError("Wrong receipt or unsuccessful transaction")
+    height = receipt.get("blockNumber")
+    finalized = read(chain, "eth_getBlockByNumber", ["finalized", False])
+    if not finalized or int(height, 16) > int(finalized["number"], 16):
+        return None
+    canonical = read(chain, "eth_getBlockByNumber", [height, False])
+    if not canonical or not HASH.fullmatch(canonical.get("hash", "")) or canonical["hash"] != receipt.get("blockHash"):
+        raise SourceError("Receipt block is no longer canonical")
+    return receipt
