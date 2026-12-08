@@ -184,6 +184,30 @@ def argue(read=rpc, get=get_json):
                        "reconcile_existing_portal_receipt", verified)
 
 
+def argue_portal_review(read, ledger, observation):
+    """Read the already reported argument and reuse a successful lookup for one day."""
+    digest = ARGUE_PROOFS[0][0]
+    if observation.state != "existing_proof_verified" or digest not in observation.evidence:
+        return None
+    cached = ledger.recent_proof_review(digest)
+    if cached is not None:
+        return cached
+    try:
+        detail = read("agents/tasks/argue-fun/")
+    except SourceError:
+        return "source_unavailable", None, None
+    run = detail.get("run") if isinstance(detail, dict) and detail.get("key") == "argue-fun" else None
+    verdict, credit = "unverified", None
+    if isinstance(run, dict) and str(run.get("tx_hash") or run.get("transaction_hash")).lower() == digest:
+        status = run.get("status")
+        if status in ("pending", "rejected", "verified"):
+            verdict = status
+        amount = run.get("reward_glp")
+        if verdict == "verified" and type(amount) is int and amount > 0:
+            credit = amount
+    return ledger.record_proof_review(digest, verdict, credit)
+
+
 def receipt_credit(profile, key):
     rows = profile.get("receipts", [])
     if not isinstance(rows, list):

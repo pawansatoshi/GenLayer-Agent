@@ -35,7 +35,7 @@ def wizard_learning(history):
 def plan(key, observed, reward, done, changed, blocked, wizard=None):
     if reward == "credited" or done and observed.state == "completed":
         return "monitor_only"
-    if reward == "pending":
+    if reward in {"pending", "pending_verification"}:
         return "wait_for_existing_credit"
     if blocked and key in {"wizard", "odyssey", TASKMARKET} and not done:
         return "reconcile_journal"

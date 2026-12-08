@@ -47,6 +47,10 @@ class Ledger:
                   eligible_reports INTEGER NOT NULL, acknowledged_reports INTEGER NOT NULL,
                   prior_proof_blocks INTEGER NOT NULL, recoveries INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS portal_proof_reviews (
+                  tx_hash TEXT PRIMARY KEY, verdict TEXT NOT NULL, credited_glp INTEGER,
+                  checked_at TEXT NOT NULL
+                );
             ''')
 
     @contextmanager
@@ -104,6 +108,19 @@ class Ledger:
     def unresolved(self):
         with self.connection() as db:
             return db.execute("SELECT operation, mission, state FROM operations WHERE state IN ('claimed','uncertain')").fetchall()
+
+    def recent_proof_review(self, digest):
+        with self.connection() as db:
+            return db.execute('''SELECT verdict, credited_glp, checked_at FROM portal_proof_reviews WHERE tx_hash=?
+                AND checked_at >= strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 day')''', (digest,)).fetchone()
+
+    def record_proof_review(self, digest, verdict, credit):
+        checked_at = now()
+        with self.connection() as db:
+            db.execute('''INSERT INTO portal_proof_reviews VALUES (?,?,?,?) ON CONFLICT(tx_hash)
+                DO UPDATE SET verdict=excluded.verdict, credited_glp=excluded.credited_glp, checked_at=excluded.checked_at''',
+                       (digest, verdict, credit, checked_at))
+        return verdict, credit, checked_at
 
     def record_run(self, run_id, trigger, missions, coordination_stage):
         if not isinstance(run_id, str) or not run_id.isascii() or not run_id.isdecimal() or len(run_id) > 20:

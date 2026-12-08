@@ -152,6 +152,37 @@ class PlanningTests(unittest.TestCase):
             self.assertEqual((counts["report_checks"], counts["prior_proof_blocks"]), (0, 1))
         submit.assert_not_called()
 
+    def test_argue_review_caches_pending_and_requires_verified_credit_for_the_matching_hash(self):
+        key = "argue-fun"
+        digest = missions.ARGUE_PROOFS[0][0]
+        profile = {"agent": {"id": 698, "address": coordination.WALLET}, "tasks": [{"key": key, "reward_glp": 150}]}
+        status = {"key": key, "run": {"status": "pending", "reward_glp": 0, "tx_hash": digest}}
+        read = Mock(side_effect=lambda path: {"agents/me/": profile, "agents/tasks/argue-fun/": status}[path])
+        partners = {key: lambda: missions.Observation("existing_proof_verified", "reconcile_existing_portal_receipt", [digest])}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "ledger.sqlite3"
+            first = monitor.collect(read, Ledger(path), partners)[key]
+            self.assertEqual((first["reward"], first["next"]), ("pending_verification", "wait_for_existing_credit"))
+            self.assertNotIn("credited_glp", first)
+            status["run"].update(status="verified", reward_glp=150)
+            reopened = Ledger(path)
+            cached = monitor.collect(read, reopened, partners)[key]
+            self.assertEqual(cached["portal_review"], "pending")
+            self.assertEqual(cached["portal_review_checked_at"], first["portal_review_checked_at"])
+            self.assertFalse(cached["new_evidence"])
+            self.assertEqual(read.call_args_list.count(call("agents/tasks/argue-fun/")), 1)
+            with reopened.connection() as db:
+                db.execute("UPDATE portal_proof_reviews SET checked_at='2000-01-01T00:00:00+00:00'")
+            credited = monitor.collect(read, reopened, partners)[key]
+            self.assertEqual((credited["reward"], credited["credited_glp"], credited["next"]), ("credited", 150, "monitor_only"))
+            self.assertTrue(credited["new_evidence"])
+            with reopened.connection() as db:
+                db.execute("UPDATE portal_proof_reviews SET checked_at='2000-01-01T00:00:00+00:00'")
+            status["run"]["tx_hash"] = "0x" + "ab" * 32
+            mismatch = monitor.collect(read, reopened, partners)[key]
+            self.assertEqual(mismatch["reward"], "unverified")
+            self.assertNotIn("credited_glp", mismatch)
+
     def test_transient_reads_retry_once_but_side_effects_and_denial_do_not(self):
         with patch.object(sources,"_reply",side_effect=[sources.SourceError("timeout",transient=True),{}]) as transport, \
                 patch.object(sources.time,"sleep"):
