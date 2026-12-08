@@ -6,6 +6,8 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
+from .sources import HASH
+
 
 class Conflict(RuntimeError):
     """An operation or its evidence disagrees with persistent state."""
@@ -35,6 +37,10 @@ class Ledger:
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS single_unresolved_operation
                   ON operations ((1)) WHERE state IN ('claimed','uncertain');
+                CREATE TABLE IF NOT EXISTS verified_transactions (
+                  chain INTEGER NOT NULL, tx_hash TEXT NOT NULL, mission TEXT NOT NULL,
+                  verified_at TEXT NOT NULL, PRIMARY KEY (chain, tx_hash)
+                );
             ''')
 
     @contextmanager
@@ -52,6 +58,20 @@ class Ledger:
             result = db.execute("INSERT OR IGNORE INTO evidence VALUES (?,?,?,?)",
                                 (mission, fingerprint([state, evidence]), state, now()))
             return result.rowcount == 1
+
+    def record_verified_transaction(self, mission, chain, digest):
+        """Keep an independently verified public transaction attached to one mission."""
+        if type(chain) is not int or chain <= 0 or not isinstance(digest, str) or not HASH.fullmatch(digest):
+            raise ValueError("Invalid chain transaction identity")
+        digest = digest.lower()
+        with self.connection() as db:
+            row = db.execute("INSERT OR IGNORE INTO verified_transactions VALUES (?,?,?,?)",
+                             (chain, digest, mission, now()))
+            if not row.rowcount:
+                owner = db.execute("SELECT mission FROM verified_transactions WHERE chain=? AND tx_hash=?",
+                                   (chain, digest)).fetchone()[0]
+                if owner != mission:
+                    raise Conflict("Transaction is already attributed to a different mission")
 
     def claim(self, mission, operation_identity):
         """Claim immediately before a side effect. A crash leaves the wallet blocked."""

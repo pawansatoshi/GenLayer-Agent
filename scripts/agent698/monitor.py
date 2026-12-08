@@ -7,7 +7,7 @@ import sqlite3
 from pathlib import Path
 
 from . import missions, research
-from .ledger import Ledger
+from .ledger import Conflict, Ledger
 from .sources import SourceError, portal
 
 PARTNERS = {"pnp-ethpq": research.status, "argue-fun": missions.argue, "taskmarket-internet-court": missions.taskmarket}
@@ -37,9 +37,14 @@ def collect(read, ledger, partners=None):
                 observed = missions.studio_observation(key, studio[key], studio[other].get("user") or {})
             else:
                 observed = partners[key]()
+            if key == "argue-fun" and observed.state == "existing_proof_verified":
+                for transaction in observed.evidence:
+                    ledger.record_verified_transaction(key, 8453, transaction)
+            elif key == "taskmarket-internet-court" and observed.state == "settlement_verified":
+                ledger.record_verified_transaction(key, 4217, observed.evidence)
             credit = missions.receipt_credit(profile, key)
             reward = missions.reward_state(key, observed, credit)
-            changed = ledger.observe(key, observed.state, [observed.evidence, credit, flags])
+            changed = ledger.observe(key, observed.state, [observed.next_step, observed.evidence, credit, flags])
             next_step = observed.next_step
             if pending:
                 next_step = "reconcile_journal"
@@ -50,7 +55,7 @@ def collect(read, ledger, partners=None):
             elif not changed and next_step.startswith("review_"):
                 next_step = "await_new_evidence_or_review"
             result[key] = {"state": observed.state, "next": next_step, "reward": reward, "new_evidence": changed}
-        except (SourceError, ValueError, TypeError, KeyError):
+        except (Conflict, SourceError, ValueError, TypeError, KeyError):
             result[key] = {"state": "read_failed", "next": "review_source", "new_evidence": False}
     return result
 

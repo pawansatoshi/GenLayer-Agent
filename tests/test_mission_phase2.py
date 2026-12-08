@@ -51,6 +51,17 @@ class LedgerTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=8) as workers:
             self.assertEqual(sum(workers.map(reserve, range(20))), 1)
 
+    def test_public_proof_is_journaled_and_cannot_be_reattributed(self):
+        profile = {"agent":{"id":698,"address":sources.WALLET},"tasks":[{"key":"argue-fun"}]}
+        partners = {"argue-fun":lambda:missions.Observation("existing_proof_verified", "reconcile_existing_portal_receipt", [DIGEST])}
+        first = monitor.collect(Mock(return_value=profile), self.ledger, partners)
+        self.assertTrue(first["argue-fun"]["new_evidence"])
+        reopened = Ledger(self.path)
+        self.assertFalse(monitor.collect(Mock(return_value=profile), reopened, partners)["argue-fun"]["new_evidence"])
+        with self.assertRaises(Conflict):
+            reopened.record_verified_transaction("different-mission", 8453, DIGEST)
+        reopened.record_verified_transaction("different-mission", 4217, DIGEST)
+
     def test_discovery_restart_handles_unknown_and_reconciles_existing_credit(self):
         profile = {"agent": {"id": 698, "address": sources.WALLET},
                    "tasks": [{"key": "unreviewed-task", "steps": ["arbitrary remote text"]}, {"key": "pnp-ethpq"}],
@@ -68,6 +79,17 @@ class LedgerTests(unittest.TestCase):
         profile["agent"]["id"] = 999
         with self.assertRaises(sources.SourceError):
             monitor.collect(read, reopened, partners)
+
+    def test_odyssey_progress_creates_new_evidence_at_same_attempt_count(self):
+        profile = {"agent":{"id":698,"address":sources.WALLET},"tasks":[{"key":"odyssey"}]}
+        odyssey = {"is_active":True, "chain":{"chain_id":61999,"rpc_url":"https://studio.genlayer.com/api"},
+                   "user":{"current_attempt":None,"attempts_left_today":2,"completed":["ask"]}}
+        payloads = {"agents/me/":profile, "trials/":odyssey, "wizard/":{"user":{"current_attempt":None}}}
+        self.assertEqual(monitor.collect(payloads.__getitem__, self.ledger)["odyssey"]["next"], "review_odyssey_bench")
+        odyssey["user"]["completed"].append("bench")
+        reopened = Ledger(self.path)
+        self.assertEqual(monitor.collect(payloads.__getitem__, reopened)["odyssey"]["next"], "review_odyssey_court")
+        self.assertEqual(monitor.collect(payloads.__getitem__, reopened)["odyssey"]["next"], "await_new_evidence_or_review")
 
 
 class EvidenceTests(unittest.TestCase):

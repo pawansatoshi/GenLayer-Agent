@@ -155,7 +155,7 @@ async function dashboard(c, req, res, route) {
       res.setHeader('Set-Cookie', dashboardCookie('', 0));
       return res.status(204).end();
     }
-    if (!await rate(c, 'owner-login', 8, 60)) return bad(res, 'login_rate_limited', 429);
+    if (!await rate(c, 'dashboard-login', 8, 60)) return bad(res, 'login_rate_limited', 429);
     const password = body(req).owner_code;
     if (!eq(typeof password === 'string' ? password.trim() : null, c.owner)) return bad(res, 'invalid_owner_code', 403);
     const previous = dashboardToken(req);
