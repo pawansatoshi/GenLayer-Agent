@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import missions
 from .coordination import CoordinationError, Coordinator
-from .sources import SourceError
+from .sources import HASH, SourceError
 
 WIZARD_HISTORY = Path(__file__).resolve().parents[2] / "learning/wizard-history.json"
 TASKMARKET = "taskmarket-internet-court"
@@ -46,20 +46,26 @@ def plan(key, observed, reward, done, changed, blocked, wizard=None):
 
 
 def proof_available(status):
-    return (status.get("key") == TASKMARKET and status.get("proof") == "taskmarket_purchase" and status.get("done") is False
-            and status.get("status") in ("available", "ready")
-            and not any(status.get(key) for key in ("run", "runs", "verified_runs", "pending_glp")))
+    # The official purchase task uses `done` and verified runs as its lifecycle fields.
+    # The live API does not require a status string for an available task.
+    return (status.get("key") == TASKMARKET and status.get("proof") in (None, "taskmarket_purchase")
+            and status.get("done") is False and status.get("status") in (None, "available", "ready")
+            and not any(status.get(key) for key in ("run", "runs", "verified_runs", "credited_glp", "pending_glp")))
 
 
 def verify_existing_taskmarket(read, submit, observed, *, coordinator_factory=Coordinator):
     """Reconcile only the one existing award; sends no order or payment."""
-    if observed.state != "settlement_verified" or not observed.evidence:
+    if (observed.state != "settlement_verified" or not isinstance(observed.evidence, str)
+            or not HASH.fullmatch(observed.evidence)):
         return "ineligible"
     profile = read("agents/me/")
     catalog = missions.discover(profile)
     task = catalog.get(TASKMARKET)
     if not task or task["locked"] or task["done"] or missions.receipt_credit(profile, TASKMARKET):
         return "existing_or_ineligible"
+    entry = next(row for row in profile["tasks"] if isinstance(row, dict) and row.get("key") == TASKMARKET)
+    if entry.get("proof") != "taskmarket_purchase" or entry.get("done") is not False:
+        return "review_portal_state"
     if not proof_available(read(TASK_PATH)):
         return "review_portal_state"
     coordinator = coordinator_factory("existing-portal-proof:" + TASKMARKET)

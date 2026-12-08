@@ -46,8 +46,9 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(planner.plan("wizard",observation,"unverified",False,False,False,metrics),"preserve_wizard_attempt")
 
     def test_free_existing_taskmarket_proof_requires_award_identity_no_prior_run_and_lock(self):
-        profile={"agent":{"id":698,"address":coordination.WALLET},"tasks":[{"key":planner.TASKMARKET}]}
-        before={"key":planner.TASKMARKET,"proof":"taskmarket_purchase","done":False,"status":"available"}
+        entry={"key":planner.TASKMARKET,"proof":"taskmarket_purchase","done":False}
+        profile={"agent":{"id":698,"address":coordination.WALLET},"tasks":[entry]}
+        before={"key":planner.TASKMARKET,"done":False}
         source=Mock(side_effect=[profile,before,before,{"done":True}])
         submit=Mock()
         coordinator=Mock()
@@ -63,12 +64,25 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(planner.verify_existing_taskmarket(source,submit,missions.Observation("awaiting_award","wait")),"ineligible")
         submit.assert_not_called()
 
+    def test_unknown_purchase_type_and_unexpected_partner_states_remain_gated(self):
+        entry={"key":planner.TASKMARKET,"proof":"reported","done":False}
+        profile={"agent":{"id":698,"address":coordination.WALLET},"tasks":[entry]}
+        verified=missions.Observation("settlement_verified","review","0x"+"12"*32)
+        source=Mock(return_value=profile)
+        submit=Mock()
+        coordinator=Mock()
+        self.assertEqual(planner.verify_existing_taskmarket(source,submit,verified,coordinator_factory=coordinator),"review_portal_state")
+        for state in ({"status":"pending"},{"credited_glp":300},{"verified_runs":[{}]},{"proof":"reported"},{"done":None}):
+            self.assertFalse(planner.proof_available({"key":planner.TASKMARKET,"done":False,**state}))
+        coordinator.assert_not_called()
+        submit.assert_not_called()
+
     def test_unacknowledged_proof_keeps_lock_for_recovery(self):
-        profile={"agent":{"id":698,"address":coordination.WALLET},"tasks":[{"key":planner.TASKMARKET}]}
         before={"key":planner.TASKMARKET,"proof":"taskmarket_purchase","done":False,"status":"ready"}
+        profile={"agent":{"id":698,"address":coordination.WALLET},"tasks":[before]}
         source=Mock(side_effect=[profile,before,before,before])
         coordinator=Mock()
-        result=planner.verify_existing_taskmarket(source,Mock(),missions.Observation("settlement_verified","review","digest"),
+        result=planner.verify_existing_taskmarket(source,Mock(),missions.Observation("settlement_verified","review","0x"+"12"*32),
                                                  coordinator_factory=coordinator)
         self.assertEqual(result,"reconcile_existing_operation")
         coordinator.return_value.complete.assert_not_called()
