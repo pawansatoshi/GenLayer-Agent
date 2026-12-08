@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   proof:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify and report owner argument-bearing Argue transaction once'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:

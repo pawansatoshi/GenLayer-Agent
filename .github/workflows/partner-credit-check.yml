@@ -11,6 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Check ETHPQ credited research and existing Taskmarket proof'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
