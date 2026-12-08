@@ -1,4 +1,4 @@
-"""Read-only mission discovery, reconciliation and persistent recommendations."""
+"""Mission discovery, evidence-based plans and the allowlisted no-spend proof action."""
 
 import argparse
 import json
@@ -6,14 +6,15 @@ import os
 import sqlite3
 from pathlib import Path
 
-from . import missions, research
+from . import missions, planner, research
+from .coordination import CoordinationError, Coordinator
 from .ledger import Conflict, Ledger
-from .sources import SourceError, portal
+from .sources import SourceError, portal, submit_existing_taskmarket
 
 PARTNERS = {"pnp-ethpq": research.status, "argue-fun": missions.argue, "taskmarket-internet-court": missions.taskmarket}
 
 
-def collect(read, ledger, partners=None):
+def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metrics=None):
     partners = PARTNERS if partners is None else partners
     profile = read("agents/me/")
     catalog = missions.discover(profile)
@@ -24,7 +25,7 @@ def collect(read, ledger, partners=None):
                 studio[key] = read(path)
             except SourceError:
                 studio[key] = {}
-    pending = bool(ledger.unresolved())
+    pending = bool(ledger.unresolved()) or bool(coordinator and coordinator.get("stage") not in {"idle", "confirmed", "expired_unused"})
     result = {}
     for key, flags in sorted(catalog.items()):
         try:
@@ -45,16 +46,10 @@ def collect(read, ledger, partners=None):
             credit = missions.receipt_credit(profile, key)
             reward = missions.reward_state(key, observed, credit)
             changed = ledger.observe(key, observed.state, [observed.next_step, observed.evidence, credit, flags])
-            next_step = observed.next_step
-            if pending:
-                next_step = "reconcile_journal"
-            elif reward == "credited" or flags["done"] and observed.state == "completed":
-                next_step = "monitor_only"
-            elif reward == "pending":
-                next_step = "wait_for_existing_credit"
-            elif not changed and next_step.startswith("review_"):
-                next_step = "await_new_evidence_or_review"
+            next_step = planner.plan(key, observed, reward, flags["done"], changed, pending, wizard=metrics)
             result[key] = {"state": observed.state, "next": next_step, "reward": reward, "new_evidence": changed}
+            if next_step == "verify_existing_settlement_proof" and submit is not None:
+                result[key]["execution"] = planner.verify_existing_taskmarket(read, submit, observed)
         except (Conflict, SourceError, ValueError, TypeError, KeyError):
             result[key] = {"state": "read_failed", "next": "review_source", "new_evidence": False}
     return result
@@ -64,13 +59,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("observe", "taskmarket", "argue", "ethpq-preflight"))
     parser.add_argument("--journal", type=Path)
+    parser.add_argument("--execute-reviewed-free", action="store_true")
     args = parser.parse_args()
     try:
         if args.mode == "observe":
             token = os.environ.get("GENLAYER_PORTAL_API_KEY", "").strip()
             if not token or args.journal is None:
                 raise SourceError("Portal credential and persistent journal path required")
-            output = collect(lambda path: portal(token, path), Ledger(args.journal))
+            coordinator = None
+            try:
+                coordinator = Coordinator().request("reconcile" if args.execute_reviewed_free else "inspect")
+            except CoordinationError:
+                coordinator = {"stage": "unavailable"}
+            metrics = planner.history_metrics()
+            submit = (lambda: submit_existing_taskmarket(token)) if args.execute_reviewed_free and coordinator.get("stage") == "idle" else None
+            output = collect(lambda path: portal(token, path), Ledger(args.journal), coordinator=coordinator,
+                             submit=submit, metrics=metrics)
+            output["_learning"] = {**metrics, "repeated_observations": sum(row.get("new_evidence") is False and row.get("state") != "read_failed" for row in output.values()),
+                                   "coordination_stage": coordinator.get("stage")}
         elif args.mode == "taskmarket":
             output = missions.taskmarket().__dict__
         elif args.mode == "argue":

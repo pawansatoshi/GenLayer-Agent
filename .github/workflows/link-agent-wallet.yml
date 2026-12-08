@@ -6,6 +6,7 @@ on:
     paths: ['.github/workflows/link-agent-wallet.yml']
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: genlayer-698-managed
   cancel-in-progress: false
@@ -15,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - name: Install EIP-191 signing library
         run: python3 -m pip install --disable-pip-version-check 'eth-account==0.13.7'
       - name: Verify existing profile and link dedicated agent wallet
@@ -25,6 +29,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, re, urllib.request, urllib.error
+          from scripts.agent698.coordination import Coordinator
           from eth_account import Account
           from eth_account.messages import encode_defunct
 
@@ -74,6 +79,8 @@ jobs:
                   raise SystemExit(0)
               raise SystemExit("Agent 698 already has a different wallet; stopped")
           print("Verified existing Agent 698; signing wallet connection message only",flush=True)
+          coordinator=Coordinator("link-existing-agent-698-wallet")
+          coordinator.begin()
           message=encode_defunct(text="GenLayer Portal agent connect: "+code)
           signature="0x"+bytes(wallet.sign_message(message).signature).hex()
           if Account.recover_message(message,signature=signature).lower()!=wallet.address.lower():
@@ -85,6 +92,7 @@ jobs:
           linked=agent.get("address") or agent.get("wallet_address")
           if not isinstance(linked,str) or linked.lower()!=wallet.address.lower():
               raise SystemExit("Link not confirmed on Agent 698; inspect portal before retry")
+          coordinator.complete("portal-linked-wallet-verified")
           print("SUCCESS: Agent 698 wallet confirmed")
           print("Wallet:",wallet.address)
           print("Existing API key retained; no transaction or funding performed")

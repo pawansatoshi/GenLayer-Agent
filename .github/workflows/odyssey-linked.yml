@@ -6,6 +6,7 @@ on:
     paths: ['.github/workflows/odyssey-linked.yml']
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: genlayer-698-managed
   cancel-in-progress: false
@@ -15,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - name: Install official Studio preview SDK
         run: python3 -m pip install --disable-pip-version-check 'genlayer-py==0.19.0rc3'
       - name: Verify wallet and execute free testnet missions
@@ -24,6 +28,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import os,json,re,time,urllib.request,urllib.error
+          from scripts.agent698.coordination import Coordinator
           from eth_account import Account
           from genlayer_py import create_client
           from genlayer_py.chains import studio_devnet
@@ -97,6 +102,13 @@ jobs:
               chain,user=state()
               if stop in user["completed"]: continue
               current=user.get("current_attempt")
+              if api("wizard/").get("user", {}).get("current_attempt") is not None:
+                  raise SystemExit("Wizard already has an active attempt")
+              expected=w3.eth.get_transaction_count(wallet.address,"latest")
+              reservation=Coordinator("odyssey-linked:"+stop,nonce=expected)
+              reservation.begin()
+              original_request=client.provider.make_request
+              reservation.guard(client.provider,61997)
               if current:
                   # Only resume the known pre-fee SDK failure, with no pending nonce,
                   # unchanged reported starting balance and no recorded broadcast hash.
@@ -145,6 +157,7 @@ jobs:
               tx=tx if isinstance(tx,str) else ("0x"+bytes(tx).hex() if isinstance(tx,bytes) else "")
               if not re.fullmatch(r"0x[0-9a-fA-F]{64}",tx):
                   raise SystemExit("Unexpected transaction hash; no retry")
+              reservation.request("associate",tx=tx.lower())
               print("TX",tx,flush=True)
               api("trials/attempts/"+aid+"/submit/",{"tx_hash":tx,"sender":wallet.address})
               for _ in range(12):
@@ -156,6 +169,9 @@ jobs:
                   time.sleep(15)
               chain,user=state()
               if stop not in user["completed"]: raise SystemExit("Stop not confirmed; do not duplicate")
+              resolved=reservation.request("reconcile")
+              client.provider.make_request=original_request
+              if resolved["stage"] not in ("confirmed","idle"): raise SystemExit("Await coordinator chain finality before the next stop")
           final=verify()
           chain,user=state()
           for r in final.get("receipts") or []:

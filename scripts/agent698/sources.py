@@ -1,4 +1,4 @@
-"""Fixed-source read clients. Only explicitly listed JSON-RPC read methods can use POST."""
+"""Fixed-source read clients and the allowlisted existing-settlement proof endpoint."""
 
 import json
 import re
@@ -31,7 +31,11 @@ def get_json(url, *, token=None, payload=None):
         headers["Authorization"] = "Bearer " + token
     if payload is not None:
         headers["Content-Type"] = "application/json"
-    request = urllib.request.Request(url, data=json.dumps(payload).encode() if payload else None, headers=headers)
+    request = urllib.request.Request(url, data=json.dumps(payload).encode() if payload is not None else None, headers=headers)
+    return _reply(request)
+
+
+def _reply(request):
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=15) as response:
             data = response.read(2_000_001)
@@ -48,6 +52,13 @@ def portal(token, path):
     if path not in {"agents/me/", "wizard/", "trials/"} and not re.fullmatch(r"agents/tasks/[a-z][a-z0-9_-]{0,39}/", path):
         raise ValueError("Unknown Portal read route")
     return get_json(PORTAL + path, token=token)
+
+
+def submit_existing_taskmarket(token):
+    """Report verified existing evidence. This endpoint cannot settle or create an order."""
+    request = urllib.request.Request(PORTAL + "agents/tasks/taskmarket-internet-court/runs/", data=b"{}", headers={
+        "Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"})
+    return _reply(request)
 
 
 def rpc(chain, method, params):

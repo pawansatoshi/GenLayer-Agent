@@ -5,6 +5,7 @@ on:
     paths: ['.github/workflows/ethpq-260-sign.yml']
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: ethpq-260-sign
   cancel-in-progress: false
@@ -14,6 +15,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22'
@@ -48,6 +52,7 @@ jobs:
           with open(os.environ["CONTRIBUTOR_KEY_FILE"],"x") as f: f.write("0x"+k.removeprefix("0x")+"\n")
           PY
           unset KEY
+          python3 -B -m scripts.agent698.coordination begin ethpq-pr-260-public-claim
           pnp() { node "$RUNNER_TEMP/client/scripts/open-agent.mjs" --worktree "$RUNNER_TEMP/contribution" "$@"; }
           pnp wallet address "$CONTRIBUTOR_KEY_FILE" | python3 -c 'import json,sys; assert json.load(sys.stdin)["address"].lower()=="0x804d703372a070525a8a8c633e98a87e2b52e3b4"'
           pnp sign 260 research/submissions/leanda-membership-prefix-sharing.json > "$RUNNER_TEMP/claim.md"
@@ -66,3 +71,4 @@ jobs:
           # This envelope is explicitly intended for public posting on the PR.
           print("PUBLIC_CLAIM_BASE64",base64.b64encode(s.encode()).decode())
           PY
+          python3 -B -m scripts.agent698.coordination complete ethpq-pr-260-public-claim

@@ -133,3 +133,12 @@ test('dashboard requires a same-origin owner session and returns only approved s
     for (const name of Object.keys(env)) if (!(name in oldEnv)) delete process.env[name];
   }
 });
+
+test('dashboard totals deduplicate stable receipt IDs and exclude conflicting or unidentified amounts',()=>{
+  const {rewardTotals}=require('../api/gateway')._test;
+  const receipt={receipt_id:'odyssey:complete',credited_glp:350,pending_glp:0};
+  assert.deepEqual(rewardTotals([receipt,receipt,{credited_glp:500},
+    {receipt_id:'ambiguous',credited_glp:7},{receipt_id:'ambiguous',credited_glp:8}]),
+    {credited_glp:350,pending_glp:0,receipts_counted:1,conflicting_receipts:1});
+  assert.equal(rewardTotals([{credited_glp:500}]).credited_glp,null);
+});

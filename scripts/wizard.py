@@ -17,6 +17,11 @@ from genlayer_py.chains import studionet
 from genlayer_py.client import GenLayerClient
 from web3 import HTTPProvider
 
+if __package__:
+    from scripts.agent698.coordination import Coordinator
+else:
+    from agent698.coordination import Coordinator
+
 PORTAL_URL = "https://portal-admin.genlayer.foundation/api/v1/"
 RPC_URL = "https://studio.genlayer.com/api"
 CHAIN_ID = 61999
@@ -269,7 +274,7 @@ def poll_verdict(portal, identifier, digest, *, checks=12, pause=time.sleep):
     raise WizardError(f"Attempt {identifier} remains pending after polling. Reconcile it before retrying.")
 
 
-def run_reviewed(portal, client, history):
+def run_reviewed(portal, client, history, coordinator_factory=Coordinator):
     require((os.getenv("GITHUB_EVENT_NAME"), os.getenv("GITHUB_REF"), os.getenv("GITHUB_RUN_ATTEMPT"))
             == ("push", "refs/heads/main", "1"), "Reviewed execution requires a first-run push to main")
     expected_nonce = inspect(portal, client, history)
@@ -282,6 +287,8 @@ def run_reviewed(portal, client, history):
         raise WizardError("Missing or invalid Wizard wallet private key") from None
     require(address_matches(account.address, WALLET), "Signing wallet mismatch")
     require(client.w3.eth.get_balance(WALLET) > 0, "Wizard wallet balance is unavailable for fees")
+    coordinator = coordinator_factory(f"wizard-reviewed:{REVIEWED_AFTER}:{STRATEGY}:{ARGUMENT}", nonce=expected_nonce)
+    coordinator.begin()
 
     # There are no automatic retries after the reservation POST, even if its response is lost.
     identifier = digest = None
@@ -314,9 +321,11 @@ def run_reviewed(portal, client, history):
                 "Attempt is not the current unsigned signing record")
         verify_wallet_nonce(client, expected_nonce)
         stage = "broadcast"
+        coordinator.guard(client.provider, CHAIN_ID)
         sent = client.write_contract(address=CONTRACT, function_name="ask_for_coin", account=account,
                                      args=args, value=0, fees={"distribution": quote["distribution"], "feeValue": fee})
         digest = tx_hash("0x" + bytes(sent).hex() if isinstance(sent, (bytes, bytearray)) else sent)
+        coordinator.request("associate", tx=digest)
         log("WIZARD_TX", id=identifier, tx=digest, fee_wei=fee)
         stage = "report_hash"
         portal.request(f"wizard/attempts/{identifier}/submit/", {"tx_hash": digest, "sender": account.address})
@@ -326,6 +335,7 @@ def run_reviewed(portal, client, history):
         verify_finality(transaction, digest)
         stage = "verdict"
         verdict = poll_verdict(portal, identifier, digest)
+        coordinator.request("reconcile")
     # Any exception after the reservation can leave external state to reconcile.
     except Exception as error:  # noqa: BLE001
         log("WIZARD_RECONCILE_REQUIRED", stage=stage, id=identifier, tx=digest)
