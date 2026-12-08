@@ -321,7 +321,7 @@ def run_reviewed(portal, client, history, coordinator_factory=Coordinator):
                 "Attempt is not the current unsigned signing record")
         verify_wallet_nonce(client, expected_nonce)
         stage = "broadcast"
-        coordinator.guard(client.provider, CHAIN_ID)
+        coordinator.guard(client.provider, CHAIN_ID, quoted_fee=fee)
         sent = client.write_contract(address=CONTRACT, function_name="ask_for_coin", account=account,
                                      args=args, value=0, fees={"distribution": quote["distribution"], "feeValue": fee})
         digest = tx_hash("0x" + bytes(sent).hex() if isinstance(sent, (bytes, bytearray)) else sent)

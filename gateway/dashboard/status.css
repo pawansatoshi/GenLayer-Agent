@@ -32,3 +32,4 @@ ul { list-style:none; margin:0; padding:0; }
 li { border-top:1px solid var(--line); margin:0; padding:12px 0; display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px 18px; overflow-wrap:anywhere; }
 li span { color:var(--muted); }
 @media (min-width:680px) { main { padding-top:52px; } .panel { padding:25px; } }
+:where(#wallet) { overflow-wrap: anywhere; }

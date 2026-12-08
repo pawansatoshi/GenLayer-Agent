@@ -106,9 +106,7 @@ jobs:
                   raise SystemExit("Wizard already has an active attempt")
               expected=w3.eth.get_transaction_count(wallet.address,"latest")
               reservation=Coordinator("odyssey-linked:"+stop,nonce=expected)
-              reservation.begin()
               original_request=client.provider.make_request
-              reservation.guard(client.provider,61997)
               if current:
                   # Only resume the known pre-fee SDK failure, with no pending nonce,
                   # unchanged reported starting balance and no recorded broadcast hash.
@@ -120,10 +118,12 @@ jobs:
                       raise SystemExit("Existing attempt no longer safe to resume")
                   if rpc("eth_getBalance",[wallet.address,"latest"])!=10*10**18 or w3.eth.get_transaction_count(wallet.address,"latest")!=1 or w3.eth.get_transaction_count(wallet.address,"pending")!=1:
                       raise SystemExit("Wallet changed since recovery inspection; no automatic resume")
+                  reservation.begin()
                   print("Resuming existing attempt 1896; no duplicate start",flush=True)
               else:
                   if type(user.get("attempts_left_today")) is not int or user["attempts_left_today"]<=0:
                       raise SystemExit("No available attempts")
+                  reservation.begin()
                   attempt=api("trials/attempts/",{"trial":stop,"input":payload,"sender":wallet.address})
                   a=attempt.get("attempt") if isinstance(attempt.get("attempt"),dict) else attempt
               aid=str(a.get("id",""))
@@ -150,6 +150,7 @@ jobs:
               if check.get("status")!="signing" or check.get("tx_hash") or check.get("transaction_hash"):
                   raise SystemExit("Attempt changed after quote; no broadcast")
               try:
+                  reservation.guard(client.provider,61997,quoted_fee=fee)
                   tx=client.write_contract(address=address,function_name=method,args=args,value=0,fees={"distribution":quote["distribution"],"feeValue":fee})
               except Exception as exc:
                   print("SDK write failed:",type(exc).__name__,safe_reason(exc),flush=True)

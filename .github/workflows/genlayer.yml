@@ -5,8 +5,6 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/genlayer.yml']
-  schedule:
-    - cron: '23 * * * *'
 
 permissions:
   contents: read
@@ -147,7 +145,15 @@ jobs:
           print("ODYSSEY_REWARD",json.dumps(user.get("reward")))
           for name in ("pnp-ethpq","argue-fun","taskmarket-internet-court"):
               print("PARTNER_STATUS",name)
-              report(call("agents/tasks/"+name+"/"))
+              details=call("agents/tasks/"+name+"/")
+              report(details)
+              if isinstance(details.get("run"),dict):
+                  print("PARTNER_CURRENT_RUN",name,flush=True)
+                  report(details["run"])
+              if isinstance(details.get("verified_runs"),list):
+                  print("PARTNER_VERIFIED_COUNT",name,len(details["verified_runs"]),flush=True)
+                  for partner_run in details["verified_runs"][:10]:
+                      report(partner_run)
           for t in data.get("tasks") or []:
               if t.get("key")=="wizard":
                   print("WIZARD_GUIDE",json.dumps({k:t.get(k) for k in ("key","done","reward_glp","instructions","steps","proof","contract_address")}),flush=True)

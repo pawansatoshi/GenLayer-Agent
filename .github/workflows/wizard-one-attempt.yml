@@ -1,7 +1,5 @@
 name: Wizard of Coin verdict-gated testnet loop
 on:
-  schedule:
-    - cron: '43 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -15,7 +13,7 @@ concurrency:
 jobs:
   wizard:
     if: >-
-      github.run_attempt == 1 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      github.run_attempt == 1 && (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       github.event.head_commit.message == 'Execute reviewed novel Wizard strategy'))
     runs-on: ubuntu-latest

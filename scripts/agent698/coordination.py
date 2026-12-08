@@ -11,6 +11,7 @@ import urllib.request
 from .sources import WALLET, NoRedirect
 
 URL = "https://genlayer-698-gateway.vercel.app/transaction-coordination"
+MAX_TRANSACTION_WEI = 10**17
 
 
 class CoordinationError(RuntimeError):
@@ -78,14 +79,17 @@ class Coordinator:
     def complete(self, evidence):
         self.request("complete", evidence=hashlib.sha256(evidence.encode()).hexdigest())
 
-    def guard(self, provider, chain):
+    def guard(self, provider, chain, *, quoted_fee):
         original = provider.make_request
+        # Web3's default allowlist includes eth_sendRawTransaction. An ambiguous
+        # send must return to reconciliation after exactly one network request.
+        provider.exception_retry_configuration = None
 
         def make_request(method, params):
             if method in {"eth_sendTransaction", "sim_fundAccount"}:
                 raise CoordinationError("Unsupported transaction transport")
             if method == "eth_sendRawTransaction":
-                digest = verify_envelope(params[0], chain, self.nonce)
+                digest = verify_envelope(params[0], chain, self.nonce, quoted_fee=quoted_fee)
                 # A confirmed ledger update is required before raw bytes are sent to Studio.
                 self.request("broadcast", tx=digest)
             return original(method, params)
@@ -94,22 +98,34 @@ class Coordinator:
         return provider
 
 
-def verify_envelope(raw, chain, nonce):
+def verify_envelope(raw, chain, nonce, *, quoted_fee):
     from eth_account import Account
     from eth_account._utils.legacy_transactions import Transaction
     from eth_account.typed_transactions import TypedTransaction
     from hexbytes import HexBytes
     from web3 import Web3
 
-    data = HexBytes(raw)
-    if data[0] <= 0x7F:
-        fields = TypedTransaction.from_bytes(data).as_dict()
-        actual_chain = fields["chainId"]
-    else:
-        fields = Transaction.from_bytes(data).as_dict()
-        actual_chain = (fields["v"] - 35) // 2 if fields["v"] >= 35 else None
-    if fields["nonce"] != nonce or actual_chain != chain or Account.recover_transaction(data).lower() != WALLET:
+    try:
+        data = HexBytes(raw)
+        if data[0] in (1, 2):
+            fields = TypedTransaction.from_bytes(data).as_dict()
+            actual_chain = fields["chainId"]
+        elif data[0] >= 0xC0:
+            fields = Transaction.from_bytes(data).as_dict()
+            actual_chain = (fields["v"] - 35) // 2 if fields["v"] >= 35 else None
+        else:
+            raise CoordinationError("Unsupported signed transaction type")
+        sender = Account.recover_transaction(data).lower()
+    except (IndexError, TypeError, ValueError) as error:
+        raise CoordinationError("Invalid signed transaction") from error
+    if fields["nonce"] != nonce or actual_chain != chain or sender != WALLET:
         raise CoordinationError("Signed transaction does not match the reserved wallet, chain and nonce")
+    price = fields.get("maxFeePerGas", fields.get("gasPrice"))
+    # The SDK writes the execution deposit into EVM value; both it and the
+    # worst-case network gas must fit the same per-transaction cap.
+    if (type(quoted_fee) is not int or fields["value"] != quoted_fee
+            or fields["value"] + fields["gas"] * price > MAX_TRANSACTION_WEI):
+        raise CoordinationError("Signed value or maximum gas is outside the reviewed fee cap")
     return "0x" + Web3.keccak(data).hex()
 
 

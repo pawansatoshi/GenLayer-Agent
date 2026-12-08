@@ -5,6 +5,7 @@ const label = key => names[key] || key || 'Portal receipt';
 const session = '/dashboard/session';
 const data = '/dashboard/data';
 const message = text => { $('message').textContent = text; };
+const localTime = value => value ? new Date(value).toLocaleString() : 'Unavailable';
 
 function list(id, rows, empty) {
   $(id).replaceChildren();
@@ -21,7 +22,9 @@ function list(id, rows, empty) {
 function showStudio(id, status) {
   $(id).textContent = status ? `${status.attempts_left} ${status.attempts_left === 1 ? 'attempt' : 'attempts'} left` : 'Status unavailable';
   $(`${id}-state`).textContent = status ? [status.in_flight ? 'Attempt in flight' : (status.active ? 'Active' : 'Inactive'),
-    status.completed?.length ? `${status.completed.length} of 3 stops complete` : ''].filter(Boolean).join(' · ') : '';
+    status.completed?.length ? `${status.completed.length} of 3 stops complete` : '',
+    id === 'wizard' && typeof status.bounty_won === 'boolean' ? (status.bounty_won ? 'Bounty won' : 'Bounty open') : '',
+    typeof status.earned_glp === 'number' ? `${status.earned_glp} GLP earned` : ''].filter(Boolean).join(' · ') : '';
 }
 
 async function load() {
@@ -42,6 +45,7 @@ async function load() {
     const snapshot = await response.json();
     $('login').hidden = true;
     $('data').hidden = $('logout').hidden = false;
+    $('wallet').textContent = snapshot.wallet || '';
     showStudio('wizard', snapshot.wizard);
     showStudio('odyssey', snapshot.odyssey);
     const run = snapshot.reconciliation_run;
@@ -49,7 +53,15 @@ async function load() {
     $('run-unavailable').hidden = Boolean(run);
     if (run) {
       $('latest-run').href = `https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/${run.id}`;
-      $('latest-run').textContent = `GitHub Actions · ${run.status.replaceAll('_', ' ')}${run.event === 'schedule' ? ' · scheduled' : ''}`;
+      $('latest-run').textContent = `${run.status.replaceAll('_', ' ')} · ${run.event?.replaceAll('_', ' ') || 'unknown trigger'} · ${localTime(run.created_at)}`;
+    }
+    const schedule = snapshot.schedule;
+    list('schedule', schedule ? [['Next nominal slot',localTime(schedule.next_nominal_at)],
+      ['Successful scheduled slots',`${schedule.successful_slots_24h} of 24 settled hourly slots`]] : [], 'Schedule evidence unavailable');
+    $('last-scheduled').hidden = !schedule?.last;
+    if (schedule?.last) {
+      $('last-scheduled').href = `https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/${schedule.last.id}`;
+      $('last-scheduled').textContent = `Scheduled · ${schedule.last.status || 'unknown'} · ${localTime(schedule.last.created_at)}`;
     }
     const rewards = snapshot.rewards || {};
     const amount = value => typeof value === 'number' ? `${value} GLP` : 'Not verified';
@@ -57,12 +69,13 @@ async function load() {
       ['Identified receipts',String(rewards.receipts_counted ?? 0)]], 'No identified receipts');
     list('missions', snapshot.missions.map(item => [label(item.key), [item.locked ? 'Locked' : item.done ? 'Complete' : 'Available',
       !item.done && typeof item.potential_glp === 'number' ? `${item.potential_glp} GLP potential` : ''].filter(Boolean).join(' · ')]), 'No missions reported');
-    list('receipts', snapshot.receipts.map(item => [label(item.task || item.trial), [item.status,
+    list('receipts', snapshot.receipts.map(item => [label(item.task || item.trial), [item.status, item.receipt_id || item.attempt_id,
       typeof item.credited_glp === 'number' ? `${item.credited_glp} GLP credited` : '',
       typeof item.pending_glp === 'number' ? `${item.pending_glp} GLP pending` : '', item.tx_hash || ''].filter(Boolean).join(' · ')]), 'No recent receipts reported');
     const learning = snapshot.learning, operation = snapshot.operation;
-    list('learning', [['Wizard history',learning ? `${learning.kept} kept · ${learning.failed_families} failed strategy families` : 'Unavailable'],
+    list('learning', [['Wizard history',learning ? `${learning.given ?? 0} given · ${learning.kept} kept · ${learning.repeated_failures ?? 0} repeated failures` : 'Unavailable'],
       ['Wizard execution',snapshot.wizard?.bounty_won ? 'Bounty recorded' : 'Owner-reviewed candidate required'],
+      ['ETHPQ research','Evidence and candidate links in the repository'],
       ['Shared transaction journal',!operation ? 'Unavailable' : operation.stage === 'idle' ? 'Idle' :
         `${operation.workflow || 'Existing operation'} · ${operation.stage}${operation.tx ? ` · ${operation.tx}` : ''}`]], 'No execution evidence');
     message(`Portal status checked ${new Date(snapshot.observed_at).toLocaleString()}`);

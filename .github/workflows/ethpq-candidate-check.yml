@@ -1,8 +1,6 @@
 name: ETHPQ candidate evidence validation
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '11 3 * * *'
   pull_request:
     branches: [main]
     paths: &ethpq_paths

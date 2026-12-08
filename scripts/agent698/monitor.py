@@ -73,8 +73,11 @@ def main():
                 coordinator = {"stage": "unavailable"}
             metrics = planner.history_metrics()
             submit = (lambda: submit_existing_taskmarket(token)) if args.execute_reviewed_free and coordinator.get("stage") == "idle" else None
-            output = collect(lambda path: portal(token, path), Ledger(args.journal), coordinator=coordinator,
-                             submit=submit, metrics=metrics)
+            journal = Ledger(args.journal)
+            output = collect(lambda path: portal(token, path), journal, coordinator=coordinator, submit=submit, metrics=metrics)
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                journal.record_run(os.environ.get("GITHUB_RUN_ID"), os.environ.get("GITHUB_EVENT_NAME"), output, coordinator.get("stage"))
+            output["_metrics"] = journal.metrics()
             output["_learning"] = {**metrics, "repeated_observations": sum(row.get("new_evidence") is False and row.get("state") != "read_failed" for row in output.values()),
                                    "coordination_stage": coordinator.get("stage")}
         elif args.mode == "taskmarket":
