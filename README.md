@@ -47,7 +47,7 @@ SQLite preserves observations across monitor runs. The Redis coordination backen
 
 - **ETHPQ** runs the existing full-size C++ check, reads and hashes the current official policy, checks the existing PR, and runs the pinned official format and static verifier. The output is an unsigned preflight artifact. PR 260 already merged upstream. Formal proof checking, independent novelty review, and any new publication are separate steps.
 - **Taskmarket** checks the existing order and matches its award against a finalized Tempo receipt, a marketplace `TaskCompleted` event, and the exact OUSD transfer. An appeal, an award without a confirmed transfer, or a terminal status label cannot establish payout.
-- **Argue.fun** checks the existing finalized Base transaction against its calldata, wallet, and public debate record. The monitor reports credit only when a Portal receipt references a verified transaction. It makes no additional stake or proof submission.
+- **Argue.fun** checks the existing finalized Base transaction against its calldata, wallet, and public debate record. The monitor reuses the authenticated Portal review for 24 hours and shows its original check time. It records credit when a receipt or verified Portal run matches the reviewed hash and reports a positive amount. Pending review plans wait for the existing reward.
 
 The [Agent 698 dashboard](https://genlayer-698-gateway.vercel.app/dashboard) uses the existing gateway owner code. It shows live Studio eligibility, sanitized Portal reward records, and the latest GitHub reconciliation run. The browser receives a short-lived session cookie, and the Portal API key stays on the server. See the [Wizard strategy review](learning/wizard-strategy-review.md) for the draft and evidence limits.
 

@@ -48,9 +48,24 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
             reward = missions.reward_state(key, observed, credit)
             if key == planner.TASKMARKET and reward in {"credited", "pending"}:
                 prior_proof = True
-            changed = ledger.observe(key, observed.state, [observed.next_step, observed.evidence, credit, flags])
+            evidence = [observed.next_step, observed.evidence, credit, flags]
+            review = missions.argue_portal_review(read, ledger, observed) if key == "argue-fun" and reward != "credited" else None
+            if review:
+                verdict, confirmed_glp, checked_at = review
+                evidence.append((verdict, confirmed_glp))
+                if confirmed_glp is not None:
+                    reward = "credited"
+                elif verdict == "pending" and reward == "unverified":
+                    reward = "pending_verification"
+            changed = ledger.observe(key, observed.state, evidence)
             next_step = planner.plan(key, observed, reward, flags["done"], changed, pending, wizard=metrics)
             result[key] = {"state": observed.state, "next": next_step, "reward": reward, "new_evidence": changed}
+            if review:
+                result[key]["portal_review"] = verdict
+                if checked_at is not None:
+                    result[key]["portal_review_checked_at"] = checked_at
+                if confirmed_glp is not None:
+                    result[key]["credited_glp"] = confirmed_glp
             if next_step == "verify_existing_settlement_proof" and submit is not None:
                 result[key]["execution"] = planner.verify_existing_taskmarket(read, submit, observed)
         except (Conflict, SourceError, ValueError, TypeError, KeyError):
