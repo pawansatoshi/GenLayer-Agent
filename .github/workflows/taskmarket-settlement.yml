@@ -54,6 +54,7 @@ jobs:
               with opener.open(req,timeout=30) as res: return json.load(res)
           me=call("agents/me/")
           assert str(me["agent"]["id"])=="698"
+          assert str(me["agent"].get("address") or me["agent"].get("wallet_address","")).lower()==d["requester"].lower()
           task=next(t for t in me["tasks"] if t["key"]=="taskmarket-internet-court")
           print("PORTAL_DONE",task.get("done"),flush=True)
           def show_receipt(obj):
@@ -66,7 +67,10 @@ jobs:
               if item.get("task_key")=="taskmarket-internet-court" or item.get("key")=="taskmarket-internet-court": show_receipt(item)
           if task.get("done") is True:
               print("Portal already verified; no duplicate submission.")
-          elif d.get("status") in ("completed","settled","paid","accepted","released") or d.get("phase")=="settled":
+          elif d.get("phase")=="settled" and d.get("status") in ("settled","paid","released","completed"):
+              # A terminal label alone is not independent payout evidence.
+              print("REVIEW_REQUIRED: verify finalized payout transaction before Portal proof",flush=True)
+          elif False:
               # This endpoint checks public purchase proof. It cannot move mainnet funds.
               result=call("agents/tasks/taskmarket-internet-court/runs/",{})
               print("PROOF_CHECK",result.get("code"),flush=True)
