@@ -66,8 +66,10 @@ def verify_existing_taskmarket(read, submit, observed, *, coordinator_factory=Co
     profile = read("agents/me/")
     catalog = missions.discover(profile)
     task = catalog.get(TASKMARKET)
-    if not task or task["locked"] or task["done"] or missions.receipt_credit(profile, TASKMARKET):
-        return "existing_or_ineligible"
+    if not task or task["locked"]:
+        return "ineligible"
+    if task["done"] or missions.receipt_credit(profile, TASKMARKET):
+        return "existing_proof"
     entry = next(row for row in profile["tasks"] if isinstance(row, dict) and row.get("key") == TASKMARKET)
     if entry.get("proof") != "taskmarket_purchase" or entry.get("done") is not False:
         return "review_portal_state"

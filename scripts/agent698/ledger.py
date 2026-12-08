@@ -115,7 +115,7 @@ class Ledger:
         with self.connection() as db:
             db.execute("INSERT OR IGNORE INTO monitor_runs VALUES (?,?,?,?,?,?,?,?,?)", (
                 run_id, trigger, now(), len(rows), sum(row["state"] == "read_failed" for row in rows),
-                len(executions), executions.count("portal_acknowledged"), executions.count("existing_or_ineligible"),
+                len(executions), executions.count("portal_acknowledged"), sum(row.get("prior_proof") is True for row in rows),
                 int(coordination_stage in {"confirmed", "expired_unused"}),
             ))
             db.execute("DELETE FROM monitor_runs WHERE observed_at < strftime('%Y-%m-%dT%H:%M:%S+00:00','now','-90 days')")

@@ -8,7 +8,7 @@ from eth_account import Account
 from requests import Timeout
 from web3 import HTTPProvider
 
-from scripts.agent698 import coordination, missions, planner, sources
+from scripts.agent698 import coordination, missions, monitor, planner, sources
 from scripts.agent698.ledger import Ledger
 
 
@@ -138,6 +138,19 @@ class PlanningTests(unittest.TestCase):
         self.assertFalse(missions.receipt_credit(profile,"pnp-ethpq"))
         row["credited_glp"] = 150
         self.assertFalse(missions.receipt_credit(profile,planner.TASKMARKET))
+
+    def test_taskmarket_prior_proof_is_counted_when_no_execution_is_needed(self):
+        profile = {"agent":{"id":698,"address":coordination.WALLET},
+                   "tasks":[{"key":planner.TASKMARKET,"done":True}]}
+        verified = missions.Observation("settlement_verified","review","0x"+"12"*32)
+        submit = Mock()
+        with TemporaryDirectory() as temp:
+            journal = Ledger(Path(temp) / "ledger.sqlite3")
+            observed = monitor.collect(Mock(return_value=profile),journal,{planner.TASKMARKET:lambda: verified},submit=submit)
+            journal.record_run("101","schedule",observed,"idle")
+            counts = journal.metrics()["by_trigger"]["schedule"]
+            self.assertEqual((counts["report_checks"], counts["prior_proof_blocks"]), (0, 1))
+        submit.assert_not_called()
 
     def test_transient_reads_retry_once_but_side_effects_and_denial_do_not(self):
         with patch.object(sources,"_reply",side_effect=[sources.SourceError("timeout",transient=True),{}]) as transport, \

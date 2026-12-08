@@ -28,6 +28,7 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
     pending = bool(ledger.unresolved()) or bool(coordinator and coordinator.get("stage") not in {"idle", "confirmed", "expired_unused"})
     result = {}
     for key, flags in sorted(catalog.items()):
+        prior_proof = key == planner.TASKMARKET and flags["done"]
         try:
             if flags["locked"]:
                 observed = missions.Observation("locked", "wait_for_eligibility")
@@ -45,6 +46,8 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
                 ledger.record_verified_transaction(key, 4217, observed.evidence)
             credit = missions.receipt_credit(profile, key)
             reward = missions.reward_state(key, observed, credit)
+            if key == planner.TASKMARKET and reward in {"credited", "pending"}:
+                prior_proof = True
             changed = ledger.observe(key, observed.state, [observed.next_step, observed.evidence, credit, flags])
             next_step = planner.plan(key, observed, reward, flags["done"], changed, pending, wizard=metrics)
             result[key] = {"state": observed.state, "next": next_step, "reward": reward, "new_evidence": changed}
@@ -52,6 +55,8 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
                 result[key]["execution"] = planner.verify_existing_taskmarket(read, submit, observed)
         except (Conflict, SourceError, ValueError, TypeError, KeyError):
             result[key] = {"state": "read_failed", "next": "review_source", "new_evidence": False}
+        if prior_proof or result[key].get("execution") == "existing_proof":
+            result[key]["prior_proof"] = True
     return result
 
 
