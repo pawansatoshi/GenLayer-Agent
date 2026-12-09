@@ -24,65 +24,69 @@ FIXTURE = {"wallet":"0x"+"1"*40,"observed_at":"2026-12-09T03:00:00Z",
     "ethpq_board":json.loads((ROOT/"lib/ethpq-board.json").read_text())}
 
 
+def run_view(browser, width):
+    page=browser.new_page(viewport={'width':width,'height':850}, reduced_motion='reduce')
+    state={'authorized':False,'offline':False}
+    errors=[]
+    page.on('pageerror', lambda fault: errors.append(str(fault)))
+
+    def route(request):
+        path=urlsplit(request.request.url).path
+        if path in ASSETS:
+            filename, content_type=ASSETS[path]
+            return request.fulfill(status=200,body=(ROOT/'dashboard'/filename).read_text(),content_type=content_type)
+        if path=='/dashboard/session':
+            state['authorized']=request.request.method=='POST'
+            return request.fulfill(status=204)
+        if path=='/dashboard/data':
+            code=503 if state['offline'] else 200 if state['authorized'] else 401
+            return request.fulfill(status=code,json=FIXTURE if code==200 else {})
+        return request.fulfill(status=404)
+
+    page.route('**/*',route)
+    page.goto('http://control.test/dashboard')
+    expect(page.get_by_role('heading',name='Owner access')).to_be_visible()
+    page.get_by_label('Gateway owner code').fill('fixture-only')
+    page.get_by_role('button',name='Open dashboard').click()
+    expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
+    expect(page.locator('#overview-metrics')).to_contain_text('Unavailable')
+    for key in ('missions','research','rewards','automation','activity','settings','overview'):
+        page.get_by_role('navigation').get_by_role('link',name=key,exact=False).press('Enter')
+        expect(page.get_by_role('navigation').get_by_role('link',name=key,exact=False)).to_have_attribute('aria-current','page')
+        overflow = page.evaluate('''() => document.documentElement.scrollWidth > innerWidth &&
+            [...document.querySelectorAll('main *, aside')].filter(node=>node.getBoundingClientRect().right > innerWidth + 1)
+                .map(node=>[node.tagName,node.id,node.className]).slice(0,10)''')
+        assert not overflow, (width,key,overflow)
+        if key=='activity':
+            expect(page.locator('#activity-records')).to_contain_text('example:1')
+            expect(page.locator('#activity-records')).to_contain_text('example:2')
+    page.get_by_role('button',name='Switch color theme').click()
+    expect(page.locator('html')).to_have_attribute('data-theme','dark')
+    page.reload()
+    expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
+    expect(page.locator('html')).to_have_attribute('data-theme','dark')
+    state['offline']=True
+    page.get_by_role('button',name='Refresh status').click()
+    expect(page.get_by_role('status')).to_have_text('Refresh failed. The last verified snapshot is still displayed.')
+    expect(page.locator('#overview-metrics')).to_contain_text('700 GLP')
+    state['offline']=False
+    capture=os.environ.get('DASHBOARD_SCREENSHOTS')
+    if capture and width in (390,1440):
+        page.get_by_role('button',name='Switch color theme').click()
+        page.screenshot(path=f'{capture}/fixture-{width}.png',full_page=True)
+    page.get_by_role('button',name='Sign out').click()
+    expect(page.get_by_role('heading',name='Owner access')).to_be_visible()
+    expect(page.locator('#overview-metrics')).to_be_empty()
+    assert not errors, errors
+    print(f'{width}px · keyboard, navigation, no overflow, theme persistence, stale state and logout passed')
+    page.close()
+
+
 def run():
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=os.environ.get('DASHBOARD_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
         for width in VIEWS:
-            page=browser.new_page(viewport={'width':width,'height':850}, reduced_motion='reduce')
-            state={'authorized':False,'offline':False}
-            errors=[]
-            page.on('pageerror', lambda fault: errors.append(str(fault)))
-
-            def route(request):
-                path=urlsplit(request.request.url).path
-                if path in ASSETS:
-                    filename, content_type=ASSETS[path]
-                    return request.fulfill(status=200,body=(ROOT/'dashboard'/filename).read_text(),content_type=content_type)
-                if path=='/dashboard/session':
-                    state['authorized']=request.request.method=='POST'
-                    return request.fulfill(status=204)
-                if path=='/dashboard/data':
-                    code=503 if state['offline'] else 200 if state['authorized'] else 401
-                    return request.fulfill(status=code,json=FIXTURE if code==200 else {})
-                return request.fulfill(status=404)
-
-            page.route('**/*',route)
-            page.goto('http://control.test/dashboard')
-            expect(page.get_by_role('heading',name='Owner access')).to_be_visible()
-            page.get_by_label('Gateway owner code').fill('fixture-only')
-            page.get_by_role('button',name='Open dashboard').click()
-            expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
-            expect(page.locator('#overview-metrics')).to_contain_text('Unavailable')
-            for key in ('missions','research','rewards','automation','activity','settings','overview'):
-                page.get_by_role('navigation').get_by_role('link',name=key,exact=False).press('Enter')
-                expect(page.get_by_role('navigation').get_by_role('link',name=key,exact=False)).to_have_attribute('aria-current','page')
-                overflow = page.evaluate('''() => document.documentElement.scrollWidth > innerWidth &&
-                    [...document.querySelectorAll('main *, aside')].filter(node=>node.getBoundingClientRect().right > innerWidth + 1)
-                        .map(node=>[node.tagName,node.id,node.className]).slice(0,10)''')
-                assert not overflow, (width,key,overflow)
-                if key=='activity':
-                    expect(page.locator('#activity-records')).to_contain_text('example:1')
-                    expect(page.locator('#activity-records')).to_contain_text('example:2')
-            page.get_by_role('button',name='Switch color theme').click()
-            expect(page.locator('html')).to_have_attribute('data-theme','dark')
-            page.reload()
-            expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
-            expect(page.locator('html')).to_have_attribute('data-theme','dark')
-            state['offline']=True
-            page.get_by_role('button',name='Refresh status').click()
-            expect(page.get_by_role('status')).to_have_text('Refresh failed. The last verified snapshot is still displayed.')
-            expect(page.locator('#overview-metrics')).to_contain_text('700 GLP')
-            state['offline']=False
-            capture=os.environ.get('DASHBOARD_SCREENSHOTS')
-            if capture and width in (390,1440):
-                page.get_by_role('button',name='Switch color theme').click()
-                page.screenshot(path=f'{capture}/fixture-{width}.png',full_page=True)
-            page.get_by_role('button',name='Sign out').click()
-            expect(page.get_by_role('heading',name='Owner access')).to_be_visible()
-            expect(page.locator('#overview-metrics')).to_be_empty()
-            assert not errors, errors
-            print(f'{width}px · keyboard, navigation, no overflow, theme persistence, stale state and logout passed')
-            page.close()
+            run_view(browser, width)
         browser.close()
 
 
