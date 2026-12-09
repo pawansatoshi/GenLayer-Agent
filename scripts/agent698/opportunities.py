@@ -22,6 +22,7 @@ CHALLENGES = "https://pnp.fun/ethereum-pq/bounties.json"
 ACTIVITY = "https://pnp.fun/ethereum-pq/activity.json"
 TRACKS = ("post-quantum-signatures", "keccak-proving", "verified-ethereum", "pq-evm-blueprints", "pq-ratchets")
 SUBMITTED_TARGETS = {"leanpcs-privacy-piop-sumcheck-evm", "leansphincs-144bit-wotsc-leaf-evm"}
+UNRESOLVED_EQUIVALENCE = {"leanpcs-gf128-mulfield-coset8-evm"}
 NETWORKS = {4217: "OUSD", 8453: "USDC"}
 CODE = re.compile(r"TSK-[A-Z0-9]{8}")
 AMOUNT = re.compile(r"[0-9]{1,78}")
@@ -154,9 +155,13 @@ def research_opportunities(get=get_json):
         checker = target.get("checker")
         if checker not in {"evm-equivalence-v1", "evm-staged-keccak-v1", "evm-staged-sphincs-v1", "keccak24-circuit-v1"}:
             continue
+        verification = ("resolve_equivalence" if identifier in UNRESOLVED_EQUIVALENCE else
+                        "known_toolchain" if checker == "evm-equivalence-v1" else "new_toolchain")
         targets.append({"id": identifier, "checker": checker, "local_toolchain_known": checker == "evm-equivalence-v1",
+                        "verification_priority": verification,
                         "review": "confirm_live_frontier_overlap_and_merit", "personal_credit": "unverified"})
-    targets.sort(key=lambda row: (not row["local_toolchain_known"], row["id"]))
+    order = {"known_toolchain":0, "new_toolchain":1, "resolve_equivalence":2}
+    targets.sort(key=lambda row: (order[row["verification_priority"]], row["id"]))
     return {"activity_status": "available" if activity_available else "unavailable",
             "activity_checked_at": activity.get("checkedAt") if activity_available else None,
             "tracks": [track for track in TRACKS if track in tracks] if activity_available else [],

@@ -1,130 +1,281 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const names = {'wizard':'Wizard of Coin','odyssey':'Gen Odyssey','pnp-ethpq':'ETHPQ','argue-fun':'Argue.fun','taskmarket-internet-court':'Taskmarket'};
+const names = {wizard:'Wizard of Coin', odyssey:'Gen Odyssey', 'pnp-ethpq':'ETHPQ Research',
+  'argue-fun':'Argue.fun', 'taskmarket-internet-court':'Taskmarket'};
+const sections = ['overview','missions','research','rewards','automation','activity','settings'];
+const github = 'https://github.com/pawansatoshi/GenLayer-Agent';
+const upstream = 'https://github.com/MuncleUscles/pq-ratchets';
+const portal = 'https://portal.genlayer.foundation';
+const dates = new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
+const num = new Intl.NumberFormat('en-IN');
 const label = key => names[key] || key || 'Portal receipt';
-const session = '/dashboard/session';
-const data = '/dashboard/data';
-const message = text => { $('message').textContent = text; };
-const localTime = value => value ? new Date(value).toLocaleString() : 'Unavailable';
+const human = value => String(value || 'unavailable').replaceAll('_',' ').replace(/^./,letter=>letter.toUpperCase());
+const ist = value => Number.isFinite(Date.parse(value)) ? `${dates.format(new Date(value))} IST` : 'Unavailable';
+const amount = value => typeof value==='number' ? `${num.format(value)} GLP` : 'Unavailable';
+const number = value => typeof value==='number' ? num.format(value) : 'Unavailable';
+const meaning = {success:'good', credited:'good', pending_verification:'warn', superseded:'warn',
+  rejected:'bad', failed:'bad', in_progress:'warn', stale:'warn', historical:'good'};
+const runLink = id => `${github}/actions/runs/${id}`;
+let activity = [], activeRequest, isSigningOut = false;
 
-function tokenAmount(baseUnits, decimals = 6) {
-  const padded = baseUnits.padStart(decimals + 1, '0');
-  const fractional = padded.slice(-decimals).replace(/0+$/, '');
-  return `${padded.slice(0, -decimals)}${fractional ? '.' + fractional : ''}`;
+function el(tag, text, klass) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent=text;
+  if (klass) node.className=klass;
+  return node;
 }
-
+function badge(value, kind) {
+  const node=el('span',human(value),'status');
+  if (meaning[kind || value]) node.dataset.kind=meaning[kind || value];
+  return node;
+}
+function tokenAmount(base, decimals=6) {
+  const digits=base.padStart(decimals+1,'0');
+  const decimal=digits.slice(-decimals).replace(/0+$/,'');
+  return digits.slice(0,-decimals)+(decimal ? `.${decimal}` : '');
+}
+function record(row) {
+  const item=el('li',undefined,'record');
+  item.append(el('b',row.title));
+  if (row.state) item.append(badge(row.state,row.kind));
+  if (row.text || row.at) item.append(el('p',[row.text,row.at ? ist(row.at) : ''].filter(Boolean).join(' · ')));
+  if (row.url || row.at || row.details) {
+    const details=el('details');
+    details.append(el('summary','Evidence'));
+    if (row.details) details.append(el('p',row.details));
+    if (row.at && Number.isFinite(Date.parse(row.at))) details.append(el('p',new Date(row.at).toISOString()));
+    if (row.url) {
+      const link=el('a',row.link || 'View source ↗');
+      link.href=row.url;
+      details.append(link);
+    }
+    item.append(details);
+  }
+  return item;
+}
 function list(id, rows, empty) {
-  $(id).replaceChildren();
-  for (const [name, value] of rows.length ? rows : [[empty, '']]) {
-    const row = document.createElement('li');
-    const description = document.createElement('span');
-    row.append(document.createTextNode(name));
-    description.textContent = value;
-    row.append(description);
-    $(id).append(row);
+  $(id).replaceChildren(...(rows.length ? rows.map(record) : [el('li',empty,'empty')]));
+}
+function pairs(id, rows, metric=false) {
+  $(id).replaceChildren(...rows.map(([name,value,qualifier])=>{
+    const row=el('div',undefined,metric ? 'metric' : '');
+    row.append(el('dt',name),el('dd',value));
+    if (qualifier) row.append(el('p',qualifier));
+    return row;
+  }));
+}
+function navigation() {
+  const current=location.hash.slice(1);
+  const destination=sections.includes(current) ? current : 'overview';
+  if ($('data').hidden) return;
+  $('location').textContent=human(destination);
+  for (const id of sections) $(id).hidden=id!==destination;
+  for (const link of $('navigation').querySelectorAll('a')) {
+    if (link.hash===`#${destination}`) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
   }
 }
-
-function showStudio(id, status) {
-  $(id).textContent = status ? `${status.attempts_left} ${status.attempts_left === 1 ? 'attempt' : 'attempts'} left` : 'Status unavailable';
-  $(`${id}-state`).textContent = status ? [status.in_flight ? 'Attempt in flight' : (status.active ? 'Active' : 'Inactive'),
-    status.completed?.length ? `${status.completed.length} of 3 stops complete` : '',
-    id === 'wizard' && typeof status.bounty_won === 'boolean' ? (status.bounty_won ? 'Bounty won' : 'Bounty open') : '',
-    typeof status.earned_glp === 'number' ? `${status.earned_glp} GLP earned` : ''].filter(Boolean).join(' · ') : '';
+function renderActivity() {
+  const filter=$('activity-filter').value;
+  list('activity-records',activity.filter(row=>filter==='all' || row.category===filter),'No verified events in this view.');
 }
-
+function ops(snapshot) {
+  const s=snapshot.schedule, trigger=snapshot.reconciliation_run, heartbeat=s?.last_success;
+  const freshness=snapshot.freshness || {};
+  const scheduleEvidence = [s?.heartbeat_steps?.restore && `Restore step ${s.heartbeat_steps.restore}`,
+    s?.heartbeat_steps?.reconcile && `Reconciliation step ${s.heartbeat_steps.reconcile}`,
+    s?.heartbeat_steps?.artifact && `Journal upload ${s.heartbeat_steps.artifact}`].filter(Boolean).join(' · ');
+  const rows = [];
+  if (trigger) rows.push({title:'Latest reconciliation run',state:trigger.status,at:trigger.created_at,
+    text:`GitHub trigger · ${human(trigger.event)}`,url:runLink(trigger.id),category:'operation'});
+  if (heartbeat && trigger?.id!==heartbeat.id) rows.push({title:'Scheduled heartbeat',state:'success',at:heartbeat.created_at,
+    text:scheduleEvidence || 'Scheduled run on main',url:runLink(heartbeat.id),category:'operation'});
+  const slots=s?.slots || [];
+  $('coverage-count').textContent=s ? `${s.successful_slots_24h} / 24 successful` : 'Unavailable';
+  $('slot-grid').replaceChildren(...slots.map(slot=>{
+    const symbol={success:'✓',failed:'×',missed:'–',in_progress:'…'}[slot.state] || '?';
+    const cell=el('li',symbol);
+    cell.dataset.kind=meaning[slot.state] || '';
+    cell.title=`${ist(slot.nominal_at)} · ${human(slot.state)}`;
+    cell.setAttribute('aria-label',cell.title);
+    return cell;
+  }));
+  list('slot-records',slots.toReversed().map(slot=>({title:ist(slot.nominal_at),state:slot.state,
+    text:slot.id ? `${slot.delay_minutes} min after nominal slot` : 'No matching scheduled run in GitHub evidence',
+    at:slot.created_at,url:slot.id ? runLink(slot.id) : null})),'GitHub run history is unavailable.');
+  pairs('operations',[
+    ['Last successful schedule',ist(heartbeat?.created_at)],['Next expected slot',ist(s?.next_nominal_at)],
+    ['Portal profile sync',ist(snapshot.observed_at)],['Operations journal',human(snapshot.operation?.stage)] ]);
+  pairs('schedule-detail',[
+    ['Next expected slot',ist(s?.next_nominal_at)],['Current slot',human(s?.current?.state)],
+    ['GitHub evidence',`${human(freshness.automation)} · ${ist(freshness.automation_checked_at)}`],
+    ['Successful heartbeat',ist(heartbeat?.created_at)] ]);
+  list('reconciliations',rows.concat(heartbeat ? [{title:'Scheduled job evidence',text:scheduleEvidence || 'Step details unavailable',
+    at:heartbeat.created_at,url:runLink(heartbeat.id),details:'The linked run records the reconciliation logs and duplicate-proof decisions.'}] : []),'No workflow evidence available.');
+  return rows;
+}
+function missions(snapshot) {
+  const byPartner = new Map((snapshot.partners || []).map(item=>[item.key,item]));
+  const catalog=new Map((snapshot.missions || []).map(item=>[item.key,item]));
+  const keys=new Set([...Object.keys(names),...catalog.keys()]);
+  return [...keys].map(key=>{
+    const entry=catalog.get(key), p=byPartner.get(key), wizard=snapshot.wizard, odyssey=snapshot.odyssey;
+    let state = p?.state || (entry?.locked ? 'locked' : entry?.done === true ? 'complete' : entry?.done === false ? 'available' : 'unavailable');
+    let text=typeof entry?.potential_glp==='number' && entry.done!==true ? `${amount(entry.potential_glp)} listed reward` : '';
+    let url=portal, details='';
+    if (key==='wizard' && wizard) {
+      state=wizard.bounty_won ? 'bounty won' : wizard.active ? 'bounty open' : 'inactive';
+      text=`${wizard.attempts_left} remaining · ${entry?.done ? 'Participation complete' : 'Participation status unconfirmed'}`;
+      url=portal+'/wizard';
+      details='The participation reward and the separate bounty have independent evidence.';
+    }
+    if (key==='odyssey' && odyssey) text=`${odyssey.completed?.length ?? 0}/3 stops · ${['ask','bench','court'].map((id,i)=>`${['Ask the Internet','Debate','Internet Court'][i]} ${odyssey.completed?.includes(id) ? '✓' : '–'}`).join(' · ')}`;
+    if (key==='pnp-ethpq') details='The scoped Portal feed can attest the current proof. The official individual contribution limit is unavailable through this feed.';
+    if (key==='argue-fun' && p?.tx) {
+      url=`https://basescan.org/tx/${p.tx}`;
+      const days=p.submitted_at ? Math.max(0,Math.floor((Date.now()-Date.parse(p.submitted_at))/86400000)) : null;
+      text=[p.state==='pending_verification' ? `${amount(p.potential_glp)} pending Portal verification` : amount(p.credited_glp),
+        p.submitted_at ? `Submitted ${ist(p.submitted_at)} · ${days} days elapsed` : 'Portal submission date unavailable'].join(' · ');
+    }
+    if (!Object.hasOwn(names,key)) details='Discovered in the official catalog. Review eligibility and terms before any action.';
+    return {title:label(key),state,text,url,details,at:snapshot.observed_at};
+  });
+}
+function research(snapshot) {
+  const rows=(snapshot.research || []).map(row=>({title:`${row.title} · #${row.pr}`,
+    state:row.superseded_by ? 'superseded' : row.status,
+    text:[row.preflight ? 'Hosted preflight passed for this revision' : 'Exact hosted preflight unavailable',
+      row.candidate_gas ? `${number(row.candidate_gas)} gas` : '',
+      row.next_limit ? `Next qualifying limit ${number(row.next_limit)} gas` : ''].filter(Boolean).join(' · '),
+    details:row.superseded_by ? `Superseding accepted PR #${row.superseded_by}. Frontier ${number(row.frontier_gas)} gas, checked ${ist(row.frontier_checked_at)}. Claim unqualified.` : '',
+    url:`${upstream}/pull/${row.pr}`,category:'research'}));
+  return [{title:'LeanDA membership weights · #260',state:'credited',text:'Accepted contribution · 300 GLP verified',
+    at:'2026-12-07T05:45:56Z',url:'https://github.com/MuncleUscles/verified-ethereum/pull/260',category:'research'},...rows,
+  {title:'Paired radix-16 coset convolution', state:'Equivalence pending', text:'9,501 gas · 29.3% below the 13,447-gas accepted frontier',
+    details:'Symbolic gas and Anvil replay agree. Whole-program equivalence remains unresolved. Hosted preflight and claim are gated.',
+    url:`${upstream}/pull/173`}];
+}
+function render(snapshot) {
+  const account=snapshot.account || {}, rewards=account.recent || snapshot.rewards || {}, counts=snapshot.mission_counts || {};
+  const summary=ops(snapshot), researchRows=research(snapshot);
+  const history=(account.verified_history || []).map(row=>({title:label(row.mission),state:'credited',text:amount(row.amount),
+    details:[row.id,row.tx].filter(Boolean).join(' · '),url:row.url,at:row.observed_at,category:'reward'}));
+  const receipts=(snapshot.receipts || []).map(row=>({title:label(row.task || row.trial),state:row.status,
+    text:[typeof row.credited_glp==='number' && row.credited_glp>0 ? `${amount(row.credited_glp)} credited` : '',
+      typeof row.pending_glp==='number' && row.pending_glp>0 ? `${amount(row.pending_glp)} pending` : '',row.receipt_id || row.attempt_id].filter(Boolean).join(' · '),
+    details:row.tx_hash || '',at:row.observed_at,url:portal,category:'reward'}));
+  const paid = amount(account.verified_history_glp), current=amount(account.season_2_glp), pending=amount(account.pending_argue_glp);
+  pairs('overview-metrics',[
+    ['Season 2 GLP',current,'Official account total'],['Season 2 rank',number(account.season_2_rank),'Official global rank'],
+    ['Verified mission credits',paid,'Reconciled history'],['Pending Argue.fun',pending,'Existing proof in review'],
+    ['Completed / open',`${number(counts.completed)} / ${number(counts.open)}`,'Eligible Portal catalog'],
+    ['Community points',number(account.community_points),`Rank · ${number(account.community_rank)}`],
+    ['Builder points',number(account.builder_points),`Contributions · ${number(account.contributions)}`],
+    ['Scheduled coverage',snapshot.schedule ? `${snapshot.schedule.successful_slots_24h} / 24` : 'Unavailable','Settled hourly slots'] ],true);
+  pairs('reward-metrics',[
+    ['Season 2 account GLP',current,'Account scope unavailable through agent API'],['Verified mission history',paid,'Previously verified credits'],
+    ['Recent Portal receipts',amount(rewards.credited_glp),'Identified, deduplicated receipts'],['Pending verification',pending,'Argue.fun proof'] ],true);
+  const heartbeat=snapshot.schedule?.last_success;
+  $('health').textContent=heartbeat ? 'Heartbeat recorded' : 'Awaiting schedule evidence';
+  $('health').dataset.kind=heartbeat ? 'good' : 'warn';
+  list('mission-records',missions(snapshot),'Official mission data unavailable.');
+  list('verified-history',history,'Verified mission history unavailable.');
+  list('receipts',receipts,'Portal returned no recent receipts.');
+  list('research-records',researchRows,'Research evidence unavailable.');
+  const board=snapshot.ethpq_board;
+  $('board-caption').textContent=board ? `Matched finalized Season 1 records · ${ist(board.observed_at)} · ${board.unmatched_finalized_records} unmatched and excluded` : 'Official snapshot unavailable.';
+  list('research-board',(board?.rows || []).map((row,index)=>({title:`${index+1}. @${row.login}`,
+    text:`${row.accepted}/${row.decided} credits (${Math.round(row.accepted/row.decided*100)}%) · ${number(row.research_points)} native research points`,
+    url:`https://github.com/${row.login}`})),'No matched records.');
+  const learn=snapshot.learning;
+  list('learning',learn ? [{title:'Wizard learning history',text:`${learn.kept} kept · ${learn.given} given · ${learn.repeated_failures} repeated failures`,
+    details:learn.fee_records ? `Settled primary fees ${tokenAmount(learn.verified_primary_spend_wei,18)} GEN across ${learn.fee_records} receipts.` : 'Settled fee evidence unavailable.',
+    url:github+'/blob/main/learning/wizard-strategy-review.md'}] : [],'Learning evidence unavailable.');
+  const workers=snapshot.worker_opportunities;
+  $('workers-observed').textContent=workers ? `Last evidence check · ${ist(workers.observed_at)}` : 'Source unavailable';
+  list('workers',(workers?.candidates || []).filter(row=>Date.parse(row.deadline)>Date.now()).map(row=>({title:row.reference,
+    state:row.identity_gate==='tap_unverified' ? 'TAP required' : row.worker_fee==='global_free_quota_exhausted' ? 'Free quota exhausted' : 'Terms review',
+    text:`${tokenAmount(row.net_reward_base_units)} ${row.token} listed · closes ${ist(row.deadline)}`,
+    url:row.finalized_funding_tx ? `https://explore.tempo.xyz/tx/${row.finalized_funding_tx}` : 'https://taskmarket.dev/explorer'})),'No current opportunity snapshot.');
+  activity=[...new Map([...history,...researchRows,...summary].filter(row=>row.at).map(row=>[`${row.category}:${row.title}`,row])).values()]
+    .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+  list('overview-activity',activity.slice(0,4),'No recent evidence.');
+  renderActivity();
+  pairs('settings-records',[['Agent','698'],['Linked wallet',snapshot.wallet || 'Unavailable'],
+    ['Chain','Studio · 61999'],['Access','Owner session · expires after 15 minutes']]);
+  $('data').hidden=$('navigation').hidden=$('logout').hidden=$('refresh').hidden=$('side-foot').hidden=false;
+  $('login').hidden=true;
+  navigation();
+  $('message').textContent=`Portal profile checked ${ist(snapshot.observed_at)}`;
+}
+function signedOut() {
+  $('data').hidden=$('navigation').hidden=$('logout').hidden=$('refresh').hidden=$('side-foot').hidden=true;
+  for (const node of $('data').querySelectorAll('dl,ul,ol,.metrics')) node.replaceChildren();
+  for (const id of ['health','coverage-count','workers-observed','board-caption']) $(id).textContent='';
+  activity=[];
+  $('login').hidden=false;
+  $('location').textContent='Owner access';
+  $('message').textContent='';
+}
 async function load() {
-  $('refresh').disabled = true;
+  activeRequest?.abort();
+  const request=new AbortController();
+  activeRequest=request;
+  $('refresh').disabled=true;
   try {
-    const response = await fetch(data, {cache:'no-store'});
-    if (response.status === 401) {
-      $('login').hidden = false;
-      $('data').hidden = $('logout').hidden = true;
-      $('missions').replaceChildren();
-      $('receipts').replaceChildren();
-      $('rewards').replaceChildren();
-      $('learning').replaceChildren();
-      $('research').replaceChildren();
-      $('workers').replaceChildren();
-      message('Sign in to view current mission and reward records.');
-      return;
-    }
-    if (!response.ok) throw Error('status');
-    const snapshot = await response.json();
-    $('login').hidden = true;
-    $('data').hidden = $('logout').hidden = false;
-    $('wallet').textContent = snapshot.wallet || '';
-    showStudio('wizard', snapshot.wizard);
-    showStudio('odyssey', snapshot.odyssey);
-    const run = snapshot.reconciliation_run;
-    $('latest-run').hidden = !run;
-    $('run-unavailable').hidden = Boolean(run);
-    if (run) {
-      $('latest-run').href = `https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/${run.id}`;
-      $('latest-run').textContent = `${run.status.replaceAll('_', ' ')} · ${run.event?.replaceAll('_', ' ') || 'unknown trigger'} · ${localTime(run.created_at)}`;
-    }
-    const schedule = snapshot.schedule;
-    list('schedule', schedule ? [['Next nominal slot',localTime(schedule.next_nominal_at)],
-      ['Successful scheduled slots',`${schedule.successful_slots_24h} of 24 settled hourly slots`]] : [], 'Schedule evidence unavailable');
-    $('last-scheduled').hidden = !schedule?.last;
-    if (schedule?.last) {
-      $('last-scheduled').href = `https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/${schedule.last.id}`;
-      $('last-scheduled').textContent = `Scheduled · ${schedule.last.status || 'unknown'} · ${localTime(schedule.last.created_at)}`;
-    }
-    const rewards = snapshot.rewards || {};
-    const amount = value => typeof value === 'number' ? `${value} GLP` : 'Not verified';
-    list('rewards', [['Credited',amount(rewards.credited_glp)],['Pending',amount(rewards.pending_glp)],
-      ['Identified receipts',String(rewards.receipts_counted ?? 0)]], 'No identified receipts');
-    list('missions', snapshot.missions.map(item => [label(item.key), [item.locked ? 'Locked' : item.done ? 'Complete' : 'Available',
-      !item.done && typeof item.potential_glp === 'number' ? `${item.potential_glp} GLP potential` : ''].filter(Boolean).join(' · ')]), 'No missions reported');
-    list('research', (snapshot.research || []).map(row=>[`${row.title} · #${row.pr}`,
-      [row.status.replaceAll('_', ' '), row.preflight ? 'Hosted preflight passed for this revision' : '',
-        row.superseded_by ? `Frontier superseded by #${row.superseded_by}` : 'Verify claim credit in the Portal'].filter(Boolean).join(' · ')]),
-    'Upstream status unavailable');
-    const workers = snapshot.worker_opportunities;
-    const openWorkers = (workers?.candidates || []).filter(row=>Date.parse(row.deadline) > Date.now());
-    $('workers-observed').textContent = workers ? `Read-only snapshot · ${localTime(workers.observed_at)}` : '';
-    list('workers',openWorkers.map(row=>[row.reference,[`${tokenAmount(row.net_reward_base_units)} ${row.token} listed`,
-      row.identity_gate === 'tap_unverified' ? 'TAP identity required' : '',
-      row.worker_fee === 'global_free_quota_exhausted' ? 'Free submission quota exhausted' : 'Review entry terms and fees',
-      row.finalized_funding_tx ? 'Funding receipt finalized' : '', localTime(row.deadline)].filter(Boolean).join(' · ')]),'No current shortlist');
-    list('receipts', snapshot.receipts.map(item => [label(item.task || item.trial), [item.status, item.receipt_id || item.attempt_id,
-      typeof item.credited_glp === 'number' ? `${item.credited_glp} GLP credited` : '',
-      typeof item.pending_glp === 'number' ? `${item.pending_glp} GLP pending` : '', item.tx_hash || ''].filter(Boolean).join(' · ')]), 'No recent receipts reported');
-    const learning = snapshot.learning, operation = snapshot.operation;
-    list('learning', [['Wizard history',learning ? `${learning.given ?? 0} given · ${learning.kept} kept · ${learning.repeated_failures ?? 0} repeated failures` : 'Unavailable'],
-      ['Wizard settled primary fees',learning?.verified_primary_spend_wei === null || !learning?.fee_records ? 'Unavailable' :
-        `${tokenAmount(learning.verified_primary_spend_wei, 18)} GEN · ${learning.fee_records} receipts`],
-      ['Wizard execution',snapshot.wizard?.bounty_won ? 'Bounty recorded' : 'Owner-reviewed candidate required'],
-      ['Shared transaction journal',!operation ? 'Unavailable' : operation.stage === 'idle' ? 'Idle' :
-        `${operation.workflow || 'Existing operation'} · ${operation.stage}${operation.tx ? ` · ${operation.tx}` : ''}`]], 'No execution evidence');
-    message(`Portal status checked ${new Date(snapshot.observed_at).toLocaleString()}`);
+    const response=await fetch('/dashboard/data',{cache:'no-store',signal:request.signal});
+    if (activeRequest!==request || isSigningOut) return;
+    if (response.status===401) return signedOut();
+    if (!response.ok) throw Error('Portal unavailable');
+    const snapshot=await response.json();
+    if (activeRequest===request && !isSigningOut) render(snapshot);
   } catch {
-    message('Current status could not be loaded.');
+    if (activeRequest!==request || isSigningOut) return;
+    $('message').textContent=$('data').hidden ? 'Portal profile is currently unavailable. Sign in or retry shortly.' : 'Refresh failed. The last verified snapshot is still displayed.';
+    if ($('data').hidden) $('login').hidden=false;
   } finally {
-    $('refresh').disabled = false;
+    if (activeRequest===request) $('refresh').disabled=false;
   }
 }
-
-$('login').addEventListener('submit', async event => {
+$('login').addEventListener('submit',async event=>{
   event.preventDefault();
-  const button = event.currentTarget.querySelector('button');
-  const owner_code = $('owner-code').value;
-  $('owner-code').value = '';
-  button.disabled = true;
+  const button=event.currentTarget.querySelector('button');
+  const owner_code=$('owner-code').value;
+  $('owner-code').value='';
+  button.disabled=true;
   try {
-    const response = await fetch(session, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({owner_code})});
-    if (!response.ok) { message(response.status === 429 ? 'Too many attempts. Wait before trying again.' : 'Could not sign in.'); return; }
-    await load();
-  } catch { message('Sign-in service unavailable.'); }
-  finally { button.disabled = false; }
+    const response=await fetch('/dashboard/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner_code})});
+    if (response.ok) await load();
+    else $('message').textContent=response.status===429 ? 'Too many attempts. Try again shortly.' : 'Could not sign in.';
+  } catch { $('message').textContent='Sign-in service unavailable.'; }
+  finally { button.disabled=false; }
 });
-$('logout').addEventListener('click', async () => {
+$('logout').addEventListener('click',async()=>{
+  isSigningOut=true;
+  activeRequest?.abort();
+  $('logout').disabled=true;
   try {
-    const response = await fetch(session, {method:'DELETE'});
-    if (!response.ok) throw Error('logout');
-    await load();
-  } catch { message('Could not sign out.'); }
+    const response=await fetch('/dashboard/session',{method:'DELETE'});
+    if (!response.ok) throw Error('Sign-out failed');
+    signedOut();
+    $('owner-code').focus();
+  } catch { $('message').textContent='Could not sign out. Try again.'; }
+  finally { isSigningOut=false; $('logout').disabled=false; }
 });
-$('refresh').addEventListener('click', load);
+const systemTheme=matchMedia('(prefers-color-scheme: dark)');
+function setTheme(value,persist=false) {
+  const preference=['system','light','dark'].includes(value) ? value : 'system';
+  document.documentElement.dataset.theme=preference==='system' ? (systemTheme.matches ? 'dark' : 'light') : preference;
+  $('theme').value=preference;
+  if (persist) try { localStorage.setItem('agent698-theme',preference); } catch {}
+}
+let stored;
+try { stored=localStorage.getItem('agent698-theme'); } catch {}
+setTheme(stored);
+systemTheme.addEventListener('change',()=>setTheme($('theme').value));
+$('theme').addEventListener('change',()=>setTheme($('theme').value,true));
+$('theme-toggle').addEventListener('click',()=>setTheme(document.documentElement.dataset.theme==='dark' ? 'light' : 'dark',true));
+$('refresh').addEventListener('click',load);
+$('activity-filter').addEventListener('change',renderActivity);
+window.addEventListener('hashchange',navigation);
 load();

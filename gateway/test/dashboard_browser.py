@@ -1,0 +1,85 @@
+"""Optional Chromium fixture checks. Run with Python Playwright on the local machine."""
+
+import json
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+VIEWS = (320, 360, 390, 412, 768, 1440)
+ASSETS = {"/dashboard":("index.html","text/html"), "/dashboard/status.css":("status.css","text/css"),
+          "/dashboard/status.js":("status.js","text/javascript")}
+FIXTURE = {"wallet":"0x"+"1"*40,"observed_at":"2026-12-09T03:00:00Z",
+    "missions":[{"key":"wizard","done":True},{"key":"argue-fun","done":False,"potential_glp":150}],
+    "mission_counts":{"completed":1,"open":1,"eligible":2},"account":{"verified_history_glp":700,
+    "pending_argue_glp":150,"recent":{"credited_glp":600}},"wizard":{"attempts_left":1,"active":True},
+    "odyssey":{"completed":["ask","bench","court"]},"schedule":{"successful_slots_24h":1,"slots":[
+    {"nominal_at":"2026-12-09T00:17Z","state":"success","delay_minutes":24,"id":48198207482}],
+    "last_success":{"created_at":"2026-12-09T00:41Z","id":48198207482},"next_nominal_at":"2026-12-09T04:17Z"},
+    "research":[{"pr":107,"title":"leanPCS sumcheck","status":"open","superseded_by":152,"next_limit":22960}],
+    "ethpq_board":json.loads((ROOT/"lib/ethpq-board.json").read_text())}
+
+
+def run():
+    with sync_playwright() as p:
+        browser=p.chromium.launch(executable_path=os.environ.get('DASHBOARD_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
+        for width in VIEWS:
+            page=browser.new_page(viewport={'width':width,'height':850}, reduced_motion='reduce')
+            state={'authorized':False,'offline':False}
+            errors=[]
+            page.on('pageerror', lambda fault: errors.append(str(fault)))
+
+            def route(request):
+                path=urlsplit(request.request.url).path
+                if path in ASSETS:
+                    filename, content_type=ASSETS[path]
+                    return request.fulfill(status=200,body=(ROOT/'dashboard'/filename).read_text(),content_type=content_type)
+                if path=='/dashboard/session':
+                    state['authorized']=request.request.method=='POST'
+                    return request.fulfill(status=204)
+                if path=='/dashboard/data':
+                    code=503 if state['offline'] else 200 if state['authorized'] else 401
+                    return request.fulfill(status=code,json=FIXTURE if code==200 else {})
+                return request.fulfill(status=404)
+
+            page.route('**/*',route)
+            page.goto('http://control.test/dashboard')
+            expect(page.get_by_role('heading',name='Owner access')).to_be_visible()
+            page.get_by_label('Gateway owner code').fill('fixture-only')
+            page.get_by_role('button',name='Open dashboard').click()
+            expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
+            expect(page.locator('#overview-metrics')).to_contain_text('Unavailable')
+            for key in ('missions','research','rewards','automation','activity','settings','overview'):
+                page.get_by_role('navigation').get_by_role('link',name=key,exact=False).press('Enter')
+                expect(page.get_by_role('navigation').get_by_role('link',name=key,exact=False)).to_have_attribute('aria-current','page')
+                overflow = page.evaluate('''() => document.documentElement.scrollWidth > innerWidth &&
+                    [...document.querySelectorAll('main *, aside')].filter(node=>node.getBoundingClientRect().right > innerWidth + 1)
+                        .map(node=>[node.tagName,node.id,node.className]).slice(0,10)''')
+                assert not overflow, (width,key,overflow)
+            page.get_by_role('button',name='Switch color theme').click()
+            expect(page.locator('html')).to_have_attribute('data-theme','dark')
+            page.reload()
+            expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
+            expect(page.locator('html')).to_have_attribute('data-theme','dark')
+            state['offline']=True
+            page.get_by_role('button',name='Refresh status').click()
+            expect(page.get_by_role('status')).to_have_text('Refresh failed. The last verified snapshot is still displayed.')
+            expect(page.locator('#overview-metrics')).to_contain_text('700 GLP')
+            state['offline']=False
+            capture=os.environ.get('DASHBOARD_SCREENSHOTS')
+            if capture and width in (390,1440):
+                page.get_by_role('button',name='Switch color theme').click()
+                page.screenshot(path=f'{capture}/fixture-{width}.png',full_page=True)
+            page.get_by_role('button',name='Sign out').click()
+            expect(page.get_by_role('heading',name='Owner access')).to_be_visible()
+            expect(page.locator('#overview-metrics')).to_be_empty()
+            assert not errors, errors
+            print(f'{width}px · keyboard, navigation, no overflow, theme persistence, stale state and logout passed')
+            page.close()
+        browser.close()
+
+
+if __name__=='__main__':
+    run()

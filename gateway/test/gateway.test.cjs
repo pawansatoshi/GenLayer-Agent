@@ -156,6 +156,10 @@ test('scheduled coverage ignores dispatches, failures and duplicate starts in a 
   const run={id:1,event:'schedule',head_branch:'main',conclusion:'success',created_at:'2026-12-08T12:19:00Z'};
   const snapshot=summarize([run,{...run,id:2},{...run,id:3,event:'workflow_dispatch',created_at:'2026-12-08T14:00:00Z'},
     {...run,id:4,conclusion:'failure',created_at:'2026-12-08T13:18:00Z'}],Date.parse('2026-12-08T14:03:00Z'));
-  assert.deepEqual(snapshot,{last:{id:4,status:'failure',created_at:'2026-12-08T13:18:00.000Z'},
-    next_nominal_at:'2026-12-08T14:17:00.000Z',successful_slots_24h:1});
+  assert.deepEqual(snapshot.last,{id:4,status:'failure',created_at:'2026-12-08T13:18:00.000Z'});
+  assert.equal(snapshot.next_nominal_at,'2026-12-08T14:17:00.000Z');
+  assert.equal(snapshot.successful_slots_24h,1);
+  assert.equal(snapshot.slots.length,24);
+  assert.equal(snapshot.slots.filter(row=>row.state==='missed').length,22);
+  assert.equal(snapshot.last_success.id,1);
 });
