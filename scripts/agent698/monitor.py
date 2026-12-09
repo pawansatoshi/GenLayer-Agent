@@ -109,6 +109,7 @@ def main():
             output = collect(lambda path: portal(token, path), journal, coordinator=coordinator, submit=submit, metrics=metrics)
             covered = bool(output) and stage in RECONCILED_STAGES and all(
                 row["state"] != "read_failed" and row["next"] != "reconcile_journal"
+                and row.get("portal_review") != "source_unavailable"
                 and row.get("execution") != "reconcile_existing_operation" for row in output.values()
             )
             if os.environ.get("GITHUB_ACTIONS") == "true":

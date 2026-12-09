@@ -115,7 +115,9 @@ class Ledger:
     def recent_proof_review(self, digest):
         with self.connection() as db:
             return db.execute('''SELECT verdict, credited_glp, checked_at FROM portal_proof_reviews WHERE tx_hash=?
-                AND checked_at >= strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 day')''', (digest,)).fetchone()
+                AND checked_at >= strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now',
+                    CASE WHEN verdict='rejected' OR credited_glp>0 THEN '-1 day' ELSE '-45 minutes' END)''',
+                              (digest,)).fetchone()
 
     def record_proof_review(self, digest, verdict, credit):
         checked_at = now()
@@ -132,9 +134,10 @@ class Ledger:
             raise ValueError("Unexpected monitor trigger")
         rows = list(missions.values())
         executions = [row["execution"] for row in rows if "execution" in row]
+        failed_reads = sum(row["state"] == "read_failed" or row.get("portal_review") == "source_unavailable" for row in rows)
         with self.connection() as db:
             db.execute("INSERT OR IGNORE INTO monitor_runs VALUES (?,?,?,?,?,?,?,?,?)", (
-                run_id, trigger, now(), len(rows), sum(row["state"] == "read_failed" for row in rows),
+                run_id, trigger, now(), len(rows), failed_reads,
                 len(executions), executions.count("portal_acknowledged"), sum(row.get("prior_proof") is True for row in rows),
                 int(coordination_stage in {"confirmed", "expired_unused"}),
             ))

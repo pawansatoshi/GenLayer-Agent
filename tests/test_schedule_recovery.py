@@ -37,21 +37,25 @@ class ScheduleRecoveryTests(unittest.TestCase):
                 coordination.assert_not_called()
                 collect.assert_not_called()
 
-    def test_retry_recovers_unavailable_coordinator_and_pending_proof(self):
-        for error in (True, False):
-            with self.subTest(coordinator_unavailable=error), tempfile.TemporaryDirectory() as temp:
+    def test_retry_recovers_coordinator_proof_and_portal_failures(self):
+        for failure in ('coordination', 'proof', 'portal'):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as temp:
                 journal = Path(temp) / 'journal.sqlite3'
                 hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
                 args = ['monitor', 'observe', '--journal', str(journal), '--execute-reviewed-free']
                 env = {'GENLAYER_PORTAL_API_KEY': 'fixture', 'GITHUB_EVENT_NAME': 'schedule',
                        'GITHUB_ACTIONS': 'true', 'GITHUB_RUN_ID': '111'}
                 row = {'state': 'settlement_verified', 'next': 'verify_existing_settlement_proof'}
-                incomplete = {**row, 'execution': 'reconcile_existing_operation'} if not error else row
+                incomplete = {**row, **{
+                    'coordination': {}, 'proof': {'execution': 'reconcile_existing_operation'},
+                    'portal': {'portal_review': 'source_unavailable'},
+                }[failure]}
                 with patch.dict(os.environ, env), patch.object(monitor, 'Coordinator') as coordination, \
                         patch.object(monitor, 'collect', side_effect=[{'task': incomplete}, {'task': row}]), \
                         patch('builtins.print'):
                     request = coordination.return_value.request
-                    request.side_effect = [monitor.CoordinationError() if error else {'stage': 'idle'}, {'stage': 'idle'}]
+                    request.side_effect = [monitor.CoordinationError() if failure == 'coordination' else {'stage': 'idle'},
+                                           {'stage': 'idle'}]
                     with patch('sys.argv', [*args, '--cron', '17 * * * *', '--scheduled-at',
                                             hour.replace(minute=18).isoformat()]), self.assertRaisesRegex(
                         SystemExit, 'reconciliation incomplete'
@@ -64,6 +68,18 @@ class ScheduleRecoveryTests(unittest.TestCase):
                         monitor.main()
                     self.assertEqual(Ledger(journal).covered_hour(hour.isoformat()), '222')
                     self.assertEqual([call.args for call in request.call_args_list], [('reconcile',), ('reconcile',)])
+                    totals = Ledger(journal).metrics()['by_trigger']['schedule']
+                    self.assertEqual(totals['failed_reads'], int(failure == 'portal'))
+
+    def test_unsettled_proof_cache_expires_between_hourly_checks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            ledger = Ledger(Path(temp) / 'journal.sqlite3')
+            ledger.record_proof_review('pending', 'pending', None)
+            ledger.record_proof_review('credited', 'verified', 150)
+            with ledger.connection() as db:
+                db.execute("UPDATE portal_proof_reviews SET checked_at=strftime('%Y-%m-%dT%H:%M:%S+00:00','now','-1 hour')")
+            self.assertIsNone(ledger.recent_proof_review('pending'))
+            self.assertEqual(ledger.recent_proof_review('credited')[:2], ('verified', 150))
 
     def test_artifact_restore_prefers_partial_run_and_skips_missing_artifact(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/agent698/restore-mission-journal.sh'
