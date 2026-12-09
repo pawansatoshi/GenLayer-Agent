@@ -59,3 +59,19 @@ class ResearchBrainTests(unittest.TestCase):
                 self.assertIn(".local.duplicate.r5.8192.1.", brain.finalize(db, base))
                 self.assertEqual([brain.reserve(db, "2026-12-09") for _ in range(7)], [True]*6 + [False])
                 self.assertTrue(brain.reserve(db, "2026-12-10"))
+
+    def test_recent_history_limit_keeps_the_last_verified_experiment(self):
+        with tempfile.TemporaryDirectory() as path, sqlite3.connect(":memory:") as db:
+            base = Path(path)
+            args = SimpleNamespace(slot="hour:now", trigger="schedule", output=base, assets=base)
+            brain.initialize(db)
+            db.execute("UPDATE experiments SET state='verified',selected_by='local',results=? WHERE design='r5'",
+                       (json.dumps({"design": "r5", "monomials": 8192}),))
+            db.execute("UPDATE experiments SET state='failed' WHERE design!='r5'")
+            db.execute("INSERT INTO executions VALUES ('initial','r5','verified')")
+            db.executemany("INSERT INTO executions VALUES (?,NULL,'exhausted')", [(f"slot:{i}",) for i in range(170)])
+            with patch.object(brain, "discovery", return_value={}):
+                result = brain.execute(db, args, "2026-12-09", "")
+            (base / "evidence.json").write_text(json.dumps(result))
+            self.assertIn(".local.exhausted.r5.8192.1.", brain.finalize(db, base))
+            self.assertEqual(db.execute("SELECT count(*) FROM executions").fetchone()[0], 169)

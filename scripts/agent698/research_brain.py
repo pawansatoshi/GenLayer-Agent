@@ -156,7 +156,11 @@ def execute(db, args, day, token):
             db.execute("UPDATE executions SET state=? WHERE slot=?", (output["state"], args.slot))
     with db:
         db.execute("DELETE FROM quota WHERE day < date(?, '-7 days')", (day,))
-        db.execute("DELETE FROM executions WHERE slot NOT IN (SELECT slot FROM executions ORDER BY rowid DESC LIMIT 168)")
+        db.execute("""
+            DELETE FROM executions
+            WHERE slot NOT IN (SELECT slot FROM executions ORDER BY rowid DESC LIMIT 168)
+              AND slot NOT IN (SELECT slot FROM executions WHERE state='verified' ORDER BY rowid DESC LIMIT 1)
+        """)
     output["verified_designs"] = db.execute("SELECT count(*) FROM experiments WHERE state='verified'").fetchone()[0]
     output["remaining_designs"] = len(remaining(db))
     row = db.execute("SELECT attempts FROM quota WHERE day=?", (day,)).fetchone()

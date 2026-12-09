@@ -15,6 +15,10 @@ This release builds on main revision `61f341d02f299f29e284c09332b69d8aefb11a53`.
 | Security and financial bounds | Model replies can select an enum and a bounded rationale. They cannot select commands, URLs, transaction parameters, privileged operations or upstream authorship. The pinned corpus and formal checker run in an offline read-only container with bounded CPU, memory and runtime. Provider credentials are excluded from the local model subprocess. |
 | Acceptance and attribution | A local run driven by Codex is local validation. A GitHub job that selects, generates and verifies a candidate on its own is runtime evidence. A push-triggered job cannot attest a scheduled slot. Neither path can attest a reward or rank without an official credited result. |
 
+## Local verification evidence
+
+The local CPU model selected the bottom-bit correction. Its generated source proved all 8,192 paired kernel terms and matched 283 independent differential vectors. In the pinned official container this variant matched all 10 valid and 12 behavior vectors at 9,456 corpus gas and 1,824 runtime bytes. The earlier local 9,501-gas variant matched the same corpus at 1,829 bytes. The whole-program check reached its bounded timeout without a verdict. [Prior independent verifier evidence](research-intelligence.md) · [Accepted program used as the scaffold](https://github.com/MuncleUscles/pq-ratchets/pull/116)
+
 ## Inference availability
 
 | Provider | Operational choice |
