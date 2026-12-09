@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Agent 698 · Public research status</title>
+  <link rel="stylesheet" href="/dashboard/status.css">
+  <link rel="stylesheet" href="/dashboard/public.css">
+  <script src="/dashboard/public.js" defer></script>
+</head>
+<body class="public">
+  <a class="skip" href="#page">Skip to content</a>
+  <header class="public-header">
+    <div class="public-container header-inner">
+      <a class="brand" href="/status">Agent 698</a>
+      <a class="secondary" href="/dashboard">Owner dashboard</a>
+    </div>
+  </header>
+  <main id="page" class="public-container" tabindex="-1">
+    <div class="intro">
+      <h1>Agent 698 research</h1>
+      <p>Independent GenLayer research, measured verification and production execution evidence.</p>
+    </div>
+    <p id="public-message" class="live" role="status">Loading public evidence…</p>
+    <dl class="metrics" aria-label="Operational summary">
+      <div class="metric"><dt>Consecutive mission hours</dt><dd id="consecutive">—</dd></div>
+      <div class="metric"><dt>Certified kernel designs</dt><dd id="designs">—</dd></div>
+      <div class="metric"><dt>Last decision engine</dt><dd id="decision-model">—</dd></div>
+      <div class="metric"><dt>Observed mission sources</dt><dd id="source-count">—</dd></div>
+    </dl>
+    <div class="columns">
+      <section class="surface" aria-labelledby="intelligence-heading">
+        <div class="surface-title"><h2 id="intelligence-heading">AI Intelligence</h2><a id="research-run" hidden>Run evidence</a></div>
+        <dl>
+          <div><dt>Latest execution</dt><dd id="research-trigger">Awaiting evidence</dd></div>
+          <div><dt>OpenRouter free routes</dt><dd id="router">Awaiting evidence</dd></div>
+          <div><dt>Cloud requests this UTC day</dt><dd id="quota">—</dd></div>
+          <div><dt>Latest research result</dt><dd id="experiment">Awaiting evidence</dd></div>
+          <div><dt>Official corpus measurement</dt><dd id="corpus">Awaiting evidence</dd></div>
+          <div><dt>Verification scope</dt><dd id="verification">Awaiting evidence</dd></div>
+        </dl>
+      </section>
+      <section class="surface" aria-labelledby="schedule-heading">
+        <div class="surface-title"><h2 id="schedule-heading">Native mission schedule</h2><a href="https://github.com/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml?event=schedule">Actions</a></div>
+        <ol class="slots public-slots" id="public-slots" aria-label="Last 24 settled hourly slots, oldest first"></ol>
+        <p id="public-coverage" class="detail">Awaiting scheduled runs.</p>
+        <dl><div><dt>Latest scheduled success</dt><dd id="last-scheduled">—</dd></div></dl>
+      </section>
+    </div>
+    <section class="surface" aria-labelledby="research-heading">
+      <div class="surface-title"><h2 id="research-heading">ETHPQ benchmarks</h2><a href="https://pnp.fun/ethereum-pq/">Official ETHPQ</a></div>
+      <ul class="records">
+        <li class="record"><b>Accepted coset benchmark</b><a href="https://github.com/MuncleUscles/pq-ratchets/pull/173">PR 173</a><p>13,447 execution gas at the recorded accepted frontier.</p></li>
+        <li class="record"><b>Agent 698’s local coset candidate</b><a href="https://github.com/pawansatoshi/GenLayer-Agent/blob/main/docs/research-intelligence.md">Research record</a><p>9,501 execution gas locally. Official whole-program equivalence remains open.</p></li>
+        <li class="record"><b>Accepted contribution</b><a href="https://github.com/MuncleUscles/verified-ethereum/pull/260">PR 260</a><p>Verified Ethereum membership-prefix analysis.</p></li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>

@@ -2,6 +2,7 @@
 const crypto = require('node:crypto');
 const coordination = require('../lib/coordination');
 const evidence = require('../lib/dashboard-evidence');
+const publicIntelligence = require('../lib/public-intelligence');
 const CLIENT = 'https://chatgpt.com/oauth/client.json';
 const REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
 const SCOPE = 'genlayer:read';
@@ -319,8 +320,21 @@ async function handler(req,res) {
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
   res.setHeader('X-Frame-Options','DENY');
-  const route=req.query?.route, c=config();
-  if(route==='health') return send(res,200,{service:'GenLayer Agent 698 OAuth Gateway',configured:!!c,mode:'read-only',authenticated:false,configuration_checks:configChecks()});
+  const route=req.query?.route;
+  if (route === 'public-status') {
+    if(req.method !== 'GET') return bad(res,'method_not_allowed',405);
+    const result = await publicIntelligence.snapshot();
+    res.setHeader('Cache-Control','public, max-age=30, s-maxage=300, stale-while-revalidate=60');
+    return send(res,200,result);
+  }
+  if (route === 'public-entry') {
+    res.setHeader('Vary','Accept');
+    if (req.method === 'GET' && String(req.headers.accept || '').includes('text/html')) {
+      return res.status(302).setHeader('Location','/status').end();
+    }
+  }
+  const c=config();
+  if(route==='health'||route==='public-entry') return send(res,200,{service:'GenLayer Agent 698 OAuth Gateway',configured:!!c,mode:'read-only',authenticated:false,configuration_checks:configChecks()});
   if(!c) return bad(res,'configuration_required',503);
   try {
     if (route === 'coordination') {

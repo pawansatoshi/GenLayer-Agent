@@ -1,0 +1,36 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {readMarker,researchEvidence} = require('../lib/public-intelligence');
+
+const run = {id:698,head_branch:'main',event:'push',created_at:'2026-12-09T10:30:00Z',conclusion:'success'};
+const artifact = {expired:false, name:'intelligence-v1.local.verified.r4-bottom.8192.1.4.0.disabled.9710.1940.timed_out',
+  workflow_run:{head_branch:'main',id:698},owner_code:'secrets must never propagate'};
+
+test('extracts only public fields and separates corpus measurements from formal verification',()=>{
+  const data=readMarker(run,[artifact]);
+  assert.equal(data.trigger,'push');
+  assert.equal(data.model,'Qwen2.5 0.5B Instruct (local CPU)');
+  assert.equal(data.corpus_gas,9710);
+  assert.equal(data.full_proof,'timed_out');
+  assert.equal(data.official_evm_equivalence,false);
+  assert.equal(data.owner_code,undefined);
+});
+
+test('rejects untrusted sources, malformed summaries and ambiguous artifacts',()=>{
+  assert.equal(readMarker({...run,head_branch:'other'},[artifact]),null);
+  assert.equal(readMarker({...run,event:'pull_request'},[artifact]),null);
+  assert.equal(readMarker(run,[{...artifact,workflow_run:{head_branch:'main',id:699}}]),null);
+  assert.equal(readMarker(run,[artifact,artifact]),null);
+  assert.equal(readMarker(run,[{...artifact,name:artifact.name.replace('1940.timed_out','3000.passed')}]),null);
+});
+
+test('retains an attributed result when the research queue is exhausted',async()=>{
+  const data=await researchEvidence(async query=>{
+    if (query.startsWith('workflows/')) return {workflow_runs:[run]};
+    return {artifacts:[{...artifact,name:artifact.name.replace('verified','exhausted')}]};
+  });
+  assert.equal(data.latest.state,'exhausted');
+  assert.equal(data.last_verified.design,'r4-bottom');
+});

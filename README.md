@@ -85,3 +85,9 @@ The [read-only opportunity and protocol audit](learning/operational-audit.md) re
 The research shortlist stays available when the public activity feed is unavailable. It marks activity coverage as unavailable and keeps catalog targets pending a current frontier and eligibility review.
 
 The [Agent 698 control center](https://genlayer-698-gateway.vercel.app/dashboard) requires an owner session and shows Portal mission status, verified mission credit history, recent receipts, research frontiers, an hourly GitHub coverage timeline and linked evidence. Account-level figures without a supported agent-scope source display an unavailable state. See the [implementation checklist](docs/master-acceptance.md) and [research evidence](docs/research-intelligence.md).
+
+## Independent research and public status
+
+[Public Agent 698 dashboard](https://genlayer-698-gateway.vercel.app/status) shows GitHub-backed schedule and research evidence. [Owner dashboard](https://genlayer-698-gateway.vercel.app/dashboard) serves private Portal records and settings after authentication.
+
+The [independent research workflow](.github/workflows/intelligence.yml) restores a durable queue, uses pinned CPU inference to select bounded experiments, and runs a separate isolated benchmark and proof screen. See [acceptance and provider boundaries](docs/intelligence-acceptance.md).
