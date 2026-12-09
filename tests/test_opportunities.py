@@ -43,10 +43,32 @@ class OpportunityTests(unittest.TestCase):
                 return receipt
             return {"number":"0x20" if params[0] == "finalized" else "0x10", "hash":block}
 
-        self.assertEqual(opportunities.verify_tempo_funding(task, read), digest)
-        self.assertIsNone(opportunities.verify_tempo_funding({**task,"id":"0x" + "dd" * 32},read))
+        self.assertEqual(opportunities.verify_funding(task, 4217, read), digest)
+        self.assertIsNone(opportunities.verify_funding({**task,"id":"0x" + "dd" * 32},4217,read))
         receipt["logs"][1]["address"] = sender
-        self.assertIsNone(opportunities.verify_tempo_funding(task, read))
+        self.assertIsNone(opportunities.verify_funding(task, 4217, read))
+
+    def test_base_requires_the_documented_diamond_token_and_funder(self):
+        digest, task_id, block = ("0x" + value * 32 for value in ("aa", "bb", "cc"))
+        creator = "0x" + "11" * 20
+        market, token = opportunities.ESCROW[8453]
+        task = {"escrowTxHash":digest,"id":task_id,"requester":creator,"reward":"5"}
+        amount = f"0x{5:064x}"
+        transfer = {"address":token,"topics":[opportunities.TRANSFER,opportunities._topic(opportunities.BASE_RELAYER),
+                                              opportunities._topic(market)],"data":amount}
+        receipt = {"transactionHash":digest,"status":"0x1","blockNumber":"0x10","blockHash":block,"logs":[transfer,
+            {"address":market,"topics":[opportunities.TASK_CREATED,task_id,opportunities._topic(creator)],"data":amount}]}
+
+        def read(_chain, method, params):
+            if method == "eth_chainId":
+                return hex(8453)
+            if method == "eth_getTransactionReceipt":
+                return receipt
+            return {"number":"0x20" if params[0] == "finalized" else "0x10", "hash":block}
+
+        self.assertEqual(opportunities.verify_funding(task,8453,read),digest)
+        transfer["topics"][1] = opportunities._topic("0x"+"44"*20)
+        self.assertIsNone(opportunities.verify_funding(task,8453,read))
 
     def test_research_lists_only_review_candidates_and_excludes_existing_prs(self):
         targets = [{"id": target, "checker": "evm-equivalence-v1"}

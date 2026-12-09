@@ -51,6 +51,9 @@ class Ledger:
                   tx_hash TEXT PRIMARY KEY, verdict TEXT NOT NULL, credited_glp INTEGER,
                   checked_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS covered_hours (
+                  nominal_hour TEXT PRIMARY KEY, run_id TEXT NOT NULL
+                );
             ''')
 
     @contextmanager
@@ -146,3 +149,13 @@ class Ledger:
         counters = ("runs", "mission_reads", "failed_reads", "report_checks", "acknowledged_reports", "prior_proof_blocks", "reconciled_locks")
         return {"by_trigger": {trigger: dict(zip(counters, values, strict=True)) for trigger, *values in runs},
                 "verified_transactions": transactions, "window_days": 90}
+
+    def covered_hour(self, nominal_hour):
+        with self.connection() as db:
+            row = db.execute("SELECT run_id FROM covered_hours WHERE nominal_hour=?", (nominal_hour,)).fetchone()
+        return row[0] if row else None
+
+    def cover_hour(self, nominal_hour, run_id):
+        with self.connection() as db:
+            db.execute("INSERT OR IGNORE INTO covered_hours VALUES (?,?)", (nominal_hour, run_id))
+            db.execute("DELETE FROM covered_hours WHERE nominal_hour < strftime('%Y-%m-%dT%H:%M:%S+00:00','now','-90 days')")

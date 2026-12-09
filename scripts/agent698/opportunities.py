@@ -24,6 +24,10 @@ TRACKS = ("post-quantum-signatures", "keccak-proving", "verified-ethereum", "pq-
 SUBMITTED_TARGETS = {"leanpcs-privacy-piop-sumcheck-evm", "leansphincs-144bit-wotsc-leaf-evm"}
 UNRESOLVED_EQUIVALENCE = {"leanpcs-gf128-mulfield-coset8-evm"}
 NETWORKS = {4217: "OUSD", 8453: "USDC"}
+# https://docs.taskmarket.dev/smart-contracts/overview
+ESCROW = {4217: (MARKET, OUSD), 8453: ("0xddc6cc3e4d11c1f3527b867c7dad4ed9869c33f7",
+                                   "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913")}
+BASE_RELAYER = "0x3c0820e2dabd5feae1fd03b78079dee15c7f83d8"
 CODE = re.compile(r"TSK-[A-Z0-9]{8}")
 AMOUNT = re.compile(r"[0-9]{1,78}")
 TASK_CREATED = "0xe0dc4072f8420c56e984e9c6eec7bad2e5616825f0d1ca581bd96ff3e8eec948"
@@ -73,20 +77,22 @@ def worker_candidate(task, chain, now):
             "verification_required": bool(checks) if isinstance(checks, list) else None, "submissions": count}
 
 
-def verify_tempo_funding(task, read):
+def verify_funding(task, chain, read):
     digest, task_id, requester, stake = (task.get(k) for k in ("escrowTxHash", "id", "requester", "reward"))
     if (not isinstance(digest, str) or not HASH.fullmatch(digest) or not isinstance(task_id, str) or not HASH.fullmatch(task_id)
             or not isinstance(requester, str) or not ADDRESS.fullmatch(requester)
             or not isinstance(stake, str) or not AMOUNT.fullmatch(stake) or not 0 < int(stake) < 2**256):
         return None
-    receipt = final_receipt(read, 4217, digest)
+    market, token = ESCROW[chain]
+    receipt = final_receipt(read, chain, digest)
     if receipt is None:
         return None
     amount = f"0x{int(stake):064x}"
-    created = [data for topics, data in _events(receipt, MARKET, TASK_CREATED)
+    created = [data for topics, data in _events(receipt, market, TASK_CREATED)
                if topics[:3] == [TASK_CREATED, task_id.lower(), _topic(requester)] and data[:66] == amount]
-    transfers = [data for topics, data in _events(receipt, OUSD, TRANSFER)
-                 if len(topics) == 3 and topics[2] == _topic(MARKET) and data == amount]
+    transfers = [data for topics, data in _events(receipt, token, TRANSFER)
+                 if len(topics) == 3 and topics[2] == _topic(market) and data == amount and
+                 (chain == 4217 or topics[1] in {_topic(requester), _topic(BASE_RELAYER)})]
     return digest.lower() if len(created) == len(transfers) == 1 else None
 
 
@@ -127,9 +133,9 @@ def workers(get=get_json, read=rpc, now=None):
                                       pair[0]["verification_required"] is not False,
                                       pair[0]["submissions"] if pair[0]["submissions"] is not None else float("inf"),
                                       -int(pair[0]["net_reward_base_units"])))
-    for candidate, source in [pair for pair in candidates if pair[0]["chain"] == 4217][:3]:
+    for candidate, source in candidates[:3]:
         try:
-            funding = verify_tempo_funding(source, read)
+            funding = verify_funding(source, candidate["chain"], read)
         except (SourceError, TypeError, KeyError, ValueError):
             funding = None
         if funding:

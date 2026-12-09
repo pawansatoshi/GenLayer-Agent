@@ -261,7 +261,7 @@ async function wizardHistory() {
 
 async function missionRuns(scheduled = false) {
   const endpoint = 'https://api.github.com/repos/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml/runs?branch=main' +
-    (scheduled ? '&event=schedule&per_page=30' : '&per_page=1');
+    (scheduled ? '&event=schedule&per_page=60' : '&per_page=1');
   const response = await fetch(endpoint, {redirect:'error', signal:AbortSignal.timeout(4500), headers:{Accept:'application/vnd.github+json'}});
   if (!response.ok) return null;
   const rows = (await response.json()).workflow_runs;

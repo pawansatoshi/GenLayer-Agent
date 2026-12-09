@@ -119,6 +119,9 @@ jobs:
           print("Wallet linked:", bool(agent.get("wallet_linked") or agent.get("wallet_address")))
           if str(agent.get("address") or agent.get("wallet_address","")).lower()!="0x804d703372a070525a8a8c633e98a87e2b52e3b4":
               raise SystemExit("Wallet mismatch; stopped")
+          fields=("account", "season_2_glp", "season_2_rank", "community_points", "community_rank",
+                  "builder_points", "contributions", "reward_history")
+          print("ACCOUNT_SCOPE_FIELDS_PRESENT",json.dumps({field:field in data or field in agent for field in fields}))
           known={"wizard","odyssey","pnp-ethpq","argue-fun","taskmarket-internet-court"}
           for task in data.get("tasks") or []:
               if task.get("key") not in known:

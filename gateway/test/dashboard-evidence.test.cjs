@@ -58,3 +58,28 @@ test('schedule counts delayed arrivals, in-progress runs and the open grace slot
   assert.equal(state.last_success.id,48198207482);
   assert.ok(state.slots.some(row=>row.state==='before_activation'));
 });
+
+test('a fallback received in the next hour fills its own slot exactly once',()=>{
+  const base={head_branch:'main',event:'schedule',conclusion:'success'};
+  const state=summarize([
+    {...base,id:20,display_title:'Agent 698 mission reconciliation • 43 * * * *',created_at:'2026-12-09T01:08Z'},
+    {...base,id:21,display_title:'Agent 698 mission reconciliation • 43 * * * *',created_at:'2026-12-09T01:10Z'},
+    {...base,id:22,display_title:'Agent 698 mission reconciliation • 17 * * * *',created_at:'2026-12-09T01:55Z'},
+  ],Date.parse('2026-12-09T02:14Z'));
+  const recovered=state.slots.find(row=>row.state==='success');
+  assert.equal(recovered.nominal_at,'2026-12-09T00:17:00.000Z');
+  assert.equal(recovered.source,'fallback');
+  assert.equal(recovered.id,20);
+  assert.equal(state.successful_slots_24h,1);
+  assert.equal(state.consecutive_successful_slots,0);
+});
+
+test('24 consecutive slots require 24 separate scheduled hours',()=>{
+  const start=Date.parse('2026-12-09T00:00Z');
+  const rows=Array.from({length:24},(_,id)=>({id:id+1,head_branch:'main',event:'schedule',conclusion:'success',
+    display_title:'Agent 698 mission reconciliation • 43 * * * *',created_at:new Date(start+id*3600000+45*60000).toISOString()}));
+  const at=Date.parse('2026-12-10T00:14Z');
+  assert.equal(summarize(rows,at).consecutive_successful_slots,24);
+  rows[5].event='workflow_dispatch';
+  assert.equal(summarize(rows,at).consecutive_successful_slots,18);
+});
