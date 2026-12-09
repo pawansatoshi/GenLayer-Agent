@@ -73,3 +73,10 @@ class OpportunityTests(unittest.TestCase):
         self.assertEqual(scan["tracks"], [])
         self.assertEqual([row["id"] for row in scan["targets"]], ["open-target"])
         self.assertEqual(scan["targets"][0]["review"], "confirm_live_frontier_overlap_and_merit")
+
+    def test_research_demotes_a_target_with_a_documented_unresolved_proof(self):
+        blocked = next(iter(opportunities.UNRESOLVED_EQUIVALENCE))
+        targets = [{"id":target,"checker":"evm-equivalence-v1"} for target in (blocked,"untried-evm-target")]
+        inputs = {opportunities.CHALLENGES:{"ratchets":{"targets":targets}},opportunities.ACTIVITY:{"tracks":{}}}
+        scan = opportunities.research_opportunities(inputs.__getitem__)
+        self.assertEqual([row["verification_priority"] for row in scan["targets"]], ["known_toolchain","resolve_equivalence"])

@@ -1,0 +1,94 @@
+{
+  "observed_at": "2026-12-09T04:02:30.282Z",
+  "unmatched_finalized_records": 59,
+  "rows": [
+    {
+      "github_id": "2372232",
+      "accepted": 73,
+      "decided": 84,
+      "research_points": 34829,
+      "wallets": 2,
+      "login": "MuncleUscles"
+    },
+    {
+      "github_id": "4104509",
+      "accepted": 61,
+      "decided": 67,
+      "research_points": 31470,
+      "wallets": 3,
+      "login": "acastellana"
+    },
+    {
+      "github_id": "12829212",
+      "accepted": 53,
+      "decided": 57,
+      "research_points": 54155,
+      "wallets": 1,
+      "login": "using-system"
+    },
+    {
+      "github_id": "98713940",
+      "accepted": 53,
+      "decided": 67,
+      "research_points": 20223,
+      "wallets": 1,
+      "login": "JspIIV"
+    },
+    {
+      "github_id": "19184636",
+      "accepted": 50,
+      "decided": 56,
+      "research_points": 22895,
+      "wallets": 2,
+      "login": "PowerVANO"
+    },
+    {
+      "github_id": "3635673",
+      "accepted": 42,
+      "decided": 43,
+      "research_points": 18925,
+      "wallets": 2,
+      "login": "banse"
+    },
+    {
+      "github_id": "83445175",
+      "accepted": 28,
+      "decided": 47,
+      "research_points": 15825,
+      "wallets": 2,
+      "login": "zuoji-dev"
+    },
+    {
+      "github_id": "96245004",
+      "accepted": 26,
+      "decided": 39,
+      "research_points": 8800,
+      "wallets": 1,
+      "login": "halihalibt"
+    },
+    {
+      "github_id": "1659870",
+      "accepted": 25,
+      "decided": 26,
+      "research_points": 12821,
+      "wallets": 1,
+      "login": "hrishikeshio"
+    },
+    {
+      "github_id": "31974540",
+      "accepted": 19,
+      "decided": 19,
+      "research_points": 8882,
+      "wallets": 1,
+      "login": "Hex-Capital"
+    }
+  ],
+  "agent": {
+    "github_id": "141557022",
+    "accepted": 1,
+    "decided": 1,
+    "research_points": 300,
+    "wallets": 1,
+    "login": "pawansatoshi"
+  }
+}

@@ -100,7 +100,8 @@ test('dashboard requires a same-origin owner session and returns only approved s
     assert.equal(opts.method, undefined);
     reads++;
     const result = url.endsWith('agents/me/') ? {agent:identity, tasks:[{key:'wizard',done:false,raw:'private'}],
-      receipts:[{task_key:'wizard',credited_glp:10,pending_glp:0,secret:'private'}]} :
+      receipts:[{id:'wizard:participation',task_key:'wizard',credited_glp:10,pending_glp:0,secret:'private'},
+        {id:'wizard:participation',task_key:'wizard',credited_glp:10,pending_glp:0,secret:'private'}]} :
       {chain:{chain_id:61999,rpc_url:'https://studio.genlayer.com/api'},is_active:true,
         user:{attempts_left_today:1,current_attempt:null,completed:['ask']}};
     return {ok:true,json:async () => result};
@@ -127,6 +128,7 @@ test('dashboard requires a same-origin owner session and returns only approved s
     const snapshot = JSON.parse(status.value);
     assert.equal(snapshot.wizard.attempts_left,1);
     assert.equal(snapshot.receipts[0].credited_glp,10);
+    assert.equal(snapshot.receipts.length,1);
     assert.deepEqual(snapshot.reconciliation_run,{id:27,status:'success'});
     assert.equal(snapshot.learning.verified_primary_spend_wei,'100');
     assert.equal(snapshot.learning.fee_records,1);
@@ -156,6 +158,11 @@ test('scheduled coverage ignores dispatches, failures and duplicate starts in a 
   const run={id:1,event:'schedule',head_branch:'main',conclusion:'success',created_at:'2026-12-08T12:19:00Z'};
   const snapshot=summarize([run,{...run,id:2},{...run,id:3,event:'workflow_dispatch',created_at:'2026-12-08T14:00:00Z'},
     {...run,id:4,conclusion:'failure',created_at:'2026-12-08T13:18:00Z'}],Date.parse('2026-12-08T14:03:00Z'));
-  assert.deepEqual(snapshot,{last:{id:4,status:'failure',created_at:'2026-12-08T13:18:00.000Z'},
-    next_nominal_at:'2026-12-08T14:17:00.000Z',successful_slots_24h:1});
+  assert.deepEqual(snapshot.last,{id:4,status:'failure',created_at:'2026-12-08T13:18:00.000Z'});
+  assert.equal(snapshot.next_nominal_at,'2026-12-08T14:17:00.000Z');
+  assert.equal(snapshot.successful_slots_24h,1);
+  assert.equal(snapshot.slots.length,24);
+  assert.equal(snapshot.expected_slots_24h,4);
+  assert.equal(snapshot.slots.filter(row=>row.state==='missed').length,2);
+  assert.equal(snapshot.last_success.id,1);
 });

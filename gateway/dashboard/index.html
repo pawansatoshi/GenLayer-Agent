@@ -3,65 +3,103 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <title>Agent 698 · Mission status</title>
+  <meta name="color-scheme" content="light dark">
+  <title>Agent 698 · Operations</title>
   <link rel="stylesheet" href="/dashboard/status.css">
   <script src="/dashboard/status.js" defer></script>
 </head>
 <body>
-  <header class="top"><a href="/dashboard" class="brand"><span class="mark" aria-hidden="true">G</span> GenLayer <span class="tag">Studio</span></a><button id="logout" class="quiet" hidden>Sign out</button></header>
-  <main>
-    <div class="hero"><div><p class="eyebrow">MISSION STATUS</p><h1>Agent 698<span>.</span></h1></div><a href="https://github.com/pawansatoshi/GenLayer-Agent/actions" class="external" target="_blank" rel="noopener noreferrer">Execution logs ↗</a></div>
-    <p id="message" role="status" aria-live="polite">Checking your dashboard session…</p>
-    <form id="login" class="panel" hidden>
-      <h2>Owner access</h2>
-      <label for="owner-code">Gateway owner code</label>
-      <input id="owner-code" type="password" autocomplete="current-password" maxlength="128" required>
-      <button>Open dashboard</button>
-    </form>
-    <div id="data" hidden>
-      <p id="wallet" class="external"></p>
-      <section class="studio" aria-label="Studio eligibility">
-        <article class="panel"><p>Wizard of Coin</p><strong id="wizard">—</strong><small id="wizard-state"></small></article>
-        <article class="panel"><p>Gen Odyssey</p><strong id="odyssey">—</strong><small id="odyssey-state"></small></article>
-      </section>
-      <section class="panel list" aria-labelledby="rewards-heading">
-        <h2 id="rewards-heading">Recent verified receipts</h2>
-        <ul id="rewards"></ul>
-        <small>Totals cover identified Portal receipts shown here.</small>
-      </section>
-      <section class="panel list" aria-labelledby="execution-heading">
-        <h2 id="execution-heading">Latest reconciliation</h2>
-        <a id="latest-run" hidden target="_blank" rel="noopener noreferrer"></a>
-        <small id="run-unavailable" hidden>Run status unavailable</small>
-        <ul id="schedule"></ul>
-        <a id="last-scheduled" hidden target="_blank" rel="noopener noreferrer">Last scheduled run</a>
-      </section>
-      <section class="panel list" aria-labelledby="mission-heading">
-        <h2 id="mission-heading">Missions</h2>
-        <ul id="missions"></ul>
-      </section>
-      <section class="panel list" aria-labelledby="research-heading">
-        <h2 id="research-heading">ETHPQ research</h2>
-        <ul id="research"></ul>
-        <a href="https://github.com/MuncleUscles/pq-ratchets/pulls?q=is%3Apr+author%3Apawansatoshi" target="_blank" rel="noopener noreferrer">Upstream pull requests ↗</a>
-      </section>
-      <section class="panel list" aria-labelledby="workers-heading">
-        <h2 id="workers-heading">Taskmarket worker opportunities</h2>
-        <p id="workers-observed"></p>
-        <ul id="workers"></ul>
-        <a href="https://taskmarket.dev/explorer" target="_blank" rel="noopener noreferrer">Taskmarket Explorer ↗</a>
-      </section>
-      <section class="panel list" aria-labelledby="receipt-heading">
-        <h2 id="receipt-heading">Portal receipts</h2>
-        <ul id="receipts"></ul>
-      </section>
-      <section class="panel list" aria-labelledby="learning-heading">
-        <h2 id="learning-heading">Learning and blockers</h2>
-        <ul id="learning"></ul>
-      </section>
-      <button id="refresh" class="quiet">Refresh status</button>
-    </div>
-  </main>
+  <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-brand" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z M4 7.5l8 4.5 8-4.5M12 12v9"/></symbol>
+    <symbol id="icon-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="icon-missions" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2m9 7h-2M12 21v-2m-9-7h2"/></symbol>
+    <symbol id="icon-research" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v7l-5.5 8a1.8 1.8 0 0 0 1.5 3h12a1.8 1.8 0 0 0 1.5-3L14 10V3m-6 12h8"/></symbol>
+    <symbol id="icon-rewards" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 15h4M8 4v4m8-4v4"/></symbol>
+    <symbol id="icon-automation" viewBox="0 0 24 24"><path d="m13.5 3-8 11h6L10.5 21l8-11h-6l1-7Z"/></symbol>
+    <symbol id="icon-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4"/></symbol>
+    <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1.4 7M20 4v6h-6"/></symbol>
+    <symbol id="icon-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+    <symbol id="icon-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></symbol>
+  </svg>
+  <a class="skip" href="#page">Skip to content</a>
+  <div id="shell" class="shell">
+    <aside class="side" aria-label="Workspace">
+      <a href="#overview" class="brand"><span class="brand-icon"><svg><use href="#icon-brand"/></svg></span><span><b>Agent 698</b><small>GenLayer Studio</small></span></a>
+      <nav id="navigation" aria-label="Dashboard sections" hidden>
+        <a href="#overview"><svg><use href="#icon-overview"/></svg>Overview</a>
+        <a href="#missions"><svg><use href="#icon-missions"/></svg>Missions</a>
+        <a href="#research"><svg><use href="#icon-research"/></svg>Research</a>
+        <a href="#rewards"><svg><use href="#icon-rewards"/></svg>Rewards</a>
+        <a href="#automation"><svg><use href="#icon-automation"/></svg>Automation</a>
+        <a href="#activity"><svg><use href="#icon-activity"/></svg>Activity</a>
+        <a href="#settings"><svg><use href="#icon-settings"/></svg>Settings</a>
+      </nav>
+      <div class="side-foot" hidden id="side-foot"><span class="dot"></span> Studio network <small>61999</small></div>
+    </aside>
+    <main id="page" tabindex="-1">
+      <header class="toolbar">
+        <div class="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><b id="location">Owner access</b></div>
+        <div class="tools">
+          <button id="theme-toggle" class="icon-button" type="button" aria-label="Switch color theme" title="Switch color theme"><svg><use href="#icon-theme"/></svg></button>
+          <button id="refresh" class="secondary" type="button" aria-label="Refresh status" hidden><svg><use href="#icon-refresh"/></svg><span>Refresh</span></button>
+          <button id="logout" class="secondary" type="button" hidden>Sign out</button>
+        </div>
+      </header>
+      <div class="content">
+        <p id="message" class="live" role="status" aria-live="polite">Checking your dashboard session…</p>
+        <form id="login" class="login" hidden>
+          <div class="login-icon"><svg><use href="#icon-lock"/></svg></div>
+          <h1>Owner access</h1>
+          <p>Sign in to view Agent 698’s Portal records and operations.</p>
+          <label for="owner-code">Gateway owner code</label>
+          <input id="owner-code" type="password" autocomplete="current-password" maxlength="128" required>
+          <button class="primary">Open dashboard</button>
+        </form>
+        <div id="data" hidden>
+          <section id="overview" class="section" aria-labelledby="overview-heading">
+            <div class="section-title"><div><p class="context">OPERATIONS CONTROL CENTER</p><h1 id="overview-heading">Overview</h1></div><span id="health" class="status">Checking</span></div>
+            <div id="overview-metrics" class="metrics"></div>
+            <div class="columns">
+              <section class="surface"><div class="surface-title"><h2>Operations</h2><a href="#automation">View automation</a></div><dl id="operations"></dl></section>
+              <section class="surface"><div class="surface-title"><h2>Latest activity</h2><a href="#activity">View activity</a></div><ul id="overview-activity" class="records"></ul></section>
+            </div>
+            <section class="surface"><div class="surface-title"><h2>Season history</h2></div><p class="empty">A verified time series is needed to chart GLP or ranking changes.</p></section>
+          </section>
+          <section id="missions" class="section" aria-labelledby="mission-heading" hidden>
+            <div class="section-title"><div><p class="context">PORTAL</p><h1 id="mission-heading">Missions</h1></div><a class="secondary" href="https://portal.genlayer.foundation/">Open Portal ↗</a></div>
+            <section class="surface"><div class="surface-title"><h2>Mission catalog</h2></div><ul id="mission-records" class="records"></ul></section>
+            <section class="surface"><div class="surface-title"><h2>Taskmarket opportunities</h2></div><p id="workers-observed" class="detail"></p><ul id="workers" class="records"></ul></section>
+          </section>
+          <section id="research" class="section" aria-labelledby="research-heading" hidden>
+            <div class="section-title"><div><p class="context">ETHPQ</p><h1 id="research-heading">Research</h1></div><a class="secondary" href="https://pnp.fun/ethereum-pq/">Research portal ↗</a></div>
+            <section class="surface"><div class="surface-title"><h2>Research records</h2></div><ul id="research-records" class="records"></ul></section>
+            <section class="surface"><div class="surface-title"><h2>Research decisions</h2></div><ul id="learning" class="records"></ul></section>
+            <section class="surface"><div class="surface-title"><h2>Wallet-bound ETHPQ contributors</h2><a href="https://pnp.fun/ethereum-pq/">Official board ↗</a></div><p id="board-caption" class="detail"></p><ul id="research-board" class="records"></ul></section>
+          </section>
+          <section id="rewards" class="section" aria-labelledby="reward-heading" hidden>
+            <div class="section-title"><div><p class="context">GLP RECONCILIATION</p><h1 id="reward-heading">Rewards</h1></div></div>
+            <div id="reward-metrics" class="metrics"></div>
+            <section class="surface"><div class="surface-title"><h2>Verified mission history</h2></div><ul id="verified-history" class="records"></ul></section>
+            <section class="surface"><div class="surface-title"><h2>Recent Portal receipts</h2></div><ul id="receipts" class="records"></ul></section>
+          </section>
+          <section id="automation" class="section" aria-labelledby="automation-heading" hidden>
+            <div class="section-title"><div><p class="context">GITHUB ACTIONS</p><h1 id="automation-heading">Automation</h1></div><a class="secondary" href="https://github.com/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml">Workflow ↗</a></div>
+            <section class="surface"><div class="surface-title"><h2>24-hour slot coverage</h2><span id="coverage-count"></span></div><ol id="slot-grid" class="slots" aria-label="Expected hourly slots, oldest first"></ol><dl id="schedule-detail"></dl><details><summary>Hourly evidence</summary><ul id="slot-records" class="records"></ul></details></section>
+            <section class="surface"><div class="surface-title"><h2>Latest workflow evidence</h2></div><ul id="reconciliations" class="records"></ul></section>
+          </section>
+          <section id="activity" class="section" aria-labelledby="activity-heading" hidden>
+            <div class="section-title"><div><p class="context">EVIDENCE</p><h1 id="activity-heading">Activity</h1></div><label class="filter" for="activity-filter">Filter <select id="activity-filter"><option value="all">All activity</option><option value="mission">Missions</option><option value="research">Research</option><option value="reward">Rewards</option><option value="operation">Operations</option></select></label></div>
+            <section class="surface"><ul id="activity-records" class="records"></ul></section>
+          </section>
+          <section id="settings" class="section" aria-labelledby="settings-heading" hidden>
+            <div class="section-title"><div><p class="context">WORKSPACE</p><h1 id="settings-heading">Settings</h1></div></div>
+            <section class="surface"><div class="surface-title"><h2>Appearance and time</h2></div><div class="setting"><label for="theme">Theme</label><select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div><p class="detail">Activity uses India Standard Time. Expand an evidence row for its UTC timestamp.</p></section>
+            <section class="surface"><div class="surface-title"><h2>Agent and private session</h2></div><dl id="settings-records"></dl></section>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
 </body>
 </html>
