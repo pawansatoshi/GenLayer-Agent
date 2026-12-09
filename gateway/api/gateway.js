@@ -285,7 +285,7 @@ async function monitorSteps(id) {
   if (!response.ok) return null;
   const steps = (await response.json()).jobs?.find(job=>job.name==='observe')?.steps;
   if (!Array.isArray(steps)) return null;
-  return {restore:slug(steps.find(step=>step.name==='Restore latest successful main journal')?.conclusion),
+  return {restore:slug(steps.find(step=>['Restore latest successful main journal','Restore latest available main journal'].includes(step.name))?.conclusion),
     reconcile:slug(steps.find(step=>step.name==='Reconcile current missions with official read APIs')?.conclusion),
     artifact:slug(steps.find(step=>step.name?.startsWith('Run actions/upload-artifact@'))?.conclusion)};
 }

@@ -1,4 +1,6 @@
 import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from datetime import UTC, datetime
@@ -62,3 +64,24 @@ class ScheduleRecoveryTests(unittest.TestCase):
                         monitor.main()
                     self.assertEqual(Ledger(journal).covered_hour(hour.isoformat()), '222')
                     self.assertEqual([call.args for call in request.call_args_list], [('reconcile',), ('reconcile',)])
+
+    def test_artifact_restore_prefers_partial_run_and_skips_missing_artifact(self):
+        script = Path(__file__).resolve().parents[1] / 'scripts/agent698/restore-mission-journal.sh'
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fake_gh = root / 'gh'
+            fake_gh.write_text('''#!/bin/bash
+case "$1 $2" in
+  "api "*"/workflows/mission-monitor.yml/runs?branch=main&status=completed&per_page=30")
+    printf '%s\\n' 333 222 111 ;;
+  "api "*"/runs/333/artifacts?name=mission-journal") ;;
+  "api "*"/runs/222/artifacts?name=mission-journal") printf '%s\\n' 456 ;;
+  "run download") printf '%s\\n' "$3" > "$9/journal.sqlite3" ;;
+  *) exit 9 ;;
+esac
+''')
+            fake_gh.chmod(0o700)
+            env = {**os.environ, 'PATH': f'{root}:{os.environ["PATH"]}', 'RUNNER_TEMP': str(root),
+                   'GITHUB_REPOSITORY': 'owner/repo'}
+            subprocess.run([shutil.which('bash'), str(script)], check=True, env=env)
+            self.assertEqual((root / 'mission-state/journal.sqlite3').read_text().strip(), '222')
