@@ -101,7 +101,7 @@ function ops(snapshot) {
     return cell;
   }));
   list('slot-records',slots.toReversed().map(slot=>({title:ist(slot.nominal_at),state:slot.state,
-    text:slot.id ? `${slot.delay_minutes} min after nominal slot` : 'No matching scheduled run in GitHub evidence',
+    text:slot.id ? `${slot.delayed ? 'Delayed · ' : ''}${slot.delay_minutes} min after nominal slot` : 'No matching scheduled run in GitHub evidence',
     at:slot.created_at,url:slot.id ? runLink(slot.id) : null})),'GitHub run history is unavailable.');
   pairs('operations',[
     ['Last successful schedule',ist(heartbeat?.created_at)],['Next expected slot',ist(s?.next_nominal_at)],
@@ -153,17 +153,19 @@ function research(snapshot) {
     at:'2026-12-07T05:45:56Z',url:'https://github.com/MuncleUscles/verified-ethereum/pull/260',category:'research'},...rows,
   {title:'Paired radix-16 coset convolution', state:'Equivalence pending', text:'9,501 gas · 29.3% below the 13,447-gas accepted frontier',
     details:'Symbolic gas and Anvil replay agree. Whole-program equivalence remains unresolved. Hosted preflight and claim are gated.',
-    url:`${upstream}/pull/173`}];
+    url:`${github}/blob/main/docs/research-intelligence.md#paired-radix-16-candidate-evidence`},
+  {title:'Accepted coset frontier · #173',state:'accepted',text:'13,447 gas · 11,847 maximum for the next rung',
+    url:`${upstream}/pull/173`,at:'2026-12-09T02:36:29Z',category:'research'}];
 }
 function render(snapshot) {
   const account=snapshot.account || {}, rewards=account.recent || snapshot.rewards || {}, counts=snapshot.mission_counts || {};
   const summary=ops(snapshot), researchRows=research(snapshot);
   const history=(account.verified_history || []).map(row=>({title:label(row.mission),state:'credited',text:amount(row.amount),
-    details:[row.id,row.tx].filter(Boolean).join(' · '),url:row.url,at:row.observed_at,category:'reward'}));
+    details:[row.id,row.tx].filter(Boolean).join(' · '),url:row.url,at:row.observed_at,category:'reward',id:row.id}));
   const receipts=(snapshot.receipts || []).map(row=>({title:label(row.task || row.trial),state:row.status,
     text:[typeof row.credited_glp==='number' && row.credited_glp>0 ? `${amount(row.credited_glp)} credited` : '',
       typeof row.pending_glp==='number' && row.pending_glp>0 ? `${amount(row.pending_glp)} pending` : '',row.receipt_id || row.attempt_id].filter(Boolean).join(' · '),
-    details:row.tx_hash || '',at:row.observed_at,url:portal,category:'reward'}));
+    details:row.tx_hash || '',at:row.observed_at,url:portal,category:'reward',id:row.receipt_id}));
   const paid = amount(account.verified_history_glp), current=amount(account.season_2_glp), pending=amount(account.pending_argue_glp);
   pairs('overview-metrics',[
     ['Season 2 GLP',current,'Official account total'],['Season 2 rank',number(account.season_2_rank),'Official global rank'],
@@ -176,8 +178,9 @@ function render(snapshot) {
     ['Season 2 account GLP',current,'Account scope unavailable through agent API'],['Verified mission history',paid,'Previously verified credits'],
     ['Recent Portal receipts',amount(rewards.credited_glp),'Identified, deduplicated receipts'],['Pending verification',pending,'Argue.fun proof'] ],true);
   const heartbeat=snapshot.schedule?.last_success;
-  $('health').textContent=heartbeat ? 'Heartbeat recorded' : 'Awaiting schedule evidence';
-  $('health').dataset.kind=heartbeat ? 'good' : 'warn';
+  const stale=snapshot.freshness?.automation==='stale';
+  $('health').textContent=stale ? 'Stale schedule evidence' : heartbeat ? 'Heartbeat recorded' : 'Awaiting schedule evidence';
+  $('health').dataset.kind=heartbeat && !stale ? 'good' : 'warn';
   list('mission-records',missions(snapshot),'Official mission data unavailable.');
   list('verified-history',history,'Verified mission history unavailable.');
   list('receipts',receipts,'Portal returned no recent receipts.');
@@ -197,7 +200,7 @@ function render(snapshot) {
     state:row.identity_gate==='tap_unverified' ? 'TAP required' : row.worker_fee==='global_free_quota_exhausted' ? 'Free quota exhausted' : 'Terms review',
     text:`${tokenAmount(row.net_reward_base_units)} ${row.token} listed · closes ${ist(row.deadline)}`,
     url:row.finalized_funding_tx ? `https://explore.tempo.xyz/tx/${row.finalized_funding_tx}` : 'https://taskmarket.dev/explorer'})),'No current opportunity snapshot.');
-  activity=[...new Map([...history,...researchRows,...summary].filter(row=>row.at).map(row=>[`${row.category}:${row.title}`,row])).values()]
+  activity=[...new Map([...history,...receipts,...researchRows,...summary].filter(row=>row.at).map(row=>[`${row.category}:${row.id || row.title}`,row])).values()]
     .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
   list('overview-activity',activity.slice(0,4),'No recent evidence.');
   renderActivity();

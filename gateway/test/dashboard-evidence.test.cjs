@@ -13,6 +13,7 @@ test('scope-qualified Portal data separates verified history, recent receipts an
   assert.equal(current.credited_glp,null);
   assert.equal(partner('argue-fun',{...detail,run:{...detail.run,tx_hash:'other'}}),null);
   assert.equal(partner('argue-fun',{...detail,run:{...detail.run,status:'rejected'}}).state,'rejected');
+  assert.equal(partner('argue-fun',{...detail,run:{...detail.run,status:'verified'}}).state,'verified_without_credit');
   const scope=accounting({credited_glp:600},[current]);
   assert.equal(scope.season_2_glp,null);
   assert.equal(scope.verified_history_glp,700);
@@ -50,6 +51,7 @@ test('schedule counts delayed arrivals, in-progress runs and the open grace slot
   const state=summarize(rows,Date.parse('2026-12-09T02:23Z'));
   const successful=state.slots.find(row=>row.state==='success');
   assert.equal(successful.delay_minutes,24);
+  assert.equal(successful.delayed,true);
   assert.equal(successful.nominal_at,'2026-12-09T00:17:00.000Z');
   assert.equal(state.slots.at(-1).state,'in_progress');
   assert.equal(state.current.state,'awaiting');

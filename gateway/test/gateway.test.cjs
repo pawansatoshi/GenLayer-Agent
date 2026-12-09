@@ -100,7 +100,8 @@ test('dashboard requires a same-origin owner session and returns only approved s
     assert.equal(opts.method, undefined);
     reads++;
     const result = url.endsWith('agents/me/') ? {agent:identity, tasks:[{key:'wizard',done:false,raw:'private'}],
-      receipts:[{task_key:'wizard',credited_glp:10,pending_glp:0,secret:'private'}]} :
+      receipts:[{id:'wizard:participation',task_key:'wizard',credited_glp:10,pending_glp:0,secret:'private'},
+        {id:'wizard:participation',task_key:'wizard',credited_glp:10,pending_glp:0,secret:'private'}]} :
       {chain:{chain_id:61999,rpc_url:'https://studio.genlayer.com/api'},is_active:true,
         user:{attempts_left_today:1,current_attempt:null,completed:['ask']}};
     return {ok:true,json:async () => result};
@@ -127,6 +128,7 @@ test('dashboard requires a same-origin owner session and returns only approved s
     const snapshot = JSON.parse(status.value);
     assert.equal(snapshot.wizard.attempts_left,1);
     assert.equal(snapshot.receipts[0].credited_glp,10);
+    assert.equal(snapshot.receipts.length,1);
     assert.deepEqual(snapshot.reconciliation_run,{id:27,status:'success'});
     assert.equal(snapshot.learning.verified_primary_spend_wei,'100');
     assert.equal(snapshot.learning.fee_records,1);

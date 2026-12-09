@@ -136,12 +136,12 @@ const receipt=r=>({task:slug(r.task_key||r.key)||(taskmarketReceipt(r)?'taskmark
   attempt_id:/^\d{1,20}$/.test(String(r.attempt_id))?String(r.attempt_id):undefined,
   tx_hash:/^0x[0-9a-fA-F]{64}$/.test(r.tx_hash||r.transaction_hash||'')?(r.tx_hash||r.transaction_hash).toLowerCase():undefined});
 
-function rewardTotals(receipts) {
+function currentReceiptLedger(receipts) {
   const values = new Map(), ambiguous = new Set();
   for (const row of receipts) {
     if (!row.receipt_id) continue;
     const previous = values.get(row.receipt_id);
-    if (previous && ['task','trial','credited_glp','pending_glp','tx_hash'].some(field=>previous[field] !== row[field])) ambiguous.add(row.receipt_id);
+    if (previous && ['task','trial','status','credited_glp','pending_glp','tx_hash'].some(field=>previous[field] !== row[field])) ambiguous.add(row.receipt_id);
     values.set(row.receipt_id,row);
   }
   const verified = [...values].filter(([id])=>!ambiguous.has(id)).map(([,value])=>value);
@@ -149,8 +149,11 @@ function rewardTotals(receipts) {
     const numbers = verified.map(row=>row[field]).filter(value=>Number.isSafeInteger(value) && value>=0);
     return numbers.length ? numbers.reduce((sum,value)=>sum+value,0) : null;
   };
-  return {credited_glp:total('credited_glp'),pending_glp:total('pending_glp'),receipts_counted:verified.length,conflicting_receipts:ambiguous.size};
+  const totals = {credited_glp:total('credited_glp'),pending_glp:total('pending_glp'),
+    receipts_counted:verified.length,conflicting_receipts:ambiguous.size};
+  return {totals, receipts:verified};
 }
+const rewardTotals = receipts => currentReceiptLedger(receipts).totals;
 async function identity(c) {
   const p=await portal(c,'agents/me/');
   if(String(p.agent?.id)!=='698') throw Error('Agent identity mismatch');
@@ -219,10 +222,10 @@ async function dashboard(c, req, res, route) {
       if (mission) missions.push({key: mission, locked, done: bool(item.done), potential_glp:numeric(item.reward_glp)});
     }
   }
-  const receipts = Array.isArray(profile.receipts) ? profile.receipts.slice(0, 30)
+  const recent = Array.isArray(profile.receipts) ? profile.receipts.slice(0, 30)
     .filter(item => item && typeof item === 'object').map(receipt) : [];
+  const {totals:rewards, receipts} = currentReceiptLedger(recent);
   const partners = evidence.partnerKeys.map((task,index)=>evidence.partner(task,states[7+index].value)).filter(Boolean);
-  const rewards = rewardTotals(receipts);
   return send(res, 200, {agent_id: 698, wallet, observed_at: profileCheckedAt, missions, receipts, partners,
     account:evidence.accounting(rewards,partners), mission_counts:evidence.catalogSummary(profile,missions), rewards,
     wizard: studio[0], odyssey: studio[1],

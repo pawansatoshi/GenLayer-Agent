@@ -2,7 +2,8 @@
 
 const HOUR = 3600000;
 const MINUTE = 17 * 60000;
-const GRACE = 15 * 60000;
+const GRACE = 30 * 60000;
+const DELAY = 15 * 60000;
 const running = new Set(['queued','in_progress','waiting','requested','pending']);
 
 function summarize(rows, now = Date.now()) {
@@ -22,7 +23,8 @@ function summarize(rows, now = Date.now()) {
     const previous = matched.get(slot);
     const rank = {unknown:0, failed:1, in_progress:2, success:3};
     if (!previous || rank[state] > rank[previous.state] || (state === previous.state && record.created_at < previous.created_at)) {
-      matched.set(slot,{...record,state,delay_minutes:Math.floor((created - (slot*HOUR+MINUTE))/60000)});
+      const lateness=created-(slot*HOUR+MINUTE);
+      matched.set(slot,{...record,state,delay_minutes:Math.floor(lateness/60000),delayed:lateness>=DELAY});
     }
   }
   const slotRecord = (slot, empty) => ({nominal_at:new Date(slot*HOUR+MINUTE).toISOString(),

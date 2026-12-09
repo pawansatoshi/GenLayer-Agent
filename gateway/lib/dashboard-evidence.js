@@ -18,8 +18,10 @@ function partner(key, detail) {
   if (detail?.key !== key || !partnerKeys.includes(key)) return null;
   const run = detail.run;
   if (key === 'argue-fun' && String(run?.tx_hash || run?.transaction_hash || '').toLowerCase() !== proof) return null;
-  const state = {pending:'pending_verification', verified:'credited', rejected:'rejected'}[run?.status];
-  return {key, state:state || 'unavailable', credited_glp:state === 'credited' ? nonnegative(run.reward_glp) : null,
+  const credit = run?.status === 'verified' ? nonnegative(run.reward_glp) : null;
+  const state = run?.status === 'verified' && !credit ? 'verified_without_credit' :
+    {pending:'pending_verification', verified:'credited', rejected:'rejected'}[run?.status];
+  return {key, state:state || 'unavailable', credited_glp:credit,
     potential_glp:nonnegative(detail.reward_glp), submitted_at:timestamp(run?.created_at || run?.submitted_at),
     tx:key === 'argue-fun' ? proof : undefined};
 }

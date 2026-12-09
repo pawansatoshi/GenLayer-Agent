@@ -15,6 +15,8 @@ FIXTURE = {"wallet":"0x"+"1"*40,"observed_at":"2026-12-09T03:00:00Z",
     "missions":[{"key":"wizard","done":True},{"key":"argue-fun","done":False,"potential_glp":150}],
     "mission_counts":{"completed":1,"open":1,"eligible":2},"account":{"verified_history_glp":700,
     "pending_argue_glp":150,"recent":{"credited_glp":600}},"wizard":{"attempts_left":1,"active":True},
+    "receipts":[{"task":"wizard","receipt_id":"example:1","status":"credited","credited_glp":50,"observed_at":"2026-12-09T02:00:00Z"},
+        {"task":"wizard","receipt_id":"example:2","status":"credited","credited_glp":50,"observed_at":"2026-12-09T02:05:00Z"}],
     "odyssey":{"completed":["ask","bench","court"]},"schedule":{"successful_slots_24h":1,"slots":[
     {"nominal_at":"2026-12-09T00:17Z","state":"success","delay_minutes":24,"id":48198207482}],
     "last_success":{"created_at":"2026-12-09T00:41Z","id":48198207482},"next_nominal_at":"2026-12-09T04:17Z"},
@@ -58,6 +60,9 @@ def run():
                     [...document.querySelectorAll('main *, aside')].filter(node=>node.getBoundingClientRect().right > innerWidth + 1)
                         .map(node=>[node.tagName,node.id,node.className]).slice(0,10)''')
                 assert not overflow, (width,key,overflow)
+                if key=='activity':
+                    expect(page.locator('#activity-records')).to_contain_text('example:1')
+                    expect(page.locator('#activity-records')).to_contain_text('example:2')
             page.get_by_role('button',name='Switch color theme').click()
             expect(page.locator('html')).to_have_attribute('data-theme','dark')
             page.reload()
