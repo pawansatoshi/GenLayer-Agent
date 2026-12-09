@@ -99,12 +99,13 @@ summary { cursor:pointer; min-height:44px; align-content:center; color:var(--acc
   .columns { grid-template-columns:1fr; }
 }
 @media(max-width:760px) {
-  .shell { grid-template-columns:minmax(0,1fr); }
+  .shell { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
   .side { position:static; height:auto; padding:5px 12px 0; border-right:0; border-bottom:1px solid var(--line); }
   .brand { margin:0; }
   nav { display:flex; overflow-x:auto; padding:3px 2px 5px; gap:4px; scrollbar-width:thin; }
   nav a { flex:none; }
   .side-foot { display:none; }
+  .login { margin-block-start:clamp(24px,5vh,48px); }
   .toolbar { height:56px; }
   .slots { grid-template-columns:repeat(12,minmax(0,1fr)); }
 }

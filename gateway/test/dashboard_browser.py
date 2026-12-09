@@ -46,6 +46,8 @@ def run_view(browser, width):
     page.route('**/*',route)
     page.goto('http://control.test/dashboard')
     expect(page.get_by_role('heading',name='Owner access')).to_be_visible()
+    if width <= 760:
+        assert page.locator('.side').bounding_box()['height'] < 80
     page.get_by_label('Gateway owner code').fill('fixture-only')
     page.get_by_role('button',name='Open dashboard').click()
     expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
