@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -81,22 +82,33 @@ class ScheduleRecoveryTests(unittest.TestCase):
             self.assertIsNone(ledger.recent_proof_review('pending'))
             self.assertEqual(ledger.recent_proof_review('credited')[:2], ('verified', 150))
 
-    def test_artifact_restore_prefers_partial_run_and_skips_missing_artifact(self):
+    def test_artifact_restore_paginates_and_rejects_artifacts_from_another_workflow(self):
         script = Path(__file__).resolve().parents[1] / 'scripts/agent698/restore-mission-journal.sh'
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             fake_gh = root / 'gh'
             fake_gh.write_text('''#!/bin/bash
 case "$1 $2" in
-  "api "*"/workflows/mission-monitor.yml/runs?branch=main&status=completed&per_page=30")
-    printf '%s\\n' 333 222 111 ;;
-  "api "*"/runs/333/artifacts?name=mission-journal") ;;
-  "api "*"/runs/222/artifacts?name=mission-journal") printf '%s\\n' 456 ;;
-  "run download") printf '%s\\n' "$3" > "$9/journal.sqlite3" ;;
+  "api "*"/workflows/mission-monitor.yml") echo 45 ;;
+  "api "*"/actions/artifacts?name=mission-journal&per_page=100&page=1") cat "$RUNNER_TEMP/first.json" ;;
+  "api "*"/actions/artifacts?name=mission-journal&per_page=100&page=2") cat "$RUNNER_TEMP/second.json" ;;
+  "api "*"/runs/333") cat "$RUNNER_TEMP/untrusted.json" ;;
+  "api "*"/runs/222") cat "$RUNNER_TEMP/failed.json" ;;
+  "run download") echo "$3" > "$9/journal.sqlite3" ;;
   *) exit 9 ;;
 esac
 ''')
             fake_gh.chmod(0o700)
+            artifact = {'name': 'mission-journal', 'expired': False, 'size_in_bytes': 32}
+            run = {'workflow_id': 45, 'status': 'completed', 'head_branch': 'main', 'event': 'schedule',
+                   'head_repository': {'full_name': 'owner/repo'}}
+            for key, value in {
+                'first': {'total_count': 101, 'artifacts': [{**artifact, 'workflow_run': {'id': 333, 'head_branch': 'main'}}]},
+                'second': {'total_count': 101, 'artifacts': [{**artifact, 'workflow_run': {'id': 222, 'head_branch': 'main'}}]},
+                'untrusted': {**run, 'id': 333, 'workflow_id': 99, 'conclusion': 'success'},
+                'failed': {**run, 'id': 222, 'conclusion': 'failure'},
+            }.items():
+                (root / f'{key}.json').write_text(json.dumps(value))
             env = {**os.environ, 'PATH': f'{root}:{os.environ["PATH"]}', 'RUNNER_TEMP': str(root),
                    'GITHUB_REPOSITORY': 'owner/repo'}
             subprocess.run([shutil.which('bash'), str(script)], check=True, env=env)
