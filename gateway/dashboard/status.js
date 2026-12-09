@@ -101,14 +101,15 @@ function ops(snapshot) {
     return cell;
   }));
   list('slot-records',slots.toReversed().map(slot=>({title:ist(slot.nominal_at),state:slot.state,
-    text:slot.id ? `${slot.delayed ? 'Delayed · ' : ''}${slot.delay_minutes} min after nominal slot` :
+    text:slot.id ? `${slot.source==='fallback' ? 'Fallback · ' : ''}${slot.delayed ? 'Delayed · ' : ''}${slot.delay_minutes} min after its trigger` :
       slot.state==='before_activation' ? 'Workflow was not active yet' : 'No matching scheduled run in GitHub evidence',
     at:slot.created_at,url:slot.id ? runLink(slot.id) : null})),'GitHub run history is unavailable.');
   pairs('operations',[
     ['Last successful schedule',ist(heartbeat?.created_at)],['Next expected slot',ist(s?.next_nominal_at)],
     ['Portal profile sync',ist(snapshot.observed_at)],['Operations journal',human(snapshot.operation?.stage)] ]);
   pairs('schedule-detail',[
-    ['Next expected slot',ist(s?.next_nominal_at)],['Current slot',human(s?.current?.state)],
+    ['Next primary trigger',ist(s?.next_nominal_at)],['Current slot',human(s?.current?.state)],
+    ['Consecutive successful slots',number(s?.consecutive_successful_slots)],
     ['GitHub evidence',`${human(freshness.automation)} · ${ist(freshness.automation_checked_at)}`],
     ['Successful heartbeat',ist(heartbeat?.created_at)] ]);
   list('reconciliations',rows.concat(heartbeat ? [{title:'Scheduled job evidence',text:scheduleEvidence || 'Step details unavailable',
@@ -134,9 +135,10 @@ function missions(snapshot) {
     if (key==='pnp-ethpq') details='The scoped Portal feed can attest the current proof. The official individual contribution limit is unavailable through this feed.';
     if (key==='argue-fun' && p?.tx) {
       url=`https://basescan.org/tx/${p.tx}`;
-      const days=p.submitted_at ? Math.max(0,Math.floor((Date.now()-Date.parse(p.submitted_at))/86400000)) : null;
+      const verifiedTime=p.submitted_at || p.report_completed_at;
+      const hours=verifiedTime ? Math.max(0,Math.floor((Date.now()-Date.parse(verifiedTime))/3600000)) : null;
       text=[p.state==='pending_verification' ? `${amount(p.potential_glp)} pending Portal verification` : amount(p.credited_glp),
-        p.submitted_at ? `Submitted ${ist(p.submitted_at)} · ${days} days elapsed` : 'Portal submission date unavailable'].join(' · ');
+        verifiedTime ? `${p.submitted_at ? 'Portal submission' : 'Report workflow completed'} ${ist(verifiedTime)} · ${hours}h elapsed` : 'Submission evidence unavailable'].join(' · ');
     }
     if (!Object.hasOwn(names,key)) details='Discovered in the official catalog. Review eligibility and terms before any action.';
     return {title:label(key),state,text,url,details,at:snapshot.observed_at};
@@ -200,7 +202,7 @@ function render(snapshot) {
   list('workers',(workers?.candidates || []).filter(row=>Date.parse(row.deadline)>Date.now()).map(row=>({title:row.reference,
     state:row.identity_gate==='tap_unverified' ? 'TAP required' : row.worker_fee==='global_free_quota_exhausted' ? 'Free quota exhausted' : 'Terms review',
     text:`${tokenAmount(row.net_reward_base_units)} ${row.token} listed · closes ${ist(row.deadline)}`,
-    url:row.finalized_funding_tx ? `https://explore.tempo.xyz/tx/${row.finalized_funding_tx}` : 'https://taskmarket.dev/explorer'})),'No current opportunity snapshot.');
+    url:row.finalized_funding_tx ? `${row.chain===8453 ? 'https://basescan.org' : 'https://explore.tempo.xyz'}/tx/${row.finalized_funding_tx}` : 'https://taskmarket.dev/explorer'})),'No current opportunity snapshot.');
   activity=[...new Map([...history,...receipts,...researchRows,...summary].filter(row=>row.at).map(row=>[`${row.category}:${row.id || row.title}`,row])).values()]
     .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
   list('overview-activity',activity.slice(0,4),'No recent evidence.');

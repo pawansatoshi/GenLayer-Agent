@@ -26,3 +26,19 @@ Source: `GenLayer_Agent_698_Master_Prompt.txt`, reviewed through line 601. This 
 | 20 · Acceptance | Actual before/after captures and fixture regression coverage, review, CI, deployment and post-merge checks | Local acceptance complete; production before/after captures and deployment tracked below |
 | 21 · Delivery | Evidence, actual rewards/coverage, PRs, revisions, screenshots and precise blockers | Verification and remaining owner actions recorded here |
 | Competitive intelligence · Lines 567–599 | Official top contributors, accepted count, wallet-bound credits and denominators, study @banse, apply checker-friendly methods and measure outcomes | Top 10 matched and ranked across all five tracks; 59 unmatched excluded; scanner updated |
+
+## Follow-up milestones · 9 December 2026
+
+| Requirement | Verified milestone and remaining boundary |
+| --- | --- |
+| Account synchronization | Protected dashboard handoff verified. A schema-only authenticated diagnostic records field presence. Private reward history and current ranks require supported owner access. |
+| Research and formal verification | Reproduced the accepted 13,447-gas comparison on the official pinned checker in 54.77 s at 200,552 KiB peak RSS. Live thresholds were 11,847 for the coset and 22,960 for sumcheck. The local 9,501-gas candidate still lacks an official whole-program pass. |
+| Automation | Confirmed the provider-side gaps using the public REST workflow history. Added native :43 retry and per-hour journal deduplication. The 24-hour streak requires production results after rollout. |
+| Wizard | The 897-result evidence remains intact. Official activation is read-only, with live attempts gated by separate authorization. |
+| Argue.fun | The dashboard now shows elapsed time with official submission or report evidence. Settlement and support escalation are tracked independently. |
+| Taskmarket | Added official Base escrow verification and validated the current funded shortlist. The available funded bounty needs external publication and remains in review. |
+| Owner UX | Protected production shell verified. Authenticated section testing and physical Android Chrome/Brave remain owner/device-dependent. |
+| Privacy | Verified historical public patch reachability and recorded a non-destructive plan. |
+| Free-tier infrastructure | Checked 35 active Actions artifacts totaling 37,417 bytes. Owner-wide usage remains gated by the providers. |
+
+[Operational recovery evidence](operating-recovery.md) · [Privacy assessment](account-history-privacy.md)

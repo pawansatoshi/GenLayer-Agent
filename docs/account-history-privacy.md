@@ -1,0 +1,7 @@
+# Account-history exposure assessment
+
+An earlier public audit note quoted a historical score for the linked account. The current default-branch file omits that value. A read-only check confirmed the old audit patch is still public and the original merged commit remains reachable from the default branch. The affected patch concerned a historical score and a difference inferred from previously verified mission receipts. It contained no session material or wallet credential. Third-party clones, search indexing and downloads cannot be inventoried from repository metadata.
+
+The default-branch note now records only the limitation of the account API and the reconciled public mission sources. Keep any new owner account history outside public logs, PRs, screenshots and CI artifacts. Retain the affected commit and PR identifiers in the private incident record.
+
+A non-destructive first option is to retain the current public note and ask GitHub Support about eligible cached patch and indexed-copy removal for personal information. If the owner later authorizes repository history cleanup, first inventory protected refs, collaborators, forks and the evidence branch. Plan a controlled rewrite and coordinated clone refresh, then verify GitHub's publicly served commit and PR patches. History cleanup requires separate explicit owner approval. The current assessment made no repository-history change and sent no support request. [GitHub guidance](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)

@@ -51,6 +51,9 @@ class Ledger:
                   tx_hash TEXT PRIMARY KEY, verdict TEXT NOT NULL, credited_glp INTEGER,
                   checked_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS covered_hours (
+                  nominal_hour TEXT PRIMARY KEY, run_id TEXT NOT NULL
+                );
             ''')
 
     @contextmanager
@@ -112,7 +115,9 @@ class Ledger:
     def recent_proof_review(self, digest):
         with self.connection() as db:
             return db.execute('''SELECT verdict, credited_glp, checked_at FROM portal_proof_reviews WHERE tx_hash=?
-                AND checked_at >= strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now', '-1 day')''', (digest,)).fetchone()
+                AND checked_at >= strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now',
+                    CASE WHEN verdict='rejected' OR credited_glp>0 THEN '-1 day' ELSE '-45 minutes' END)''',
+                              (digest,)).fetchone()
 
     def record_proof_review(self, digest, verdict, credit):
         checked_at = now()
@@ -129,9 +134,10 @@ class Ledger:
             raise ValueError("Unexpected monitor trigger")
         rows = list(missions.values())
         executions = [row["execution"] for row in rows if "execution" in row]
+        failed_reads = sum(row["state"] == "read_failed" or row.get("portal_review") == "source_unavailable" for row in rows)
         with self.connection() as db:
             db.execute("INSERT OR IGNORE INTO monitor_runs VALUES (?,?,?,?,?,?,?,?,?)", (
-                run_id, trigger, now(), len(rows), sum(row["state"] == "read_failed" for row in rows),
+                run_id, trigger, now(), len(rows), failed_reads,
                 len(executions), executions.count("portal_acknowledged"), sum(row.get("prior_proof") is True for row in rows),
                 int(coordination_stage in {"confirmed", "expired_unused"}),
             ))
@@ -146,3 +152,13 @@ class Ledger:
         counters = ("runs", "mission_reads", "failed_reads", "report_checks", "acknowledged_reports", "prior_proof_blocks", "reconciled_locks")
         return {"by_trigger": {trigger: dict(zip(counters, values, strict=True)) for trigger, *values in runs},
                 "verified_transactions": transactions, "window_days": 90}
+
+    def covered_hour(self, nominal_hour):
+        with self.connection() as db:
+            row = db.execute("SELECT run_id FROM covered_hours WHERE nominal_hour=?", (nominal_hour,)).fetchone()
+        return row[0] if row else None
+
+    def cover_hour(self, nominal_hour, run_id):
+        with self.connection() as db:
+            db.execute("INSERT OR IGNORE INTO covered_hours VALUES (?,?)", (nominal_hour, run_id))
+            db.execute("DELETE FROM covered_hours WHERE nominal_hour < strftime('%Y-%m-%dT%H:%M:%S+00:00','now','-90 days')")

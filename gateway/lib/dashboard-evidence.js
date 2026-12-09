@@ -21,9 +21,11 @@ function partner(key, detail) {
   const credit = run?.status === 'verified' ? nonnegative(run.reward_glp) : null;
   const state = run?.status === 'verified' && !credit ? 'verified_without_credit' :
     {pending:'pending_verification', verified:'credited', rejected:'rejected'}[run?.status];
+  const submitted = timestamp(run?.created_at || run?.submitted_at);
   return {key, state:state || 'unavailable', credited_glp:credit,
-    potential_glp:nonnegative(detail.reward_glp), submitted_at:timestamp(run?.created_at || run?.submitted_at),
-    tx:key === 'argue-fun' ? proof : undefined};
+    potential_glp:nonnegative(detail.reward_glp), submitted_at:submitted,
+    ...(key === 'argue-fun' ? {tx:proof,
+      report_completed_at:'2026-12-07T06:18:32Z'} : {})};
 }
 
 function catalogSummary(profile, missions) {

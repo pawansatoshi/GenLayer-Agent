@@ -1,31 +1,15 @@
 {
-  "observed_at": "2026-12-09T04:38:46.220073+00:00",
+  "observed_at": "2026-12-09T05:55:16.106801+00:00",
   "candidates": [
     {
       "reference": "TSK-A6KDPV3S",
+      "chain": 8453,
       "token": "USDC",
       "net_reward_base_units": "5000000",
       "deadline": "2026-12-13T18:26:44+00:00",
       "identity_gate": "no_listed_requirement",
-      "worker_fee": "verify_at_entry"
-    },
-    {
-      "reference": "TSK-DZW5QED0",
-      "token": "OUSD",
-      "net_reward_base_units": "1000000",
-      "deadline": "2026-12-09T17:16:53+00:00",
-      "identity_gate": "tap_unverified",
       "worker_fee": "verify_at_entry",
-      "finalized_funding_tx": "0xb1c5ff0740e8a55a9ba46a7967c4af0bed45dece27a193a0a3e8785bdf69ad2f"
-    },
-    {
-      "reference": "TSK-493X525V",
-      "token": "OUSD",
-      "net_reward_base_units": "1000000",
-      "deadline": "2026-12-15T13:51:51+00:00",
-      "identity_gate": "no_listed_requirement",
-      "worker_fee": "global_free_quota_exhausted",
-      "finalized_funding_tx": "0x60cb201ca5fc43029c7d95e5d900aa7b2a0197c803f514859b054e861a481d92"
+      "finalized_funding_tx": "0xf33d07e44d8b50396f70fdc5b9f966f347ea94f5fef1dbf60aeec2668daaa229"
     }
   ]
 }

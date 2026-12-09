@@ -185,7 +185,7 @@ def argue(read=rpc, get=get_json):
 
 
 def argue_portal_review(read, ledger, observation):
-    """Read the already reported argument and reuse a successful lookup for one day."""
+    """Read the reported proof, with shorter caching while its credit is unsettled."""
     digest = ARGUE_PROOFS[0][0]
     if observation.state != "existing_proof_verified" or digest not in observation.evidence:
         return None
