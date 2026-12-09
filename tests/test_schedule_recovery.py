@@ -34,3 +34,31 @@ class ScheduleRecoveryTests(unittest.TestCase):
                 self.assertIn('already_covered', result.call_args.args[0])
                 coordination.assert_not_called()
                 collect.assert_not_called()
+
+    def test_retry_recovers_unavailable_coordinator_and_pending_proof(self):
+        for error in (True, False):
+            with self.subTest(coordinator_unavailable=error), tempfile.TemporaryDirectory() as temp:
+                journal = Path(temp) / 'journal.sqlite3'
+                hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+                args = ['monitor', 'observe', '--journal', str(journal), '--execute-reviewed-free']
+                env = {'GENLAYER_PORTAL_API_KEY': 'fixture', 'GITHUB_EVENT_NAME': 'schedule',
+                       'GITHUB_ACTIONS': 'true', 'GITHUB_RUN_ID': '111'}
+                row = {'state': 'settlement_verified', 'next': 'verify_existing_settlement_proof'}
+                incomplete = {**row, 'execution': 'reconcile_existing_operation'} if not error else row
+                with patch.dict(os.environ, env), patch.object(monitor, 'Coordinator') as coordination, \
+                        patch.object(monitor, 'collect', side_effect=[{'task': incomplete}, {'task': row}]), \
+                        patch('builtins.print'):
+                    request = coordination.return_value.request
+                    request.side_effect = [monitor.CoordinationError() if error else {'stage': 'idle'}, {'stage': 'idle'}]
+                    with patch('sys.argv', [*args, '--cron', '17 * * * *', '--scheduled-at',
+                                            hour.replace(minute=18).isoformat()]), self.assertRaisesRegex(
+                        SystemExit, 'reconciliation incomplete'
+                    ):
+                        monitor.main()
+                    self.assertIsNone(Ledger(journal).covered_hour(hour.isoformat()))
+                    with patch.dict(os.environ, {'GITHUB_RUN_ID': '222'}), patch(
+                        'sys.argv', [*args, '--cron', '43 * * * *', '--scheduled-at', hour.replace(minute=44).isoformat()]
+                    ):
+                        monitor.main()
+                    self.assertEqual(Ledger(journal).covered_hour(hour.isoformat()), '222')
+                    self.assertEqual([call.args for call in request.call_args_list], [('reconcile',), ('reconcile',)])

@@ -13,6 +13,7 @@ from .schedule import scheduled_hour
 from .sources import SourceError, portal, submit_existing_taskmarket
 
 PARTNERS = {"pnp-ethpq": research.status, "argue-fun": missions.argue, "taskmarket-internet-court": missions.taskmarket}
+RECONCILED_STAGES = {"idle", "confirmed", "expired_unused"}
 
 
 def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metrics=None):
@@ -26,7 +27,7 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
                 studio[key] = read(path)
             except SourceError:
                 studio[key] = {}
-    pending = bool(ledger.unresolved()) or bool(coordinator and coordinator.get("stage") not in {"idle", "confirmed", "expired_unused"})
+    pending = bool(ledger.unresolved()) or bool(coordinator and coordinator.get("stage") not in RECONCILED_STAGES)
     result = {}
     for key, flags in sorted(catalog.items()):
         prior_proof = key == planner.TASKMARKET and flags["done"]
@@ -102,24 +103,28 @@ def main():
                 coordinator = Coordinator().request("reconcile" if can_reconcile else "inspect")
             except CoordinationError:
                 coordinator = {"stage": "unavailable"}
+            stage = coordinator.get("stage")
             metrics = planner.history_metrics()
-            submit = (lambda: submit_existing_taskmarket(token)) if can_reconcile and coordinator.get("stage") == "idle" else None
+            submit = (lambda: submit_existing_taskmarket(token)) if can_reconcile and stage in RECONCILED_STAGES else None
             output = collect(lambda path: portal(token, path), journal, coordinator=coordinator, submit=submit, metrics=metrics)
-            covered = bool(output) and all(row["state"] != "read_failed" for row in output.values())
+            covered = bool(output) and stage in RECONCILED_STAGES and all(
+                row["state"] != "read_failed" and row["next"] != "reconcile_journal"
+                and row.get("execution") != "reconcile_existing_operation" for row in output.values()
+            )
             if os.environ.get("GITHUB_ACTIONS") == "true":
                 run_id = os.environ.get("GITHUB_RUN_ID")
-                journal.record_run(run_id, trigger, output, coordinator.get("stage"))
+                journal.record_run(run_id, trigger, output, stage)
                 if slot and covered:
                     journal.cover_hour(slot, run_id)
             output["_metrics"] = journal.metrics()
             output["_learning"] = {**metrics, "repeated_observations": sum(row.get("new_evidence") is False and row.get("state") != "read_failed" for row in output.values()),
-                                   "coordination_stage": coordinator.get("stage")}
+                                   "coordination_stage": stage}
             if trigger == "schedule":
                 output["_coverage"] = "verified" if slot and covered else "incomplete" if slot else "unattributable"
                 output["hour"] = slot
                 if slot and not covered:
                     print(json.dumps(output, sort_keys=True))
-                    raise SystemExit("Scheduled mission reads incomplete")
+                    raise SystemExit("Scheduled mission reconciliation incomplete")
         elif args.mode == "taskmarket":
             output = missions.taskmarket().__dict__
         elif args.mode == "argue":
