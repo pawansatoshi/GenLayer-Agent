@@ -91,9 +91,9 @@ function ops(snapshot) {
   if (heartbeat && trigger?.id!==heartbeat.id) rows.push({title:'Scheduled heartbeat',state:'success',at:heartbeat.created_at,
     text:scheduleEvidence || 'Scheduled run on main',url:runLink(heartbeat.id),category:'operation'});
   const slots=s?.slots || [];
-  $('coverage-count').textContent=s ? `${s.successful_slots_24h} / 24 successful` : 'Unavailable';
+  $('coverage-count').textContent=s ? `${s.successful_slots_24h} / ${s.expected_slots_24h ?? 24} expected successful` : 'Unavailable';
   $('slot-grid').replaceChildren(...slots.map(slot=>{
-    const symbol={success:'✓',failed:'×',missed:'–',in_progress:'…'}[slot.state] || '?';
+    const symbol={success:'✓',failed:'×',missed:'–',in_progress:'…',before_activation:'·'}[slot.state] || '?';
     const cell=el('li',symbol);
     cell.dataset.kind=meaning[slot.state] || '';
     cell.title=`${ist(slot.nominal_at)} · ${human(slot.state)}`;
@@ -101,7 +101,8 @@ function ops(snapshot) {
     return cell;
   }));
   list('slot-records',slots.toReversed().map(slot=>({title:ist(slot.nominal_at),state:slot.state,
-    text:slot.id ? `${slot.delayed ? 'Delayed · ' : ''}${slot.delay_minutes} min after nominal slot` : 'No matching scheduled run in GitHub evidence',
+    text:slot.id ? `${slot.delayed ? 'Delayed · ' : ''}${slot.delay_minutes} min after nominal slot` :
+      slot.state==='before_activation' ? 'Workflow was not active yet' : 'No matching scheduled run in GitHub evidence',
     at:slot.created_at,url:slot.id ? runLink(slot.id) : null})),'GitHub run history is unavailable.');
   pairs('operations',[
     ['Last successful schedule',ist(heartbeat?.created_at)],['Next expected slot',ist(s?.next_nominal_at)],
@@ -173,7 +174,7 @@ function render(snapshot) {
     ['Completed / open',`${number(counts.completed)} / ${number(counts.open)}`,'Eligible Portal catalog'],
     ['Community points',number(account.community_points),`Rank · ${number(account.community_rank)}`],
     ['Builder points',number(account.builder_points),`Contributions · ${number(account.contributions)}`],
-    ['Scheduled coverage',snapshot.schedule ? `${snapshot.schedule.successful_slots_24h} / 24` : 'Unavailable','Settled hourly slots'] ],true);
+    ['Scheduled coverage',snapshot.schedule ? `${snapshot.schedule.successful_slots_24h} / ${snapshot.schedule.expected_slots_24h ?? 24}` : 'Unavailable','Settled expected slots'] ],true);
   pairs('reward-metrics',[
     ['Season 2 account GLP',current,'Account scope unavailable through agent API'],['Verified mission history',paid,'Previously verified credits'],
     ['Recent Portal receipts',amount(rewards.credited_glp),'Identified, deduplicated receipts'],['Pending verification',pending,'Argue.fun proof'] ],true);

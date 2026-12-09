@@ -4,6 +4,8 @@ const HOUR = 3600000;
 const MINUTE = 17 * 60000;
 const GRACE = 30 * 60000;
 const DELAY = 15 * 60000;
+// GitHub's creation timestamp for mission-monitor.yml on the default branch.
+const MONITOR_CREATED = Date.parse('2026-12-08T09:39:04Z');
 const running = new Set(['queued','in_progress','waiting','requested','pending']);
 
 function summarize(rows, now = Date.now()) {
@@ -29,9 +31,13 @@ function summarize(rows, now = Date.now()) {
   }
   const slotRecord = (slot, empty) => ({nominal_at:new Date(slot*HOUR+MINUTE).toISOString(),
     ...(matched.get(slot) || {state:empty})});
-  const slots = Array.from({length:24},(_,index)=>slotRecord(cutoff-23+index,'missed'));
+  const slots = Array.from({length:24},(_,index)=>{
+    const slot=cutoff-23+index;
+    return slotRecord(slot,slot*HOUR+MINUTE < MONITOR_CREATED ? 'before_activation' : 'missed');
+  });
   return {last, last_success:heartbeat, next_nominal_at:new Date((latestSlot+1)*HOUR+MINUTE).toISOString(),
-    successful_slots_24h:slots.filter(row=>row.state==='success').length, slots,
+    successful_slots_24h:slots.filter(row=>row.state==='success').length,
+    expected_slots_24h:slots.filter(row=>row.state!=='before_activation').length, slots,
     current:latestSlot>cutoff ? slotRecord(latestSlot,'awaiting') : null};
 }
 

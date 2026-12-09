@@ -56,4 +56,5 @@ test('schedule counts delayed arrivals, in-progress runs and the open grace slot
   assert.equal(state.slots.at(-1).state,'in_progress');
   assert.equal(state.current.state,'awaiting');
   assert.equal(state.last_success.id,48198207482);
+  assert.ok(state.slots.some(row=>row.state==='before_activation'));
 });

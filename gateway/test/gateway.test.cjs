@@ -162,6 +162,7 @@ test('scheduled coverage ignores dispatches, failures and duplicate starts in a 
   assert.equal(snapshot.next_nominal_at,'2026-12-08T14:17:00.000Z');
   assert.equal(snapshot.successful_slots_24h,1);
   assert.equal(snapshot.slots.length,24);
-  assert.equal(snapshot.slots.filter(row=>row.state==='missed').length,22);
+  assert.equal(snapshot.expected_slots_24h,4);
+  assert.equal(snapshot.slots.filter(row=>row.state==='missed').length,2);
   assert.equal(snapshot.last_success.id,1);
 });
