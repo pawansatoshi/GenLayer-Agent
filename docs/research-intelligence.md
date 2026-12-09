@@ -30,3 +30,28 @@ The scanner now ranks the 11 current gated ratchet targets using local proof rea
 ## Paired radix-16 candidate evidence
 
 The local candidate targets `leanpcs-gf128-mulfield-coset8-evm`. Its 1,829-byte runtime has SHA-256 `bcae52114ea6e85ebaf9e406624f98738bb5b8c5b8a9895a5c99a11ab0be2c9b`. Solidity `0.8.37+commit.f401782d` rebuilt the artifact with the optimizer disabled and Prague EVM semantics. Measurement used the pinned interpreter and Foundry 1.7.1 Anvil. Five symbolic reference paths yielded 161,193 gas; three candidate paths yielded 9,501 gas. Both worst cases replayed on Anvil. The 10 valid and 12 behavior vectors and additional 326 differential cases matched. The 8,192-term algebraic certificate covers the carry-less kernel under its operand invariants. Full functional equivalence and hosted preflight remain open. [Pinned checker](https://github.com/MuncleUscles/pnp.fun/tree/b27b6f5b323fed09eb0d36649801bf469c33fced/ratchet)
+
+## Measured verification follow-up
+
+The [source certificate](../research/ethpq/coset_certificate.py) binds the exact source and runtime digests of the local candidate and the accepted PR 116 artifact. Their Yul callers share the same digest outside the paired kernel. The shared callers mask the first operand to 64 bits and place the second operand in word regions 64–127 and 192–255. The certificate derives the same 8,192 Boolean monomials from the previous `SIGNEXTEND` kernel and the replacement. It checks the 256-bit product boundary, radix-16 coefficients bounded by 15, disjoint digits and selection of parity bits. The compiler settings and artifact bytes were checked separately in the pinned local toolchain. The source certificate reports `official_evm_equivalence: false`. Submission still requires the official whole-program verdict. [Accepted artifact](https://github.com/MuncleUscles/pq-ratchets/blob/5356e45316584321031c8200816c1b1807dfbd34/research/artifacts/r-gf128-202612081527.json)
+
+Run the certificate with the original JSON files. It rejects a change to either artifact, compiler metadata or shared caller context.
+
+```sh
+python -B -O research/ethpq/coset_certificate.py pr116.json candidate-with-provenance.json
+```
+
+The independent control runs used the unmodified pinned official checker. PR 173 passed at 13,447 gas in 54.77 seconds and 200,552 KiB peak RSS. PR 104 passed at 4,294 gas in 22.50 seconds and 140,428 KiB peak RSS. The code for the 9,501-gas candidate reached the exact mixed bit-vector and integer fallback and exceeded its earlier 720-second limit. The observed memory trace plateaued around 334 MiB in an 8 GiB cgroup, so the evidence favors solver complexity. The public checker currently supplies no supported coset-specific partition. [Coset control](https://github.com/MuncleUscles/pq-ratchets/pull/173) · [Bit-unpack control](https://github.com/MuncleUscles/pq-ratchets/pull/104) · [Pinned checker](https://github.com/MuncleUscles/pnp.fun/tree/b27b6f5b323fed09eb0d36649801bf469c33fced/ratchet)
+
+The live wallet intake moved to client `ef268c9761e51bc69fbcb5df12be6fc15b4929bf`. Its changes relative to the measured revision leave the `ratchet/` source tree unchanged. Hosted verification and intake eligibility still follow the current upstream pin. [Official intake](https://github.com/MuncleUscles/pq-ratchets/blob/fe3dc1c46f3c303324bd593cf6eb173ea30008c1/.open-math/wallet-intake.json) · [Verifier comparison](https://github.com/MuncleUscles/pnp.fun/compare/b27b6f5b323fed09eb0d36649801bf469c33fced...ef268c9761e51bc69fbcb5df12be6fc15b4929bf)
+
+| Original experiment | Pinned corpus gas | Runtime bytes | Decision |
+| --- | ---: | ---: | --- |
+| Bitwise coset, 4 bits per iteration | 41,946 | 1,527 | Above the 11,847-gas cutoff |
+| Bitwise coset, 8 bits per iteration | 37,626 | 1,607 | Above cutoff |
+| Bitwise coset, 16 bits per iteration | 35,466 | 1,767 | Above cutoff |
+| Bitwise coset, 32 bits per iteration | 34,386 | 2,087 | Above cutoff and 2,048-byte cap |
+| Bitwise coset, fully unrolled | 26,124 | 2,444 | Above cutoff and byte cap |
+| Dilithium bit-unpack with 24 disjoint shift masks | 21,961 | 338 | Above the 2,844-gas cutoff |
+
+All five coset alternatives matched the 10 valid and 12 behavior vectors. The independent bit-unpack experiment matched 8 valid and 6 behavior vectors. The ineligible experiments stopped after concrete screening. Next-stage research should preserve a proof-friendly representation, share selections and intermediate reductions, and reserve formal runs for a current frontier candidate. [Coset target rules](https://github.com/MuncleUscles/pnp.fun/blob/b27b6f5b323fed09eb0d36649801bf469c33fced/ratchet/targets/leanpcs-gf128-mulfield-coset8-evm/target.json) · [Dilithium target rules](https://github.com/MuncleUscles/pnp.fun/blob/b27b6f5b323fed09eb0d36649801bf469c33fced/ratchet/targets/ethdilithium-bitunpack-evm/target.json)
