@@ -1,0 +1,5 @@
+{
+  "primary": "17 * * * *",
+  "fallback": "43 * * * *",
+  "max_arrival_delay_minutes": 30
+}
