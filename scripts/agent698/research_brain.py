@@ -46,7 +46,10 @@ def remaining(db):
 
 
 def pending_benchmark(db):
-    return db.execute("SELECT design,selected_by,reason FROM experiments WHERE state='benchmark_pending' ORDER BY design LIMIT 1").fetchone()
+    return db.execute("""
+        SELECT design,selected_by,reason FROM experiments
+        WHERE state='benchmark_pending' AND attempts<3 ORDER BY design LIMIT 1
+    """).fetchone()
 
 
 def reserve(db, day):
@@ -223,6 +226,10 @@ def finalize(db, directory):
             db.execute("UPDATE experiments SET state=?,results=? WHERE design=?",
                        ("benchmark_pending" if corpus["full_proof"] == "frontier_unavailable" else "verified",
                         json.dumps({**result["experiment"], "corpus": corpus}), result["plan"]["design"]))
+    if result.get("state") == "verified" and result.get("frontier") and not corpus_path.exists():
+        # A persistent compiler or runner failure cannot starve the remaining designs.
+        attempts = db.execute("SELECT attempts FROM experiments WHERE design=?", (result["plan"]["design"],)).fetchone()[0]
+        result["benchmark_retry_exhausted"] = attempts >= 3
     if result["state"] in {"exhausted", "duplicate", "deferred"}:
         latest = db.execute("""
             SELECT experiments.results,experiments.selected_by,experiments.reason FROM executions JOIN experiments USING(design)

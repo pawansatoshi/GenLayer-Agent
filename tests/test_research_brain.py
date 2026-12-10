@@ -113,3 +113,10 @@ class ResearchBrainTests(unittest.TestCase):
                 (base / "corpus.json").write_text(json.dumps({**corpus, "full_proof": "timed_out"}))
                 brain.finalize(db, base)
                 self.assertIsNone(brain.pending_benchmark(db))
+
+    def test_persistent_runner_failure_does_not_starve_other_designs(self):
+        with sqlite3.connect(":memory:") as db:
+            brain.initialize(db)
+            db.execute("UPDATE experiments SET state='benchmark_pending',attempts=3 WHERE design='r4-middle'")
+            self.assertIsNone(brain.pending_benchmark(db))
+            self.assertIn("r5", brain.remaining(db))
