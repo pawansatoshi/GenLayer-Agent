@@ -75,3 +75,48 @@ class ResearchBrainTests(unittest.TestCase):
             (base / "evidence.json").write_text(json.dumps(result))
             self.assertIn(".local.exhausted.r5.8192.1.", brain.finalize(db, base))
             self.assertEqual(db.execute("SELECT count(*) FROM executions").fetchone()[0], 169)
+
+    def test_finalized_frontier_validates_target_identity_and_computes_cutoff(self):
+        from scripts.agent698.research_frontier import TARGET, parse_ratchet
+
+        result = {"id": TARGET, "direction": "minimize", "best_metric": 11740, "min_step_delta": 1600,
+                  "best_record": "pr-244-658784fda6f2-9cd7711bc5b2"}
+        observed = parse_ratchet(result)
+        self.assertEqual((observed["scope"], observed["cutoff"], observed["upstream_pr"]), ("latest-final", 10140, 244))
+        for patch_values in ({"min_step_delta": 12000}, {"best_record": None}, {"id": "other"}):
+            with self.subTest(patch_values=patch_values), self.assertRaises(ValueError):
+                parse_ratchet({**result, **patch_values})
+
+    def test_retries_a_certified_design_when_the_finalized_frontier_recovers(self):
+        with tempfile.TemporaryDirectory() as path, sqlite3.connect(":memory:") as db:
+            base = Path(path)
+            args = SimpleNamespace(slot="hour:first", trigger="schedule", output=base, assets=base)
+            brain.initialize(db)
+            with patch.object(brain, "discovery", return_value={}), patch.object(
+                brain, "route", return_value=({"design": "r4-middle", "reason": "fewer_products"}, "local", "disabled")
+            ) as planner:
+                original = brain.execute(db, args, "2026-12-10", "")
+                (base / "evidence.json").write_text(json.dumps(original))
+                corpus = {"scope": "pinned_official_corpus", "candidate_gas": 9456,
+                          "runtime_bytes": 1824, "full_proof": "frontier_unavailable"}
+                (base / "corpus.json").write_text(json.dumps(corpus))
+                brain.finalize(db, base)
+                self.assertEqual(brain.pending_benchmark(db)[0], "r4-middle")
+                args.slot = "hour:deferred"
+                self.assertEqual(brain.execute(db, args, "2026-12-10", "")["state"], "deferred")
+                (base / "frontier.json").write_text('{"best_gas":11740,"min_step_delta":1600,"cutoff":10140,"upstream_pr":244}')
+                args.slot = "hour:recovered"
+                recovered = brain.execute(db, args, "2026-12-10", "")
+                self.assertEqual((recovered["plan"]["design"], recovered["engine"]), ("r4-middle", "local"))
+                self.assertEqual(planner.call_count, 1)
+                (base / "evidence.json").write_text(json.dumps(recovered))
+                (base / "corpus.json").write_text(json.dumps({**corpus, "full_proof": "timed_out"}))
+                brain.finalize(db, base)
+                self.assertIsNone(brain.pending_benchmark(db))
+
+    def test_persistent_runner_failure_does_not_starve_other_designs(self):
+        with sqlite3.connect(":memory:") as db:
+            brain.initialize(db)
+            db.execute("UPDATE experiments SET state='benchmark_pending',attempts=3 WHERE design='r4-middle'")
+            self.assertIsNone(brain.pending_benchmark(db))
+            self.assertIn("r5", brain.remaining(db))

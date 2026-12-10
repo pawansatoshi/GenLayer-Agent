@@ -8,8 +8,6 @@ from pathlib import Path
 from ratchet import evm_gas, evm_miter  # Provided by the pinned protocol mount.
 
 TARGET = "leanpcs-gf128-mulfield-coset8-evm"
-ACCEPTED_SNAPSHOT_GAS = 13447
-NEXT_SNAPSHOT_CUTOFF = 11847
 
 
 def main():
@@ -25,9 +23,12 @@ def main():
     with evm_gas.Anvil(evm_gas.binary_path()) as anvil:
         reference, gas = evm_miter.measure_gas(config, code, anvil)
     byte_limit = config["target"]["max_codesize"]
-    proof = "screened_out"
+    frontier_path = inputs / "frontier.json"
+    frontier = json.loads(frontier_path.read_text()) if frontier_path.exists() else None
+    cutoff = frontier["cutoff"] if frontier and frontier.get("scope") == "latest-final" and frontier.get("target") == TARGET else None
+    proof = "screened_out" if cutoff is not None else "frontier_unavailable"
     official_metric = None
-    if gas <= NEXT_SNAPSHOT_CUTOFF and len(code) <= byte_limit:
+    if cutoff is not None and gas <= cutoff and len(code) <= byte_limit:
         # The benchmark container supplies an isolated private tmpfs.
         document = Path("/tmp/candidate.json")  # nosec B108
         document.write_text(json.dumps({**artifact, "source": source, "bytecode": "0x" + code.hex()}))
@@ -45,7 +46,7 @@ def main():
     print(json.dumps({"scope": "pinned_official_corpus", "reference_gas": reference, "candidate_gas": gas,
                       "runtime_bytes": len(code), "valid_vectors": len(config["valid"]),
                       "behavior_vectors": len(config["behavior"]), "full_proof": proof,
-                      "accepted_snapshot_gas": ACCEPTED_SNAPSHOT_GAS, "snapshot_cutoff": NEXT_SNAPSHOT_CUTOFF,
+                      "frontier_gas": frontier["best_gas"] if cutoff is not None else None, "frontier_cutoff": cutoff,
                       "target_byte_limit": byte_limit, "official_worst_case_gas": official_metric}))
 
 

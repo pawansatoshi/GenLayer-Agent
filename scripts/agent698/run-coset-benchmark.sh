@@ -6,6 +6,9 @@ evidence="$RUNNER_TEMP/research-evidence"
 image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
 mkdir -m 755 "$package"
 install -m 644 "$evidence/candidate.yul" "$package/candidate.yul"
+if [[ -f "$evidence/frontier.json" ]]; then
+  install -m 644 "$evidence/frontier.json" "$package/frontier.json"
+fi
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 25 \
   'https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/5356e45316584321031c8200816c1b1807dfbd34/research/artifacts/r-gf128-202612081527.json' \
   --output "$package/baseline.json"

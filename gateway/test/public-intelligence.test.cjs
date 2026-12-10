@@ -34,3 +34,13 @@ test('retains an attributed result when the research queue is exhausted',async()
   assert.equal(data.latest.state,'exhausted');
   assert.equal(data.last_verified.design,'r4-bottom');
 });
+
+test('reports the finalized competitive cutoff and refuses malformed frontier evidence',()=>{
+  const version2 = {...artifact,name:artifact.name.replace('-v1','-v2')+'.11740.1600.244.4.fewer_products'};
+  const evidence=readMarker(run,[version2]);
+  assert.deepEqual(evidence.frontier,{best_gas:11740,cutoff:10140,upstream_pr:244});
+  assert.equal(evidence.remaining_designs,4);
+  assert.equal(evidence.decision_reason,'fewer_products');
+  assert.equal(readMarker(run,[{...version2,name:version2.name.replace('.1600.244','.15000.244')}]),null);
+  assert.equal(readMarker(run,[{...version2,name:version2.name.replace('.11740.1600.244','.0.0.0')}]).frontier,null);
+});

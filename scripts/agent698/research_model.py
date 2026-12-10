@@ -84,14 +84,22 @@ def validated_response(reply, candidates):
     return value
 
 
-def choose(model, candidates, send, *, cloud=False):
+def choose(model, candidates, send, *, cloud=False, frontier=None, measured=()):
+    competition = (
+        f"The latest-final accepted program costs {frontier['best_gas']} gas; the next cutoff is {frontier['cutoff']}. "
+        if frontier else "Live accepted gas is unavailable. "
+    )
+    previous = "Verified corpus comparisons: " + ", ".join(measured) + ". " if measured else ""
+    prompt = (
+        "Choose one untested design. 4-bit digits use 16 word products and add four masked bit corrections. "
+        "5-bit digits use 25 products, 6-bit digits use 36, and 7-bit digits use 49. Smaller digits leave "
+        f"less carry margin. {competition}Official whole-program equivalence is required. {previous}"
+        f"Choose the most informative next proof-first experiment from {', '.join(candidates)}. "
+        "Give one reason using the schema."
+    )
     messages = [
         {"role": "system", "content": "You rank experiments for a carry-less EVM multiplication kernel. Output only the required JSON."},
-        {"role": "user", "content": "Choose one untested design. 4-bit digits use 16 word products and adds four masked bit "
-         "corrections. 5-bit digits use 25 products, 6-bit digits use 36, and 7-bit digits use 49. Smaller radix leaves "
-         "less carry margin. The accepted full program costs 13,447 gas, and gas cannot qualify without "
-         "official whole-program equivalence. Choose the most informative next proof-first experiment from "
-         f"{', '.join(candidates)}. Give one reason using the schema."},
+        {"role": "user", "content": prompt},
     ]
     response = {"type": "json_schema", "json_schema": {"name": "research_plan", "strict": True, "schema": proposal_schema(candidates)}}
     payload = {"model": model, "messages": messages, "response_format": response, "max_tokens": 96, "temperature": 0}

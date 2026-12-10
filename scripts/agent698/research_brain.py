@@ -45,6 +45,13 @@ def remaining(db):
             if row[0] in coset_experiment.DESIGNS]
 
 
+def pending_benchmark(db):
+    return db.execute("""
+        SELECT design,selected_by,reason FROM experiments
+        WHERE state='benchmark_pending' AND attempts<3 ORDER BY design LIMIT 1
+    """).fetchone()
+
+
 def reserve(db, day):
     with db:
         row = db.execute("""
@@ -55,7 +62,12 @@ def reserve(db, day):
     return bool(row)
 
 
-def route(db, day, candidates, directory, token, events, send=research_model.request):
+def route(db, day, candidates, directory, token, events, send=research_model.request, *, frontier=None):
+    measured = []
+    for design, details in db.execute("SELECT design,results FROM experiments WHERE state='verified' ORDER BY design"):
+        corpus = json.loads(details).get("corpus", {})
+        if design in coset_experiment.DESIGNS and type(corpus.get("candidate_gas")) is int:
+            measured.append(f"{design} {corpus['candidate_gas']} corpus gas")
     router = "disabled"
     if token:
         try:
@@ -68,7 +80,7 @@ def route(db, day, candidates, directory, token, events, send=research_model.req
                 break
             try:
                 plan = research_model.choose(model, candidates, lambda payload: send(
-                    research_model.OPENROUTER + "chat/completions", payload, token), cloud=True)
+                    research_model.OPENROUTER + "chat/completions", payload, token), cloud=True, frontier=frontier, measured=measured)
                 events.append({"provider": "openrouter", "model": model, "state": "selected"})
                 return plan, MODEL_CODES[model], router
             except research_model.Unavailable as error:
@@ -77,7 +89,7 @@ def route(db, day, candidates, directory, token, events, send=research_model.req
                     break
     try:
         with research_model.local_server(directory) as local:
-            plan = research_model.choose(research_model.LOCAL, candidates, local)
+            plan = research_model.choose(research_model.LOCAL, candidates, local, frontier=frontier, measured=measured)
         events.append({"provider": "local_cpu", "model": research_model.LOCAL, "state": "selected"})
         return plan, "local", router
     except (OSError, research_model.Unavailable) as error:
@@ -116,18 +128,24 @@ def execute(db, args, day, token):
     output = {"schema": 1, "agent": 698, "slot": args.slot, "trigger": args.trigger,
               "observed_at": datetime.now(UTC).isoformat(), "observations": observations,
               "model_events": events, "router": "disabled" if not token else "unprobed"}
+    frontier_path = args.output / "frontier.json"
+    if frontier_path.exists():
+        output["frontier"] = json.loads(frontier_path.read_text())
     with db:
         new = db.execute("INSERT OR IGNORE INTO executions VALUES (?,NULL,'started')", (args.slot,)).rowcount
     previous = db.execute("SELECT design,state FROM executions WHERE slot=?", (args.slot,)).fetchone()
     if not new and previous[1] in {"verified", "exhausted", "failed"}:
         output.update(state="duplicate", engine="none")
     else:
+        pending = pending_benchmark(db)
         # Resume an assigned experiment after interruption without making another model call.
         if previous[0]:
             selected = db.execute("SELECT selected_by,reason,attempts FROM experiments WHERE design=?", (previous[0],)).fetchone()
             proposed, engine = {"design": previous[0], "reason": selected[1]}, selected[0]
+        elif pending:
+            proposed, engine = ({"design": pending[0], "reason": pending[2]}, pending[1]) if output.get("frontier") else (None, "none")
         elif candidates := remaining(db):
-            proposed, engine, router = route(db, day, candidates, args.assets, token, events)
+            proposed, engine, router = route(db, day, candidates, args.assets, token, events, frontier=output.get("frontier"))
             output["router"] = router
             with db:
                 db.execute("UPDATE executions SET design=? WHERE slot=?", (proposed["design"], args.slot))
@@ -139,6 +157,7 @@ def execute(db, args, day, token):
         if proposed:
             design = proposed["design"]
             with db:
+                db.execute("UPDATE executions SET design=? WHERE slot=?", (design, args.slot))
                 db.execute("UPDATE experiments SET attempts=attempts+1 WHERE design=?", (design,))
             try:
                 result, source = coset_experiment.experiment(design)
@@ -148,10 +167,10 @@ def execute(db, args, day, token):
                 output.update(state="failed", engine=engine, plan=proposed)
             with db:
                 db.execute("UPDATE experiments SET state=?,results=? WHERE design=?",
-                           (output["state"] if output["state"] == "verified" else "queued",
+                           ("benchmark_pending" if output["state"] == "verified" else "queued",
                             json.dumps(output.get("experiment")), design))
         else:
-            output.update(state="exhausted", engine="none")
+            output.update(state="deferred" if pending else "exhausted", engine="none")
         with db:
             db.execute("UPDATE executions SET state=? WHERE slot=?", (output["state"], args.slot))
     with db:
@@ -161,7 +180,7 @@ def execute(db, args, day, token):
             WHERE slot NOT IN (SELECT slot FROM executions ORDER BY rowid DESC LIMIT 168)
               AND slot NOT IN (SELECT slot FROM executions WHERE state='verified' ORDER BY rowid DESC LIMIT 1)
         """)
-    output["verified_designs"] = db.execute("SELECT count(*) FROM experiments WHERE state='verified'").fetchone()[0]
+    output["verified_designs"] = db.execute("SELECT count(*) FROM experiments WHERE state IN ('verified','benchmark_pending')").fetchone()[0]
     output["remaining_designs"] = len(remaining(db))
     row = db.execute("SELECT attempts FROM quota WHERE day=?", (day,)).fetchone()
     output["cloud_attempts_today"] = row[0] if row else 0
@@ -173,16 +192,21 @@ def marker(result):
     experiment = result.get("experiment", {})
     corpus = result.get("corpus", {})
     engine = result["engine"]
+    reason = (result.get("plan") or {}).get("reason", "none")
     if retained := result.get("retained_certificate"):
         experiment = retained["result"]
         corpus = experiment.get("corpus", {})
         engine = retained["engine"]
+        reason = retained.get("reason") or "none"
     design = experiment.get("design", "none")
     observed = sum(row["state"] == "observed" for row in result["observations"].values())
+    frontier = result.get("frontier", {})
     return ".".join(str(part) for part in (
-        "intelligence-v1", engine, result["state"], design, experiment.get("monomials", 0),
+        "intelligence-v2", engine, result["state"], design, experiment.get("monomials", 0),
         result["verified_designs"], observed, result["cloud_attempts_today"], result["router"],
         corpus.get("candidate_gas", 0), corpus.get("runtime_bytes", 0), corpus.get("full_proof", "unmeasured"),
+        frontier.get("best_gas", 0), frontier.get("min_step_delta", 0), frontier.get("upstream_pr", 0),
+        result["remaining_designs"], reason,
     ))
 
 
@@ -195,19 +219,25 @@ def finalize(db, directory):
         if (corpus.get("scope") != "pinned_official_corpus"
                 or not all(type(corpus.get(key)) is int and 0 < corpus[key] < 1_000_000
                            for key in ("candidate_gas", "runtime_bytes"))
-                or corpus.get("full_proof") not in {"passed", "timed_out", "failed", "screened_out"}):
+                or corpus.get("full_proof") not in {"passed", "timed_out", "failed", "screened_out", "frontier_unavailable"}):
             raise ValueError("Official corpus summary has an unexpected shape")
         result["corpus"] = corpus
         with db:
-            db.execute("UPDATE experiments SET results=? WHERE design=?",
-                       (json.dumps({**result["experiment"], "corpus": corpus}), result["plan"]["design"]))
-    if result["state"] in {"exhausted", "duplicate"}:
+            db.execute("UPDATE experiments SET state=?,results=? WHERE design=?",
+                       ("benchmark_pending" if corpus["full_proof"] == "frontier_unavailable" else "verified",
+                        json.dumps({**result["experiment"], "corpus": corpus}), result["plan"]["design"]))
+    if result.get("state") == "verified" and result.get("frontier") and not corpus_path.exists():
+        # A persistent compiler or runner failure cannot starve the remaining designs.
+        attempts = db.execute("SELECT attempts FROM experiments WHERE design=?", (result["plan"]["design"],)).fetchone()[0]
+        result["benchmark_retry_exhausted"] = attempts >= 3
+    if result["state"] in {"exhausted", "duplicate", "deferred"}:
         latest = db.execute("""
-            SELECT experiments.results,experiments.selected_by FROM executions JOIN experiments USING(design)
-            WHERE executions.state='verified' AND experiments.state='verified' ORDER BY executions.rowid DESC LIMIT 1
+            SELECT experiments.results,experiments.selected_by,experiments.reason FROM executions JOIN experiments USING(design)
+            WHERE executions.state='verified' AND experiments.state IN ('verified','benchmark_pending')
+            ORDER BY executions.rowid DESC LIMIT 1
         """).fetchone()
         if latest:
-            result["retained_certificate"] = {"result": json.loads(latest[0]), "engine": latest[1]}
+            result["retained_certificate"] = {"result": json.loads(latest[0]), "engine": latest[1], "reason": latest[2]}
     path.write_text(json.dumps(result, indent=2) + "\n")
     return marker(result)
 
@@ -224,7 +254,7 @@ def main():
     with closing(sqlite3.connect(args.db)) as db:
         initialize(db)
         if args.mode == "needs-model":
-            print("yes" if remaining(db) else "no")
+            print("yes" if not pending_benchmark(db) and remaining(db) else "no")
             return
         if args.mode == "finalize" and args.output:
             print(finalize(db, args.output))
