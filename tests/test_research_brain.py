@@ -142,3 +142,23 @@ class ResearchBrainTests(unittest.TestCase):
             saved = db.execute("SELECT results FROM experiments WHERE design='r4-bottom'").fetchone()[0]
             self.assertEqual(json.loads(saved)["corpus"], corpus)
             self.assertIsNone(brain.pending_benchmark(db))
+
+    def test_restores_verified_work_missing_from_the_newest_checkpoint(self):
+        with tempfile.TemporaryDirectory() as path, sqlite3.connect(":memory:") as latest:
+            previous = Path(path) / "previous.db"
+            brain.initialize(latest)
+            latest.execute("UPDATE experiments SET state='verified',selected_by='local',results=? WHERE design='r5'",
+                           (json.dumps({"design": "r5", "monomials": 8192}),))
+            latest.execute("INSERT INTO executions VALUES ('hour:new','r5','verified')")
+            with sqlite3.connect(previous) as older:
+                brain.initialize(older)
+                result = {"design": "r6", "monomials": 8192, "corpus": {"candidate_gas": 11220}}
+                older.execute("UPDATE experiments SET state='verified',selected_by='local',results=? WHERE design='r6'",
+                              (json.dumps(result),))
+                older.execute("INSERT INTO executions VALUES ('hour:old','r6','verified')")
+                brain.reserve(older, "2026-12-10")
+            self.assertEqual(brain.recover_history(latest, previous), 1)
+            self.assertEqual(brain.recover_history(latest, previous), 0)
+            self.assertEqual(latest.execute("SELECT slot FROM executions ORDER BY rowid DESC LIMIT 1").fetchone()[0], "hour:new")
+            self.assertEqual(json.loads(latest.execute("SELECT results FROM experiments WHERE design='r6'").fetchone()[0]), result)
+            self.assertFalse(brain.reserve(latest, "2026-12-10"))

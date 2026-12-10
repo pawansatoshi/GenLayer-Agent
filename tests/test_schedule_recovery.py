@@ -94,6 +94,7 @@ case "$1 $2" in
   "api "*"/actions/artifacts?name=mission-journal&per_page=100&page=2") cat "$RUNNER_TEMP/second.json" ;;
   "api "*"/runs/333") cat "$RUNNER_TEMP/untrusted.json" ;;
   "api "*"/runs/222") cat "$RUNNER_TEMP/failed.json" ;;
+  "api "*"/runs/111") cat "$RUNNER_TEMP/older.json" ;;
   "run download") echo "$3" > "$9/journal.sqlite3" ;;
   *) exit 9 ;;
 esac
@@ -103,10 +104,16 @@ esac
             run = {'workflow_id': 45, 'status': 'completed', 'head_branch': 'main', 'event': 'schedule',
                    'head_repository': {'full_name': 'owner/repo'}}
             for key, value in {
-                'first': {'total_count': 101, 'artifacts': [{**artifact, 'workflow_run': {'id': 333, 'head_branch': 'main'}}]},
-                'second': {'total_count': 101, 'artifacts': [{**artifact, 'workflow_run': {'id': 222, 'head_branch': 'main'}}]},
+                'first': {'total_count': 101, 'artifacts': [
+                    {**artifact, 'created_at': '2026-12-10T05:00:00Z', 'workflow_run': {'id': 333, 'head_branch': 'main'}},
+                    {**artifact, 'created_at': '2026-12-10T03:00:00Z', 'workflow_run': {'id': 111, 'head_branch': 'main'}},
+                ]},
+                'second': {'total_count': 101, 'artifacts': [
+                    {**artifact, 'created_at': '2026-12-10T04:00:00Z', 'workflow_run': {'id': 222, 'head_branch': 'main'}},
+                ]},
                 'untrusted': {**run, 'id': 333, 'workflow_id': 99, 'conclusion': 'success'},
                 'failed': {**run, 'id': 222, 'conclusion': 'failure'},
+                'older': {**run, 'id': 111, 'conclusion': 'success'},
             }.items():
                 (root / f'{key}.json').write_text(json.dumps(value))
             env = {**os.environ, 'PATH': f'{root}:{os.environ["PATH"]}', 'RUNNER_TEMP': str(root),
