@@ -120,3 +120,25 @@ class ResearchBrainTests(unittest.TestCase):
             db.execute("UPDATE experiments SET state='benchmark_pending',attempts=3 WHERE design='r4-middle'")
             self.assertIsNone(brain.pending_benchmark(db))
             self.assertIn("r5", brain.remaining(db))
+
+    def test_runner_failure_preserves_the_previous_measured_corpus(self):
+        with tempfile.TemporaryDirectory() as path, sqlite3.connect(":memory:") as db:
+            base = Path(path)
+            args = SimpleNamespace(slot="hour:retry", trigger="schedule", output=base, assets=base)
+            brain.initialize(db)
+            corpus = {"scope": "pinned_official_corpus", "candidate_gas": 9456, "runtime_bytes": 1824,
+                      "full_proof": "frontier_unavailable"}
+            db.execute("""
+                UPDATE experiments SET state='benchmark_pending',attempts=2,selected_by='local',reason='fewer_products',results=?
+                WHERE design='r4-bottom'
+            """, (json.dumps({"design": "r4-bottom", "monomials": 8192, "corpus": corpus}),))
+            (base / "frontier.json").write_text('{"best_gas":11740,"min_step_delta":1600,"cutoff":10140,"upstream_pr":244}')
+            with patch.object(brain, "discovery", return_value={}), patch.object(brain, "route") as router:
+                result = brain.execute(db, args, "2026-12-10", "")
+                router.assert_not_called()
+            (base / "evidence.json").write_text(json.dumps(result))
+            self.assertIn(".0.0.unmeasured.", brain.finalize(db, base))
+            self.assertTrue(json.loads((base / "evidence.json").read_text())["benchmark_retry_exhausted"])
+            saved = db.execute("SELECT results FROM experiments WHERE design='r4-bottom'").fetchone()[0]
+            self.assertEqual(json.loads(saved)["corpus"], corpus)
+            self.assertIsNone(brain.pending_benchmark(db))

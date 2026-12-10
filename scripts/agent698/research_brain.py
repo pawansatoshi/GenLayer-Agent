@@ -166,9 +166,14 @@ def execute(db, args, day, token):
             except ValueError:
                 output.update(state="failed", engine=engine, plan=proposed)
             with db:
-                db.execute("UPDATE experiments SET state=?,results=? WHERE design=?",
-                           ("benchmark_pending" if output["state"] == "verified" else "queued",
-                            json.dumps(output.get("experiment")), design))
+                if output["state"] == "verified":
+                    saved = db.execute("SELECT results FROM experiments WHERE design=?", (design,)).fetchone()[0]
+                    previous_result = json.loads(saved or "null") or {}
+                    checkpoint = {**previous_result, **output["experiment"]}
+                    db.execute("UPDATE experiments SET state='benchmark_pending',results=? WHERE design=?",
+                               (json.dumps(checkpoint), design))
+                else:
+                    db.execute("UPDATE experiments SET state='queued' WHERE design=?", (design,))
         else:
             output.update(state="deferred" if pending else "exhausted", engine="none")
         with db:
