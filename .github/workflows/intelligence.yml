@@ -32,7 +32,11 @@ jobs:
       - name: Restore research checkpoint
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/agent698/restore-mission-journal.sh research
+        run: |
+          bash scripts/agent698/restore-mission-journal.sh research
+          directory="$RUNNER_TEMP/research-state"
+          python3 -B -m scripts.agent698.research_brain recover --db "$directory/research.sqlite3" \
+            --previous "$directory/previous/research.sqlite3"
       - name: Identify bounded work
         id: work
         shell: bash

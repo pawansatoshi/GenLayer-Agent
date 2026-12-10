@@ -120,3 +120,45 @@ class ResearchBrainTests(unittest.TestCase):
             db.execute("UPDATE experiments SET state='benchmark_pending',attempts=3 WHERE design='r4-middle'")
             self.assertIsNone(brain.pending_benchmark(db))
             self.assertIn("r5", brain.remaining(db))
+
+    def test_runner_failure_preserves_the_previous_measured_corpus(self):
+        with tempfile.TemporaryDirectory() as path, sqlite3.connect(":memory:") as db:
+            base = Path(path)
+            args = SimpleNamespace(slot="hour:retry", trigger="schedule", output=base, assets=base)
+            brain.initialize(db)
+            corpus = {"scope": "pinned_official_corpus", "candidate_gas": 9456, "runtime_bytes": 1824,
+                      "full_proof": "frontier_unavailable"}
+            db.execute("""
+                UPDATE experiments SET state='benchmark_pending',attempts=2,selected_by='local',reason='fewer_products',results=?
+                WHERE design='r4-bottom'
+            """, (json.dumps({"design": "r4-bottom", "monomials": 8192, "corpus": corpus}),))
+            (base / "frontier.json").write_text('{"best_gas":11740,"min_step_delta":1600,"cutoff":10140,"upstream_pr":244}')
+            with patch.object(brain, "discovery", return_value={}), patch.object(brain, "route") as router:
+                result = brain.execute(db, args, "2026-12-10", "")
+                router.assert_not_called()
+            (base / "evidence.json").write_text(json.dumps(result))
+            self.assertIn(".0.0.unmeasured.", brain.finalize(db, base))
+            self.assertTrue(json.loads((base / "evidence.json").read_text())["benchmark_retry_exhausted"])
+            saved = db.execute("SELECT results FROM experiments WHERE design='r4-bottom'").fetchone()[0]
+            self.assertEqual(json.loads(saved)["corpus"], corpus)
+            self.assertIsNone(brain.pending_benchmark(db))
+
+    def test_restores_verified_work_missing_from_the_newest_checkpoint(self):
+        with tempfile.TemporaryDirectory() as path, sqlite3.connect(":memory:") as latest:
+            previous = Path(path) / "previous.db"
+            brain.initialize(latest)
+            latest.execute("UPDATE experiments SET state='verified',selected_by='local',results=? WHERE design='r5'",
+                           (json.dumps({"design": "r5", "monomials": 8192}),))
+            latest.execute("INSERT INTO executions VALUES ('hour:new','r5','verified')")
+            with sqlite3.connect(previous) as older:
+                brain.initialize(older)
+                result = {"design": "r6", "monomials": 8192, "corpus": {"candidate_gas": 11220}}
+                older.execute("UPDATE experiments SET state='verified',selected_by='local',results=? WHERE design='r6'",
+                              (json.dumps(result),))
+                older.execute("INSERT INTO executions VALUES ('hour:old','r6','verified')")
+                brain.reserve(older, "2026-12-10")
+            self.assertEqual(brain.recover_history(latest, previous), 1)
+            self.assertEqual(brain.recover_history(latest, previous), 0)
+            self.assertEqual(latest.execute("SELECT slot FROM executions ORDER BY rowid DESC LIMIT 1").fetchone()[0], "hour:new")
+            self.assertEqual(json.loads(latest.execute("SELECT results FROM experiments WHERE design='r6'").fetchone()[0]), result)
+            self.assertFalse(brain.reserve(latest, "2026-12-10"))

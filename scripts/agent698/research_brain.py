@@ -62,6 +62,33 @@ def reserve(db, day):
     return bool(row)
 
 
+def recover_history(db, previous):
+    if not previous.is_file():
+        return 0
+    with closing(sqlite3.connect(previous.resolve().as_uri() + "?mode=ro", uri=True)) as older, db:
+        recovered = 0
+        for design, engine, reason, state, attempts, result in older.execute(
+            "SELECT design,selected_by,reason,state,attempts,results FROM experiments"
+        ):
+            if design not in coset_experiment.DESIGNS or state not in {"verified", "benchmark_pending"} or not result:
+                continue
+            recovered += db.execute("""
+                UPDATE experiments SET selected_by=?,reason=?,state=?,attempts=?,results=?
+                WHERE design=? AND state='queued'
+            """, (engine, reason, state, attempts, result, design)).rowcount
+        rowid = db.execute("SELECT coalesce(min(rowid),0) FROM executions").fetchone()[0]
+        for offset, (slot, design, state) in enumerate(
+            older.execute("SELECT slot,design,state FROM executions ORDER BY rowid DESC"), start=1
+        ):
+            db.execute("INSERT OR IGNORE INTO executions(rowid,slot,design,state) VALUES (?,?,?,?)",
+                       (rowid - offset, slot, design, state))
+        for day, attempts in older.execute("SELECT day,attempts FROM quota"):
+            maximum = DAILY_CLOUD_LIMIT if recovered and attempts else attempts
+            db.execute("INSERT INTO quota VALUES (?,?) ON CONFLICT(day) DO UPDATE SET attempts=max(attempts,excluded.attempts)",
+                       (day, maximum))
+    return recovered
+
+
 def route(db, day, candidates, directory, token, events, send=research_model.request, *, frontier=None):
     measured = []
     for design, details in db.execute("SELECT design,results FROM experiments WHERE state='verified' ORDER BY design"):
@@ -166,9 +193,14 @@ def execute(db, args, day, token):
             except ValueError:
                 output.update(state="failed", engine=engine, plan=proposed)
             with db:
-                db.execute("UPDATE experiments SET state=?,results=? WHERE design=?",
-                           ("benchmark_pending" if output["state"] == "verified" else "queued",
-                            json.dumps(output.get("experiment")), design))
+                if output["state"] == "verified":
+                    saved = db.execute("SELECT results FROM experiments WHERE design=?", (design,)).fetchone()[0]
+                    previous_result = json.loads(saved or "null") or {}
+                    checkpoint = {**previous_result, **output["experiment"]}
+                    db.execute("UPDATE experiments SET state='benchmark_pending',results=? WHERE design=?",
+                               (json.dumps(checkpoint), design))
+                else:
+                    db.execute("UPDATE experiments SET state='queued' WHERE design=?", (design,))
         else:
             output.update(state="deferred" if pending else "exhausted", engine="none")
         with db:
@@ -244,15 +276,19 @@ def finalize(db, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("needs-model", "run", "finalize"))
+    parser.add_argument("mode", choices=("needs-model", "run", "finalize", "recover"))
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--assets", type=Path)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--previous", type=Path)
     parser.add_argument("--slot")
     parser.add_argument("--trigger", choices=("schedule", "push", "workflow_dispatch"))
     args = parser.parse_args()
     with closing(sqlite3.connect(args.db)) as db:
         initialize(db)
+        if args.mode == "recover" and args.previous:
+            print(f"Restored {recover_history(db, args.previous)} missing verified designs from a trusted predecessor")
+            return
         if args.mode == "needs-model":
             print("yes" if not pending_benchmark(db) and remaining(db) else "no")
             return
