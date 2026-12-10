@@ -7,7 +7,7 @@ const REPOSITORY = 'pawansatoshi/GenLayer-Agent';
 const GITHUB = 'https://api.github.com/repos/' + REPOSITORY + '/actions/';
 const MODELS = {local:'Qwen2.5 0.5B Instruct (local CPU)', or0:'Gemma 4 26B (OpenRouter free)',
   or1:'LFM 3 1.7B (OpenRouter free)', det:'Deterministic ranking', none:null};
-const LABEL = /^intelligence-v([12])\.(local|or0|or1|det|none)\.(verified|failed|exhausted|duplicate)\.(r4-bottom|r4-middle|r5|r6|r7|none)\.(8192|0)\.([0-5])\.([0-4])\.([0-6])\.(disabled|available|no_route|unavailable|unprobed)\.(\d{1,6})\.(\d{1,6})\.(passed|timed_out|failed|screened_out|frontier_unavailable|unmeasured)(?:\.(\d{1,6})\.(\d{1,6})\.(\d{1,6}))?$/;
+const LABEL = /^intelligence-v([12])\.(local|or0|or1|det|none)\.(verified|failed|exhausted|duplicate)\.(r4-bottom|r4-middle|r5|r6|r7|none)\.(8192|0)\.([0-5])\.([0-4])\.([0-6])\.(disabled|available|no_route|unavailable|unprobed)\.(\d{1,6})\.(\d{1,6})\.(passed|timed_out|failed|screened_out|frontier_unavailable|unmeasured)(?:\.(\d{1,6})\.(\d{1,6})\.(\d{1,6})\.([0-5])\.(none|fewer_products|carry_margin|wider_coverage|baseline_comparison))?$/;
 const EVENTS = new Set(['schedule','push','workflow_dispatch']);
 
 async function official(path) {
@@ -25,7 +25,7 @@ function readMarker(run, artifacts) {
     if (artifact.expired !== false || artifact.workflow_run?.id !== run.id || artifact.workflow_run?.head_branch !== 'main') continue;
     const match = typeof artifact.name === 'string' && LABEL.exec(artifact.name);
     if (!match) continue;
-    const [,version,engine,state,design,monomials,verified,observed,attempts,router,gas,bytes,proof,best,delta,pr] = match;
+    const [,version,engine,state,design,monomials,verified,observed,attempts,router,gas,bytes,proof,best,delta,pr,remaining,reason] = match;
     const certified = monomials === '8192';
     const hasDesign = state === 'failed' || certified;
     const measured = proof !== 'unmeasured';
@@ -35,11 +35,13 @@ function readMarker(run, artifacts) {
         || hasDesign !== (design !== 'none') || hasDesign !== (engine !== 'none')
         || (state === 'verified' && !certified) || (state === 'failed' && certified) || (certified && verified === '0')
         || (measured && !certified) || measured !== (Number(gas)>0 && Number(bytes)>0)
-        || (proof === 'passed' && Number(bytes)>2048)) continue;
+        || (proof === 'passed' && Number(bytes)>2048) || (version==='2' && Number(verified)+Number(remaining)>5)
+        || (!hasDesign && reason!==undefined && reason!=='none')) continue;
     valid.push({engine,model:MODELS[engine],state,design:hasDesign?design:null,monomials:Number(monomials),
       verified_designs:Number(verified),observed_sources:Number(observed),cloud_attempts_today:Number(attempts),
       cloud_daily_cap:6,router,official_evm_equivalence:proof === 'passed',full_proof:proof,
-      corpus_gas:measured?Number(gas):null,runtime_bytes:measured?Number(bytes):null,frontier,trigger:run.event,
+      corpus_gas:measured?Number(gas):null,runtime_bytes:measured?Number(bytes):null,frontier,
+      remaining_designs:remaining===undefined?null:Number(remaining),decision_reason:reason??null,trigger:run.event,
       run_id:run.id,created_at:timestamp(run.created_at)});
   }
   return valid.length === 1 ? valid[0] : null;

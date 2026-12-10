@@ -181,10 +181,12 @@ def marker(result):
     experiment = result.get("experiment", {})
     corpus = result.get("corpus", {})
     engine = result["engine"]
+    reason = (result.get("plan") or {}).get("reason", "none")
     if retained := result.get("retained_certificate"):
         experiment = retained["result"]
         corpus = experiment.get("corpus", {})
         engine = retained["engine"]
+        reason = retained.get("reason") or "none"
     design = experiment.get("design", "none")
     observed = sum(row["state"] == "observed" for row in result["observations"].values())
     frontier = result.get("frontier", {})
@@ -193,6 +195,7 @@ def marker(result):
         result["verified_designs"], observed, result["cloud_attempts_today"], result["router"],
         corpus.get("candidate_gas", 0), corpus.get("runtime_bytes", 0), corpus.get("full_proof", "unmeasured"),
         frontier.get("best_gas", 0), frontier.get("min_step_delta", 0), frontier.get("upstream_pr", 0),
+        result["remaining_designs"], reason,
     ))
 
 
@@ -213,11 +216,11 @@ def finalize(db, directory):
                        (json.dumps({**result["experiment"], "corpus": corpus}), result["plan"]["design"]))
     if result["state"] in {"exhausted", "duplicate"}:
         latest = db.execute("""
-            SELECT experiments.results,experiments.selected_by FROM executions JOIN experiments USING(design)
+            SELECT experiments.results,experiments.selected_by,experiments.reason FROM executions JOIN experiments USING(design)
             WHERE executions.state='verified' AND experiments.state='verified' ORDER BY executions.rowid DESC LIMIT 1
         """).fetchone()
         if latest:
-            result["retained_certificate"] = {"result": json.loads(latest[0]), "engine": latest[1]}
+            result["retained_certificate"] = {"result": json.loads(latest[0]), "engine": latest[1], "reason": latest[2]}
     path.write_text(json.dumps(result, indent=2) + "\n")
     return marker(result)
 

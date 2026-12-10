@@ -9,6 +9,8 @@ const router = {disabled:'Key not configured',available:'Zero-priced routes obse
   unavailable:'Provider unreachable',unprobed:'Awaiting a provider check'};
 const state = {verified:'Kernel certificate passed',failed:'Experiment failed',duplicate:'Checkpoint already recorded',
   exhausted:'Queued experiments complete'};
+const reasons = {fewer_products:'Fewer word products',carry_margin:'More coefficient carry margin',
+  wider_coverage:'Expand tested design coverage',baseline_comparison:'Compare with the control'};
 const githubRun = id => 'https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/'+id;
 
 function render({intelligence,schedule}) {
@@ -23,6 +25,8 @@ function render({intelligence,schedule}) {
     set('router',router[latest.router]);
     set('quota', latest.router==='disabled'?'Not configured':`${latest.cloud_attempts_today} / ${latest.cloud_daily_cap}`);
     set('experiment',measured.design?`${measured.design} · ${state[latest.state]}`:state[latest.state]);
+    set('decision-reason',reasons[measured.decision_reason] ?? 'Unavailable for this record');
+    set('queued',latest.remaining_designs);
     set('corpus',measured.corpus_gas?`${measured.corpus_gas.toLocaleString('en-IN')} gas · ${measured.runtime_bytes.toLocaleString('en-IN')} bytes`:'Awaiting a corpus measurement');
     const formal = {passed:'Official EVM check passed',timed_out:'Official EVM check timed out',failed:'Official EVM check failed',
       screened_out:'Screened out before official equivalence',frontier_unavailable:'Finalized comparison unavailable',unmeasured:'Official EVM proof open'};
