@@ -11,6 +11,7 @@ on:
       - 'scripts/agent698/research_model.py'
       - 'scripts/agent698/coset_experiment.py'
       - 'scripts/agent698/coset_benchmark.py'
+      - 'scripts/agent698/research_frontier.py'
       - 'scripts/agent698/run-coset-benchmark.sh'
       - 'scripts/agent698/install-local-model.sh'
 permissions:
@@ -71,6 +72,16 @@ jobs:
         with:
           path: ${{ runner.temp }}/agent698-model-cache
           key: agent698-llama-b13098-qwen25-05b-74a4da8c
+      - name: Read the live finalized ETHPQ frontier
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/research-evidence"
+          sdk="$RUNNER_TEMP/research-studio-sdk"
+          python3 -m venv "$sdk"
+          timeout 60s "$sdk/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
+          timeout 30s "$sdk/bin/python" -B -m scripts.agent698.research_frontier > "$RUNNER_TEMP/frontier.partial"
+          mv "$RUNNER_TEMP/frontier.partial" "$RUNNER_TEMP/research-evidence/frontier.json"
       - name: Plan and verify a bounded research experiment
         id: plan
         shell: bash

@@ -75,3 +75,14 @@ class ResearchBrainTests(unittest.TestCase):
             (base / "evidence.json").write_text(json.dumps(result))
             self.assertIn(".local.exhausted.r5.8192.1.", brain.finalize(db, base))
             self.assertEqual(db.execute("SELECT count(*) FROM executions").fetchone()[0], 169)
+
+    def test_finalized_frontier_validates_target_identity_and_computes_cutoff(self):
+        from scripts.agent698.research_frontier import TARGET, parse_ratchet
+
+        result = {"id": TARGET, "direction": "minimize", "best_metric": 11740, "min_step_delta": 1600,
+                  "best_record": "pr-244-658784fda6f2-9cd7711bc5b2"}
+        observed = parse_ratchet(result)
+        self.assertEqual((observed["scope"], observed["cutoff"], observed["upstream_pr"]), ("latest-final", 10140, 244))
+        for patch_values in ({"min_step_delta": 12000}, {"best_record": None}, {"id": "other"}):
+            with self.subTest(patch_values=patch_values), self.assertRaises(ValueError):
+                parse_ratchet({**result, **patch_values})

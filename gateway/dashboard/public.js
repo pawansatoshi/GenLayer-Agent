@@ -25,11 +25,17 @@ function render({intelligence,schedule}) {
     set('experiment',measured.design?`${measured.design} · ${state[latest.state]}`:state[latest.state]);
     set('corpus',measured.corpus_gas?`${measured.corpus_gas.toLocaleString('en-IN')} gas · ${measured.runtime_bytes.toLocaleString('en-IN')} bytes`:'Awaiting a corpus measurement');
     const formal = {passed:'Official EVM check passed',timed_out:'Official EVM check timed out',failed:'Official EVM check failed',
-      screened_out:'Screened out before official equivalence',unmeasured:'Official EVM proof open'};
+      screened_out:'Screened out before official equivalence',frontier_unavailable:'Finalized comparison unavailable',unmeasured:'Official EVM proof open'};
     set('verification',verified?`${verified.monomials.toLocaleString('en-IN')} source-kernel terms · ${formal[verified.full_proof]}`:'Awaiting a verified kernel');
     const run = el('research-run');
     run.href = githubRun(measured.run_id);
     run.hidden = false;
+    if (latest.frontier) {
+      const {best_gas,cutoff,upstream_pr} = latest.frontier;
+      set('frontier',`${best_gas.toLocaleString('en-IN')} accepted gas · ${cutoff.toLocaleString('en-IN')} next cutoff · latest-final at the run`);
+      set('frontier-source',`PR ${upstream_pr}`);
+      el('frontier-source').href = `https://github.com/MuncleUscles/pq-ratchets/pull/${upstream_pr}`;
+    }
   }
   const operations = schedule.data;
   if (operations) {

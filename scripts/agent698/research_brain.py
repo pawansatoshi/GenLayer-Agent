@@ -55,7 +55,12 @@ def reserve(db, day):
     return bool(row)
 
 
-def route(db, day, candidates, directory, token, events, send=research_model.request):
+def route(db, day, candidates, directory, token, events, send=research_model.request, *, frontier=None):
+    measured = []
+    for design, details in db.execute("SELECT design,results FROM experiments WHERE state='verified' ORDER BY design"):
+        corpus = json.loads(details).get("corpus", {})
+        if design in coset_experiment.DESIGNS and type(corpus.get("candidate_gas")) is int:
+            measured.append(f"{design} {corpus['candidate_gas']} corpus gas")
     router = "disabled"
     if token:
         try:
@@ -68,7 +73,7 @@ def route(db, day, candidates, directory, token, events, send=research_model.req
                 break
             try:
                 plan = research_model.choose(model, candidates, lambda payload: send(
-                    research_model.OPENROUTER + "chat/completions", payload, token), cloud=True)
+                    research_model.OPENROUTER + "chat/completions", payload, token), cloud=True, frontier=frontier, measured=measured)
                 events.append({"provider": "openrouter", "model": model, "state": "selected"})
                 return plan, MODEL_CODES[model], router
             except research_model.Unavailable as error:
@@ -77,7 +82,7 @@ def route(db, day, candidates, directory, token, events, send=research_model.req
                     break
     try:
         with research_model.local_server(directory) as local:
-            plan = research_model.choose(research_model.LOCAL, candidates, local)
+            plan = research_model.choose(research_model.LOCAL, candidates, local, frontier=frontier, measured=measured)
         events.append({"provider": "local_cpu", "model": research_model.LOCAL, "state": "selected"})
         return plan, "local", router
     except (OSError, research_model.Unavailable) as error:
@@ -116,6 +121,9 @@ def execute(db, args, day, token):
     output = {"schema": 1, "agent": 698, "slot": args.slot, "trigger": args.trigger,
               "observed_at": datetime.now(UTC).isoformat(), "observations": observations,
               "model_events": events, "router": "disabled" if not token else "unprobed"}
+    frontier_path = args.output / "frontier.json"
+    if frontier_path.exists():
+        output["frontier"] = json.loads(frontier_path.read_text())
     with db:
         new = db.execute("INSERT OR IGNORE INTO executions VALUES (?,NULL,'started')", (args.slot,)).rowcount
     previous = db.execute("SELECT design,state FROM executions WHERE slot=?", (args.slot,)).fetchone()
@@ -127,7 +135,7 @@ def execute(db, args, day, token):
             selected = db.execute("SELECT selected_by,reason,attempts FROM experiments WHERE design=?", (previous[0],)).fetchone()
             proposed, engine = {"design": previous[0], "reason": selected[1]}, selected[0]
         elif candidates := remaining(db):
-            proposed, engine, router = route(db, day, candidates, args.assets, token, events)
+            proposed, engine, router = route(db, day, candidates, args.assets, token, events, frontier=output.get("frontier"))
             output["router"] = router
             with db:
                 db.execute("UPDATE executions SET design=? WHERE slot=?", (proposed["design"], args.slot))
@@ -179,10 +187,12 @@ def marker(result):
         engine = retained["engine"]
     design = experiment.get("design", "none")
     observed = sum(row["state"] == "observed" for row in result["observations"].values())
+    frontier = result.get("frontier", {})
     return ".".join(str(part) for part in (
-        "intelligence-v1", engine, result["state"], design, experiment.get("monomials", 0),
+        "intelligence-v2", engine, result["state"], design, experiment.get("monomials", 0),
         result["verified_designs"], observed, result["cloud_attempts_today"], result["router"],
         corpus.get("candidate_gas", 0), corpus.get("runtime_bytes", 0), corpus.get("full_proof", "unmeasured"),
+        frontier.get("best_gas", 0), frontier.get("min_step_delta", 0), frontier.get("upstream_pr", 0),
     ))
 
 
@@ -195,7 +205,7 @@ def finalize(db, directory):
         if (corpus.get("scope") != "pinned_official_corpus"
                 or not all(type(corpus.get(key)) is int and 0 < corpus[key] < 1_000_000
                            for key in ("candidate_gas", "runtime_bytes"))
-                or corpus.get("full_proof") not in {"passed", "timed_out", "failed", "screened_out"}):
+                or corpus.get("full_proof") not in {"passed", "timed_out", "failed", "screened_out", "frontier_unavailable"}):
             raise ValueError("Official corpus summary has an unexpected shape")
         result["corpus"] = corpus
         with db:
