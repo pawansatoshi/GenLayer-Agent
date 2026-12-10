@@ -1,0 +1,77 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from scripts.agent698 import coset_experiment as coset
+from scripts.agent698 import research_brain as brain
+from scripts.agent698 import research_model as model
+
+
+class ResearchBrainTests(unittest.TestCase):
+    def test_every_generated_design_reproduces_the_complete_polynomial(self):
+        for design in coset.DESIGNS:
+            with self.subTest(design=design):
+                report, source = coset.experiment(design)
+                self.assertEqual((report["monomials"], report["vectors"]), (8192, 283))
+                self.assertLess(report["largest_coefficient"], report["radix"])
+                self.assertFalse(report["official_evm_equivalence"])
+                self.assertIn("function pcl", source)
+        with self.assertRaisesRegex(ValueError, "carry"):
+            coset.certify(4, frozenset(), coset.schedule(4, frozenset()))
+
+    def test_catalog_and_model_reply_enforce_only_explicitly_free_routes(self):
+        base = {"pricing": {"prompt": "0", "completion": "0"}, "supported_parameters": ["response_format"]}
+        catalog = {"data": [
+            {**base, "id": model.ROUTES[0]},
+            {**base, "id": model.ROUTES[1], "pricing": {**base["pricing"], "request": "0.01"}},
+            {**base, "id": model.ROUTES[0].removesuffix(":free")},
+        ]}
+        self.assertEqual(model.free_routes(catalog), [model.ROUTES[0]])
+        def response(payload):
+            self.assertFalse(payload["provider"]["allow_fallbacks"])
+            return {"model": model.ROUTES[0], "usage": {"cost": 1}, "choices": []}
+        with self.assertRaisesRegex(model.Unavailable, "pricing_unconfirmed"):
+            model.choose(model.ROUTES[0], ("r5",), response, cloud=True)
+        with self.assertRaisesRegex(model.Unavailable, "invalid_output"):
+            model.validated_response({"choices": [{"message": {"content": '{"design":"r7","reason":"carry_margin"}'}}]}, ("r5",))
+
+    def test_queue_restarts_and_duplicate_slots_do_not_repeat_work(self):
+        with tempfile.TemporaryDirectory() as path:
+            base = Path(path)
+            args = SimpleNamespace(slot="hour:1", trigger="schedule", output=base, assets=base)
+            with sqlite3.connect(base / "state.db") as db:
+                brain.initialize(db)
+                with patch.object(brain, "discovery", return_value={}), patch.object(
+                    brain, "route", return_value=({"design": "r5", "reason": "carry_margin"}, "local", "disabled")
+                ) as route:
+                    result = brain.execute(db, args, "2026-12-09", "")
+                    self.assertEqual((result["state"], result["verified_designs"]), ("verified", 1))
+                    self.assertEqual(route.call_count, 1)
+                with patch.object(brain, "discovery", return_value={}), patch.object(brain, "route") as route:
+                    duplicate = brain.execute(db, args, "2026-12-09", "")
+                    self.assertEqual((duplicate["state"], duplicate["remaining_designs"]), ("duplicate", 4))
+                    route.assert_not_called()
+                (base / "evidence.json").write_text(json.dumps(duplicate))
+                self.assertIn(".local.duplicate.r5.8192.1.", brain.finalize(db, base))
+                self.assertEqual([brain.reserve(db, "2026-12-09") for _ in range(7)], [True]*6 + [False])
+                self.assertTrue(brain.reserve(db, "2026-12-10"))
+
+    def test_recent_history_limit_keeps_the_last_verified_experiment(self):
+        with tempfile.TemporaryDirectory() as path, sqlite3.connect(":memory:") as db:
+            base = Path(path)
+            args = SimpleNamespace(slot="hour:now", trigger="schedule", output=base, assets=base)
+            brain.initialize(db)
+            db.execute("UPDATE experiments SET state='verified',selected_by='local',results=? WHERE design='r5'",
+                       (json.dumps({"design": "r5", "monomials": 8192}),))
+            db.execute("UPDATE experiments SET state='failed' WHERE design!='r5'")
+            db.execute("INSERT INTO executions VALUES ('initial','r5','verified')")
+            db.executemany("INSERT INTO executions VALUES (?,NULL,'exhausted')", [(f"slot:{i}",) for i in range(170)])
+            with patch.object(brain, "discovery", return_value={}):
+                result = brain.execute(db, args, "2026-12-09", "")
+            (base / "evidence.json").write_text(json.dumps(result))
+            self.assertIn(".local.exhausted.r5.8192.1.", brain.finalize(db, base))
+            self.assertEqual(db.execute("SELECT count(*) FROM executions").fetchone()[0], 169)

@@ -1,0 +1,71 @@
+'use strict';
+
+const {readCache, timestamp} = require('./dashboard-evidence');
+const {summarize} = require('./schedule');
+
+const REPOSITORY = 'pawansatoshi/GenLayer-Agent';
+const GITHUB = 'https://api.github.com/repos/' + REPOSITORY + '/actions/';
+const MODELS = {local:'Qwen2.5 0.5B Instruct (local CPU)', or0:'Gemma 4 26B (OpenRouter free)',
+  or1:'LFM 3 1.7B (OpenRouter free)', det:'Deterministic ranking', none:null};
+const LABEL = /^intelligence-v1\.(local|or0|or1|det|none)\.(verified|failed|exhausted|duplicate)\.(r4-bottom|r4-middle|r5|r6|r7|none)\.(8192|0)\.([0-5])\.([0-4])\.([0-6])\.(disabled|available|no_route|unavailable|unprobed)\.(\d{1,6})\.(\d{1,6})\.(passed|timed_out|failed|screened_out|unmeasured)$/;
+const EVENTS = new Set(['schedule','push','workflow_dispatch']);
+
+async function official(path) {
+  const response = await fetch(GITHUB + path, {redirect:'error', signal:AbortSignal.timeout(4500),
+    headers:{Accept:'application/vnd.github+json'}});
+  if (!response.ok) throw Error('Public GitHub evidence unavailable');
+  return response.json();
+}
+
+function readMarker(run, artifacts) {
+  if (run.head_branch !== 'main' || !EVENTS.has(run.event) || run.conclusion !== 'success'
+      || !Number.isSafeInteger(run.id) || run.id <= 0 || !timestamp(run.created_at) || !Array.isArray(artifacts)) return null;
+  const valid = [];
+  for (const artifact of artifacts) {
+    if (artifact.expired !== false || artifact.workflow_run?.id !== run.id || artifact.workflow_run?.head_branch !== 'main') continue;
+    const match = typeof artifact.name === 'string' && LABEL.exec(artifact.name);
+    if (!match) continue;
+    const [,engine,state,design,monomials,verified,observed,attempts,router,gas,bytes,proof] = match;
+    const certified = monomials === '8192';
+    const hasDesign = state === 'failed' || certified;
+    const measured = proof !== 'unmeasured';
+    if (hasDesign !== (design !== 'none') || hasDesign !== (engine !== 'none')
+        || (state === 'verified' && !certified) || (state === 'failed' && certified) || (certified && verified === '0')
+        || (measured && !certified) || measured !== (Number(gas)>0 && Number(bytes)>0)
+        || (proof === 'passed' && (Number(bytes)>2048 || Number(gas)>11847))) continue;
+    valid.push({engine,model:MODELS[engine],state,design:hasDesign?design:null,monomials:Number(monomials),
+      verified_designs:Number(verified),observed_sources:Number(observed),cloud_attempts_today:Number(attempts),
+      cloud_daily_cap:6,router,official_evm_equivalence:proof === 'passed',full_proof:proof,
+      corpus_gas:measured?Number(gas):null,runtime_bytes:measured?Number(bytes):null,trigger:run.event,
+      run_id:run.id,created_at:timestamp(run.created_at)});
+  }
+  return valid.length === 1 ? valid[0] : null;
+}
+
+async function researchEvidence(read=official) {
+  const result = await read('workflows/intelligence.yml/runs?branch=main&status=success&per_page=4');
+  if (!Array.isArray(result.workflow_runs)) throw Error('Invalid research workflow results');
+  const runs = result.workflow_runs.filter(row=>row.head_branch==='main' && EVENTS.has(row.event)
+    && Number.isSafeInteger(row.id) && row.id > 0);
+  const observations = await Promise.allSettled(runs.map(async run=>readMarker(run,
+    (await read(`runs/${run.id}/artifacts?per_page=10`)).artifacts)));
+  const evidence = observations.flatMap(row=>row.status==='fulfilled' && row.value?[row.value]:[]);
+  if (runs.length && !evidence.length) throw Error('Research evidence is missing');
+  return {latest:evidence[0] ?? null, last_verified:evidence.find(row=>row.monomials===8192) ?? null};
+}
+
+async function missionCoverage(read=official) {
+  const result = await read('workflows/mission-monitor.yml/runs?branch=main&event=schedule&per_page=60');
+  if (!Array.isArray(result.workflow_runs)) throw Error('Invalid schedule evidence');
+  return summarize(result.workflow_runs);
+}
+
+const research = readCache(researchEvidence,{ttl:5*60000,stale:30*60000});
+const missions = readCache(missionCoverage,{ttl:5*60000,stale:30*60000});
+
+async function snapshot() {
+  const [intelligence, schedule] = await Promise.all([research(), missions()]);
+  return {agent:698,intelligence,schedule};
+}
+
+module.exports = {snapshot,readMarker,researchEvidence};

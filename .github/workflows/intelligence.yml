@@ -1,0 +1,126 @@
+name: Agent 698 independent research
+on:
+  schedule:
+    - cron: '29 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/intelligence.yml'
+      - 'scripts/agent698/research_brain.py'
+      - 'scripts/agent698/research_model.py'
+      - 'scripts/agent698/coset_experiment.py'
+      - 'scripts/agent698/coset_benchmark.py'
+      - 'scripts/agent698/run-coset-benchmark.sh'
+      - 'scripts/agent698/install-local-model.sh'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: agent698-independent-research
+  cancel-in-progress: false
+jobs:
+  research:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Restore research checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/agent698/restore-mission-journal.sh research
+      - name: Identify bounded work
+        id: work
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            stamp=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+              --jq 'select(.event == "schedule" and .head_branch == "main") | .created_at')
+            [[ "$stamp" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]
+            slot="hour:${stamp:0:13}"
+            slot=${slot,,}
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            slot="push:$GITHUB_SHA"
+          else
+            slot="manual:$GITHUB_RUN_ID"
+          fi
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+          model=$(python3 -B -m scripts.agent698.research_brain needs-model --db "$RUNNER_TEMP/research-state/research.sqlite3")
+          echo "model=$model" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned CPU weights and runner
+        id: weights
+        if: steps.work.outputs.model == 'yes'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ runner.temp }}/agent698-model-cache
+          key: agent698-llama-b13098-qwen25-05b-74a4da8c
+      - name: Verify and prepare the local model
+        id: local
+        if: steps.work.outputs.model == 'yes'
+        continue-on-error: true
+        run: bash scripts/agent698/install-local-model.sh
+      - name: Save verified public model assets
+        if: steps.local.outcome == 'success' && steps.weights.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ runner.temp }}/agent698-model-cache
+          key: agent698-llama-b13098-qwen25-05b-74a4da8c
+      - name: Plan and verify a bounded research experiment
+        id: plan
+        shell: bash
+        env:
+          RESEARCH_SLOT: ${{ steps.work.outputs.slot }}
+          OPENROUTER_FREE_KEY: ${{ secrets.OPENROUTER_FREE_KEY }}
+        run: |
+          python3 -B -m scripts.agent698.research_brain run \
+            --db "$RUNNER_TEMP/research-state/research.sqlite3" --slot "$RESEARCH_SLOT" \
+            --trigger "$GITHUB_EVENT_NAME" --assets "$RUNNER_TEMP/agent698-model" \
+            --output "$RUNNER_TEMP/research-evidence"
+          if [[ -f "$RUNNER_TEMP/research-evidence/candidate.yul" ]]; then
+            echo 'candidate=yes' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Check out the pinned official ETHPQ verifier
+        if: steps.plan.outputs.candidate == 'yes'
+        id: tools
+        continue-on-error: true
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: MuncleUscles/pnp.fun
+          ref: ef268c9761e51bc69fbcb5df12be6fc15b4929bf
+          path: .proof-tools
+          sparse-checkout: ratchet
+          persist-credentials: false
+      - name: Benchmark and screen in the official isolated verifier
+        if: steps.tools.outcome == 'success'
+        continue-on-error: true
+        run: bash scripts/agent698/run-coset-benchmark.sh
+      - name: Finalize and sanitize research evidence
+        id: report
+        shell: bash
+        run: |
+          marker=$(python3 -B -m scripts.agent698.research_brain finalize \
+            --db "$RUNNER_TEMP/research-state/research.sqlite3" --output "$RUNNER_TEMP/research-evidence")
+          echo "marker=$marker" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/research-evidence/evidence.json"
+      - name: Preserve queue and quota state
+        if: ${{ !cancelled() && (steps.plan.outcome == 'success' || steps.plan.outcome == 'failure') }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: research-checkpoint
+          path: ${{ runner.temp }}/research-state/research.sqlite3
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish research evidence
+        if: success() && steps.report.outputs.marker != ''
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ steps.report.outputs.marker }}
+          path: ${{ runner.temp }}/research-evidence
+          if-no-files-found: error
+          retention-days: 30
