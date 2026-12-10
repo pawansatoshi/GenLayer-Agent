@@ -7,7 +7,7 @@ const REPOSITORY = 'pawansatoshi/GenLayer-Agent';
 const GITHUB = 'https://api.github.com/repos/' + REPOSITORY + '/actions/';
 const MODELS = {local:'Qwen2.5 0.5B Instruct (local CPU)', or0:'Gemma 4 26B (OpenRouter free)',
   or1:'LFM 3 1.7B (OpenRouter free)', det:'Deterministic ranking', none:null};
-const LABEL = /^intelligence-v([12])\.(local|or0|or1|det|none)\.(verified|failed|exhausted|duplicate)\.(r4-bottom|r4-middle|r5|r6|r7|none)\.(8192|0)\.([0-5])\.([0-4])\.([0-6])\.(disabled|available|no_route|unavailable|unprobed)\.(\d{1,6})\.(\d{1,6})\.(passed|timed_out|failed|screened_out|frontier_unavailable|unmeasured)(?:\.(\d{1,6})\.(\d{1,6})\.(\d{1,6})\.([0-5])\.(none|fewer_products|carry_margin|wider_coverage|baseline_comparison))?$/;
+const LABEL = /^intelligence-v([12])\.(local|or0|or1|det|none)\.(verified|failed|exhausted|duplicate|deferred)\.(r4-bottom|r4-middle|r5|r6|r7|none)\.(8192|0)\.([0-5])\.([0-4])\.([0-6])\.(disabled|available|no_route|unavailable|unprobed)\.(\d{1,6})\.(\d{1,6})\.(passed|timed_out|failed|screened_out|frontier_unavailable|unmeasured)(?:\.(\d{1,6})\.(\d{1,6})\.(\d{1,6})\.([0-5])\.(none|fewer_products|carry_margin|wider_coverage|baseline_comparison))?$/;
 const EVENTS = new Set(['schedule','push','workflow_dispatch']);
 
 async function official(path) {

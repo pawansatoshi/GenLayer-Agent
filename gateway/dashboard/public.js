@@ -8,7 +8,7 @@ const trigger = {schedule:'Native schedule',push:'GitHub push',workflow_dispatch
 const router = {disabled:'Key not configured',available:'Zero-priced routes observed',no_route:'No eligible zero-priced route',
   unavailable:'Provider unreachable',unprobed:'Awaiting a provider check'};
 const state = {verified:'Kernel certificate passed',failed:'Experiment failed',duplicate:'Checkpoint already recorded',
-  exhausted:'Queued experiments complete'};
+  exhausted:'Queued experiments complete',deferred:'Waiting for the finalized frontier'};
 const reasons = {fewer_products:'Fewer word products',carry_margin:'More coefficient carry margin',
   wider_coverage:'Expand tested design coverage',baseline_comparison:'Compare with the control'};
 const githubRun = id => 'https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/'+id;

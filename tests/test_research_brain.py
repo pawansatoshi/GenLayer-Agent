@@ -86,3 +86,30 @@ class ResearchBrainTests(unittest.TestCase):
         for patch_values in ({"min_step_delta": 12000}, {"best_record": None}, {"id": "other"}):
             with self.subTest(patch_values=patch_values), self.assertRaises(ValueError):
                 parse_ratchet({**result, **patch_values})
+
+    def test_retries_a_certified_design_when_the_finalized_frontier_recovers(self):
+        with tempfile.TemporaryDirectory() as path, sqlite3.connect(":memory:") as db:
+            base = Path(path)
+            args = SimpleNamespace(slot="hour:first", trigger="schedule", output=base, assets=base)
+            brain.initialize(db)
+            with patch.object(brain, "discovery", return_value={}), patch.object(
+                brain, "route", return_value=({"design": "r4-middle", "reason": "fewer_products"}, "local", "disabled")
+            ) as planner:
+                original = brain.execute(db, args, "2026-12-10", "")
+                (base / "evidence.json").write_text(json.dumps(original))
+                corpus = {"scope": "pinned_official_corpus", "candidate_gas": 9456,
+                          "runtime_bytes": 1824, "full_proof": "frontier_unavailable"}
+                (base / "corpus.json").write_text(json.dumps(corpus))
+                brain.finalize(db, base)
+                self.assertEqual(brain.pending_benchmark(db)[0], "r4-middle")
+                args.slot = "hour:deferred"
+                self.assertEqual(brain.execute(db, args, "2026-12-10", "")["state"], "deferred")
+                (base / "frontier.json").write_text('{"best_gas":11740,"min_step_delta":1600,"cutoff":10140,"upstream_pr":244}')
+                args.slot = "hour:recovered"
+                recovered = brain.execute(db, args, "2026-12-10", "")
+                self.assertEqual((recovered["plan"]["design"], recovered["engine"]), ("r4-middle", "local"))
+                self.assertEqual(planner.call_count, 1)
+                (base / "evidence.json").write_text(json.dumps(recovered))
+                (base / "corpus.json").write_text(json.dumps({**corpus, "full_proof": "timed_out"}))
+                brain.finalize(db, base)
+                self.assertIsNone(brain.pending_benchmark(db))

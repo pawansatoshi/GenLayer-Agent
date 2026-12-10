@@ -45,6 +45,10 @@ def remaining(db):
             if row[0] in coset_experiment.DESIGNS]
 
 
+def pending_benchmark(db):
+    return db.execute("SELECT design,selected_by,reason FROM experiments WHERE state='benchmark_pending' ORDER BY design LIMIT 1").fetchone()
+
+
 def reserve(db, day):
     with db:
         row = db.execute("""
@@ -130,10 +134,13 @@ def execute(db, args, day, token):
     if not new and previous[1] in {"verified", "exhausted", "failed"}:
         output.update(state="duplicate", engine="none")
     else:
+        pending = pending_benchmark(db)
         # Resume an assigned experiment after interruption without making another model call.
         if previous[0]:
             selected = db.execute("SELECT selected_by,reason,attempts FROM experiments WHERE design=?", (previous[0],)).fetchone()
             proposed, engine = {"design": previous[0], "reason": selected[1]}, selected[0]
+        elif pending:
+            proposed, engine = ({"design": pending[0], "reason": pending[2]}, pending[1]) if output.get("frontier") else (None, "none")
         elif candidates := remaining(db):
             proposed, engine, router = route(db, day, candidates, args.assets, token, events, frontier=output.get("frontier"))
             output["router"] = router
@@ -147,6 +154,7 @@ def execute(db, args, day, token):
         if proposed:
             design = proposed["design"]
             with db:
+                db.execute("UPDATE executions SET design=? WHERE slot=?", (design, args.slot))
                 db.execute("UPDATE experiments SET attempts=attempts+1 WHERE design=?", (design,))
             try:
                 result, source = coset_experiment.experiment(design)
@@ -156,10 +164,10 @@ def execute(db, args, day, token):
                 output.update(state="failed", engine=engine, plan=proposed)
             with db:
                 db.execute("UPDATE experiments SET state=?,results=? WHERE design=?",
-                           (output["state"] if output["state"] == "verified" else "queued",
+                           ("benchmark_pending" if output["state"] == "verified" else "queued",
                             json.dumps(output.get("experiment")), design))
         else:
-            output.update(state="exhausted", engine="none")
+            output.update(state="deferred" if pending else "exhausted", engine="none")
         with db:
             db.execute("UPDATE executions SET state=? WHERE slot=?", (output["state"], args.slot))
     with db:
@@ -169,7 +177,7 @@ def execute(db, args, day, token):
             WHERE slot NOT IN (SELECT slot FROM executions ORDER BY rowid DESC LIMIT 168)
               AND slot NOT IN (SELECT slot FROM executions WHERE state='verified' ORDER BY rowid DESC LIMIT 1)
         """)
-    output["verified_designs"] = db.execute("SELECT count(*) FROM experiments WHERE state='verified'").fetchone()[0]
+    output["verified_designs"] = db.execute("SELECT count(*) FROM experiments WHERE state IN ('verified','benchmark_pending')").fetchone()[0]
     output["remaining_designs"] = len(remaining(db))
     row = db.execute("SELECT attempts FROM quota WHERE day=?", (day,)).fetchone()
     output["cloud_attempts_today"] = row[0] if row else 0
@@ -212,12 +220,14 @@ def finalize(db, directory):
             raise ValueError("Official corpus summary has an unexpected shape")
         result["corpus"] = corpus
         with db:
-            db.execute("UPDATE experiments SET results=? WHERE design=?",
-                       (json.dumps({**result["experiment"], "corpus": corpus}), result["plan"]["design"]))
-    if result["state"] in {"exhausted", "duplicate"}:
+            db.execute("UPDATE experiments SET state=?,results=? WHERE design=?",
+                       ("benchmark_pending" if corpus["full_proof"] == "frontier_unavailable" else "verified",
+                        json.dumps({**result["experiment"], "corpus": corpus}), result["plan"]["design"]))
+    if result["state"] in {"exhausted", "duplicate", "deferred"}:
         latest = db.execute("""
             SELECT experiments.results,experiments.selected_by,experiments.reason FROM executions JOIN experiments USING(design)
-            WHERE executions.state='verified' AND experiments.state='verified' ORDER BY executions.rowid DESC LIMIT 1
+            WHERE executions.state='verified' AND experiments.state IN ('verified','benchmark_pending')
+            ORDER BY executions.rowid DESC LIMIT 1
         """).fetchone()
         if latest:
             result["retained_certificate"] = {"result": json.loads(latest[0]), "engine": latest[1], "reason": latest[2]}
@@ -237,7 +247,7 @@ def main():
     with closing(sqlite3.connect(args.db)) as db:
         initialize(db)
         if args.mode == "needs-model":
-            print("yes" if remaining(db) else "no")
+            print("yes" if not pending_benchmark(db) and remaining(db) else "no")
             return
         if args.mode == "finalize" and args.output:
             print(finalize(db, args.output))
