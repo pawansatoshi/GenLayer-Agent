@@ -9,7 +9,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import coset_experiment, research_model
+from . import coset_experiment, opportunities, research_model
 from .sources import SourceError, get_json
 
 OFFICIAL = {
@@ -19,6 +19,8 @@ OFFICIAL = {
     "odyssey": ("https://portal-admin.genlayer.foundation/api/v1/trials/", ("is_active",)),
 }
 DAILY_CLOUD_LIMIT = 6
+LEAD_SUCCESS_COOLDOWN = 6 * 3600
+LEAD_RETRY_COOLDOWN = 3600
 MODEL_CODES = {research_model.LOCAL: "local", **{model: f"or{index}" for index, model in enumerate(research_model.ROUTES)}}
 
 
@@ -33,6 +35,10 @@ def initialize(db):
         );
         CREATE TABLE IF NOT EXISTS quota (
           day TEXT PRIMARY KEY, attempts INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS research_leads (
+          id INTEGER PRIMARY KEY CHECK(id=1), next_poll INTEGER NOT NULL,
+          checked_at INTEGER, failures INTEGER NOT NULL, payload TEXT
         );
     """)
     with db:
@@ -60,6 +66,31 @@ def reserve(db, day):
             RETURNING attempts
         """, (day, DAILY_CLOUD_LIMIT)).fetchone()
     return bool(row)
+
+
+def refresh_leads(db, now, fetch=opportunities.research_leads):
+    """A bounded discovery checkpoint independent of the certified experiment queue."""
+    saved = db.execute("SELECT next_poll,checked_at,failures,payload FROM research_leads WHERE id=1").fetchone()
+    next_poll, checked_at, failures, payload = saved or (0, None, 0, None)
+    changed = False
+    if now >= next_poll:
+        try:
+            observed = json.dumps(fetch(), sort_keys=True)
+        except (SourceError, ValueError, TypeError, AttributeError, KeyError):
+            failures += 1
+            next_poll = now + min(LEAD_SUCCESS_COOLDOWN, LEAD_RETRY_COOLDOWN * 2**min(failures-1, 3))
+        else:
+            changed = observed != payload
+            checked_at, failures, payload = now, 0, observed
+            next_poll = now + LEAD_SUCCESS_COOLDOWN
+        with db:
+            db.execute("""
+                INSERT INTO research_leads VALUES (1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+                next_poll=excluded.next_poll,checked_at=excluded.checked_at,failures=excluded.failures,payload=excluded.payload
+            """, (next_poll, checked_at, failures, payload))
+    return {"state": "unavailable" if payload is None else "stale" if failures else "observed",
+            "checked_at": datetime.fromtimestamp(checked_at, UTC).isoformat() if checked_at is not None else None,
+            "changed": changed, "catalog": json.loads(payload) if payload is not None else None}
 
 
 def recover_history(db, previous):
@@ -276,7 +307,7 @@ def finalize(db, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("needs-model", "run", "finalize", "recover"))
+    parser.add_argument("mode", choices=("needs-model", "discover", "run", "finalize", "recover"))
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--assets", type=Path)
     parser.add_argument("--output", type=Path)
@@ -291,6 +322,9 @@ def main():
             return
         if args.mode == "needs-model":
             print("yes" if not pending_benchmark(db) and remaining(db) else "no")
+            return
+        if args.mode == "discover":
+            print(json.dumps(refresh_leads(db, int(datetime.now(UTC).timestamp())), sort_keys=True))
             return
         if args.mode == "finalize" and args.output:
             print(finalize(db, args.output))

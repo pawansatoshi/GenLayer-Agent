@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/intelligence.yml'
       - 'scripts/agent698/research_brain.py'
+      - 'scripts/agent698/opportunities.py'
       - 'scripts/agent698/research_model.py'
       - 'scripts/agent698/coset_experiment.py'
       - 'scripts/agent698/coset_benchmark.py'
@@ -86,6 +87,16 @@ jobs:
           timeout 60s "$sdk/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
           timeout 30s "$sdk/bin/python" -B -m scripts.agent698.research_frontier > "$RUNNER_TEMP/frontier.partial"
           mv "$RUNNER_TEMP/frontier.partial" "$RUNNER_TEMP/research-evidence/frontier.json"
+      - name: Refresh official research leads
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/research-evidence"
+          timeout 90s python3 -B -m scripts.agent698.research_brain discover \
+            --db "$RUNNER_TEMP/research-state/research.sqlite3" > "$RUNNER_TEMP/research-leads.partial"
+          mv "$RUNNER_TEMP/research-leads.partial" "$RUNNER_TEMP/research-evidence/research-leads.json"
+          jq -c '{state,changed,tracks:[.catalog.tracks[]?.track],ratchet_count:(.catalog.ratchets | length)}' \
+            "$RUNNER_TEMP/research-evidence/research-leads.json"
       - name: Plan and verify a bounded research experiment
         id: plan
         shell: bash

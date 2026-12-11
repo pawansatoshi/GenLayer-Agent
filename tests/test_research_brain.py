@@ -12,6 +12,27 @@ from scripts.agent698 import research_model as model
 
 
 class ResearchBrainTests(unittest.TestCase):
+    def test_lead_refresh_reuses_checkpoint_and_backs_off_without_requeuing(self):
+        from scripts.agent698.sources import SourceError
+
+        with tempfile.TemporaryDirectory() as path:
+            state = Path(path) / "queue.db"
+            now = 1_800_000_000
+            catalog = {"tracks": [{"track": "pq-theory", "stage": "review_required"}]}
+            with sqlite3.connect(state) as db:
+                brain.initialize(db)
+                db.execute("UPDATE experiments SET state='verified'")
+                self.assertTrue(brain.refresh_leads(db, now, lambda: catalog)["changed"])
+            with sqlite3.connect(state) as db:
+                brain.initialize(db)
+                with patch.object(brain.opportunities, "research_leads", side_effect=SourceError("unavailable")) as fetch:
+                    self.assertFalse(brain.refresh_leads(db, now + 1, fetch)["changed"])
+                    fetch.assert_not_called()
+                    self.assertEqual(brain.refresh_leads(db, now + brain.LEAD_SUCCESS_COOLDOWN, fetch)["state"], "stale")
+                    self.assertEqual(brain.refresh_leads(db, now + brain.LEAD_SUCCESS_COOLDOWN + 1, fetch)["catalog"], catalog)
+                    self.assertEqual(fetch.call_count, 1)
+                self.assertEqual(brain.remaining(db), [])
+
     def test_every_generated_design_reproduces_the_complete_polynomial(self):
         for design in coset.DESIGNS:
             with self.subTest(design=design):

@@ -1,0 +1,30 @@
+{
+  "target": "ethdilithium-bitunpack-evm",
+  "independent_vectors": 402,
+  "runs": [
+    {
+      "compiler_optimizer": false,
+      "reference_gas": 142586,
+      "gas": 13909,
+      "bytes": 460,
+      "valid_vectors": 8,
+      "behavior_vectors": 6,
+      "checker": "evm-equivalence-v1",
+      "result": "pass",
+      "reference_hash": "8f9b9f40c7b9459537eb50a65cf78283da752c6cd896238bf351e128247ab97d",
+      "bytecode_sha256": "d425297b35cb138bc7504b32d1ca3e1142fcfca4bb252f9f4c25dff107a8fec9"
+    },
+    {
+      "compiler_optimizer": true,
+      "reference_gas": 142586,
+      "gas": 15565,
+      "bytes": 528,
+      "valid_vectors": 8,
+      "behavior_vectors": 6,
+      "checker": "evm-equivalence-v1",
+      "result": "pass",
+      "reference_hash": "8f9b9f40c7b9459537eb50a65cf78283da752c6cd896238bf351e128247ab97d",
+      "bytecode_sha256": "d864e022fb9b0c90f6574c4f84da7b3a29db678a3dbee701ef7f397ca91d8ef5"
+    }
+  ]
+}
