@@ -11,7 +11,11 @@ from pathlib import Path
 from research.ethpq import outcome_jobs as jobs
 from .sources import get_json, SourceError
 
+# The wallet-intake client and mathematical checker have separate revisions.
+# Upstream comparison: no ratchet files changed between these commits.
 PIN = "d650601451e51ac9cd04687b176544531d5d32d5"
+CLIENT_PIN = "217b78330e896dec299e4ba996dc8e47f3790163"
+INTAKE_POLICY = "8f4edd4e8703549f8a25c23c5c75227e9e5bfccd456765f7288f408e7987a078"
 IMAGE = "ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10"
 BASIS = "743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2"
 MAX_PER_RUN = 4
@@ -188,6 +192,20 @@ def apply_catalog(db,closed,active):
             db.execute("UPDATE outcome_jobs SET state='queued' WHERE target=? AND state='retired'",(target,))
 
 
+def validate_intake(intake, ledger):
+    """Fail closed on unreviewed client, policy, network or ledger changes."""
+    config = intake.get("config", {}) if isinstance(intake, dict) else {}
+    if (not isinstance(intake, dict) or not isinstance(config, dict)
+            or intake.get("clientCommit") != CLIENT_PIN
+            or intake.get("chainId") != 61999
+            or config.get("ledger") != ledger
+            or config.get("repository") != "MuncleUscles/pq-ratchets"
+            or config.get("problem") != "pq-ratchets"
+            or config.get("version") != "wallet-intake-v1"
+            or config.get("policy") != INTAKE_POLICY):
+        raise ValueError("Official intake client, policy or ledger changed; review required")
+
+
 def read_frontiers():
     from genlayer_py.chains import studionet
     from genlayer_py.client.genlayer_client import GenLayerClient
@@ -197,8 +215,7 @@ def read_frontiers():
     if studionet.id!=61999 or studionet.rpc_urls["default"]["http"]!=["https://studio.genlayer.com/api"]:
         raise ValueError("Wrong Studio network")
     intake=get_json("https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/main/.open-math/wallet-intake.json")
-    if intake.get("clientCommit")!=PIN or intake.get("config",{}).get("ledger")!=LEDGER:
-        raise ValueError("Official verifier pin or ledger changed; review required")
+    validate_intake(intake, LEDGER)
     catalog=get_json("https://pnp.fun/ethereum-pq/bounties.json")
     listed=catalog.get("ratchets",{}).get("targets")
     if not isinstance(listed,list):
