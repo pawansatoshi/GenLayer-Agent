@@ -128,6 +128,8 @@ def run_job(root,name,target,frontier,baseline,proof_seconds=90):
         compiler={"language":"Yul","optimize":optimize,"optimize_runs":200,"via_ir":False}
     source_sha=hashlib.sha256(source.encode()).hexdigest()
     request={"target":target,"source":source,"compiler":compiler,"frontier":frontier,"source_sha256":source_sha,"proof_seconds":proof_seconds}
+    if name == jobs.PACKED8_FULL:
+        request["expected_bytecode_sha256"] = jobs.PACKED8_BYTECODE_SHA
     (jobdir/"request.json").write_text(json.dumps(request))
     (jobdir/"request.json").chmod(0o644)
     container="agent698-outcome-"+name
