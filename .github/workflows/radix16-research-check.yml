@@ -25,7 +25,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/research-evidence"
           python3 -B -m unittest discover -s tests -p test_coset_radix16_carry.py -v
-          python3 -B research/ethpq/coset_radix16_carry.py --yul "$RUNNER_TEMP/research-evidence/candidate.yul" | tee "$RUNNER_TEMP/research-evidence/kernel.json"
+          python3 -B research/ethpq/coset_radix16_carry.py --packed-nibble --yul "$RUNNER_TEMP/research-evidence/candidate.yul" | tee "$RUNNER_TEMP/research-evidence/kernel.json"
       - name: Observe finalized frontier (read only)
         continue-on-error: true
         run: |

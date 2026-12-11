@@ -32,6 +32,22 @@ class Radix16CarryTests(unittest.TestCase):
         self.assertEqual(source.count('mul('), 16)
         self.assertIn('shl(68, flags)', source)
 
+    def test_packed_nibble_geometry_and_differential(self):
+        result = kernel.packed_nibble_certificate()
+        self.assertEqual(result['monomials'], 8192)
+        self.assertEqual(result['max_main_coefficient'], 15)
+        self.assertFalse(result['official_evm_equivalence'])
+        self.assertEqual(kernel.differential(kernel.packed_nibble_evaluate), 12992)
+
+    def test_packed_nibble_source_and_domain(self):
+        source = kernel.packed_nibble_source()
+        self.assertEqual(source.count('mul('), 20)
+        self.assertIn('let low := and(a, 15)', source)
+        self.assertEqual(kernel.packed_nibble_evaluate(15, kernel.LANES),
+                         kernel.reference(15, kernel.LANES))
+        with self.assertRaises(ValueError):
+            kernel.packed_nibble_evaluate(0, 1 << 64)
+
 
 if __name__ == '__main__':
     unittest.main()

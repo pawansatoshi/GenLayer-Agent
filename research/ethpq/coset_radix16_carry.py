@@ -117,7 +117,74 @@ def yul_source():
     return '\n'.join(lines) + '\n'
 
 
-def differential():
+
+def packed_nibble_evaluate(a, b):
+    """Fifteen-digit main products plus carry-free four-bit correction."""
+    if not 0 <= a <= M64 or b < 0 or b & ~LANES:
+        raise ValueError('Input outside the paired kernel domain')
+    result = 0
+    for r in range(4):
+        for s in range(4):
+            p = (a & (MASKS[r] & ~15)) * (b & (MASKS[s] | MASKS[s] << 128))
+            result ^= p & PARITY[(r+s) % 4]
+    low = a & 15
+    for m in MASKS:
+        result ^= low * (b & (m | m << 128))
+    return result
+
+
+def packed_nibble_certificate():
+    """Prove the coefficient bound and partition for this specific kernel.
+
+    Main products contain at most 15 input bits on the left in each
+    residue class. No radix-16 digit can overflow. For the correction,
+    each 4-bit digit from low is replicated into disjoint groups by
+    the sparse right operand, so integer multiplication is already
+    carryless, including at the boundary between the two lanes.
+    """
+    terms = set()
+    for r in range(4):
+        for s in range(4):
+            for lane in (0, 128):
+                pairs = {(i,j,i+j) for i in range(4+r,64,4)
+                         for j in range(lane+s,lane+64,4)}
+                counts = Counter(d for _,_,d in pairs)
+                if max(counts.values()) > 15 or any(
+                    d % 4 != (r+s)%4 or d >= 256 for d in counts
+                ) or terms & pairs:
+                    raise ValueError('Main residue product geometry invalid')
+                terms |= pairs
+    for s in range(4):
+        for lane in (0,128):
+            pairs = {(i,j,i+j) for i in range(4)
+                     for j in range(lane+s,lane+64,4)}
+            if len({d for _,_,d in pairs}) != len(pairs) or terms & pairs:
+                raise ValueError('Nibble product overlaps')
+            terms |= pairs
+    expected = {(i,j,i+j) for i in range(64)
+                for j in (*range(64),*range(128,192))}
+    if terms != expected:
+        raise ValueError('Incorrect monomial coverage')
+    return {'scope':'source_kernel_geometry','monomials':len(terms),
+            'max_main_coefficient':15,'integer_products':20,
+            'official_evm_equivalence':False}
+
+
+def packed_nibble_source():
+    lines = ['function pcl(a, B) -> acc {', '    let b := shr(64, B)']
+    for i,m in enumerate(MASKS):
+        lines += [f'    let a{i} := and(a, {(m & ~15):#x})',
+                  f'    let b{i} := and(b, {(m | m<<128):#x})']
+    for residue in range(4):
+        p = [f'mul(a{i}, b{(residue-i)%4})' for i in range(4)]
+        e = f'and(xor(xor({p[0]}, {p[1]}), xor({p[2]}, {p[3]})), {PARITY[residue]:#x})'
+        lines.append(f'    acc := {e if residue == 0 else f"xor(acc, {e})"}')
+    lines += ['    let low := and(a, 15)',
+              '    acc := xor(acc, xor(xor(mul(low, b0), mul(low, b1)), xor(mul(low, b2), mul(low, b3))))', '}']
+    return '\n'.join(lines) + '\n'
+
+
+def differential(evaluator=evaluate):
     cases = [(1<<i,1<<j) for i in range(64) for j in (*range(64), *range(128,192))]
     # All 16 patterns of full residue groups in a and in each b lane.
     groups = [sum(m for i,m in enumerate(MASKS) if flags >> i & 1) for flags in range(16)]
@@ -128,7 +195,7 @@ def differential():
     cases.extend((M64 ^ (1<<i), LANES) for i in range(64))
     cases.extend((M64, LANES ^ (1<<j)) for j in (*range(64), *range(128,192)))
     for a,b in cases:
-        if evaluate(a,b) != reference(a,b):
+        if evaluator(a,b) != reference(a,b):
             raise ValueError(f'Differential mismatch: {a:x}, {b:x}')
     return len(cases)
 
@@ -136,11 +203,12 @@ def differential():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--yul',type=Path)
+    parser.add_argument('--packed-nibble', action='store_true')
     args = parser.parse_args()
-    result = certificate()
-    result['differential_cases'] = differential()
+    result = packed_nibble_certificate() if args.packed_nibble else certificate()
+    result['differential_cases'] = differential(packed_nibble_evaluate if args.packed_nibble else evaluate)
     if args.yul:
-        args.yul.write_text(yul_source())
+        args.yul.write_text(packed_nibble_source() if args.packed_nibble else yul_source())
     print(json.dumps(result,sort_keys=True))
 
 
