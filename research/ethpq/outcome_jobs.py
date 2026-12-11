@@ -264,7 +264,7 @@ def generated_packed(batch):
 def candidate_source(name):
     if name in FALCON_JOBS:
         from . import outcome_falcon
-        return outcome_falcon.source(FALCON_JOBS[name]),True
+        return (outcome_falcon.assembled_source() if FALCON_JOBS[name]=="asm" else outcome_falcon.source(FALCON_JOBS[name])),False
     if name=="coset-constant-broadcast-v1":
         return coset_source(),False
     if name=="packed-interleave-v1":
@@ -276,7 +276,7 @@ def candidate_source(name):
 def candidate_selfcheck(name):
     if name in FALCON_JOBS:
         from . import outcome_falcon
-        return outcome_falcon.check(FALCON_JOBS[name])
+        return outcome_falcon.check("dot" if FALCON_JOBS[name]=="asm" else FALCON_JOBS[name])
     if name not in VARIANTS:
         return selfcheck(name)
     target,width,unroll,_=VARIANTS[name]
@@ -297,5 +297,5 @@ def candidate_selfcheck(name):
 
 # Active Epoch 3A target; independent from the retired packed ML-DSA target.
 FALCON="ethfalcon-normalize512-evm"
-FALCON_JOBS={"falcon-guarded-reverse-dot-v2":"dot","falcon-guarded-scalar-v2":"scalar"}
+FALCON_JOBS={"falcon-explicit-reverse-dot-v3":"asm","falcon-guarded-reverse-dot-v3":"dot"}
 JOBS.update({name:FALCON for name in FALCON_JOBS})

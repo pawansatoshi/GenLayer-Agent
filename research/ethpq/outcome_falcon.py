@@ -131,3 +131,104 @@ def source(method):
         raise ValueError("Unknown norm method")
     lines += ['  }','} }']
     return "\n".join(lines)+"\n"
+
+
+def assembled_source():
+    """Explicit runtime, no compiler-generated constant data or forbidden opcodes."""
+    op={"ADD":1,"MUL":2,"SUB":3,"LT":16,"GT":17,"EQ":20,"ISZERO":21,
+        "AND":22,"OR":23,"XOR":24,"NOT":25,"SHL":27,"SHR":28,
+        "CALLVALUE":52,"CALLDATALOAD":53,"CALLDATASIZE":54,
+        "MLOAD":81,"MSTORE":82,"JUMP":86,"JUMPI":87,"JUMPDEST":91,
+        "SWAP1":144,"RETURN":243,"REVERT":253}
+    code=bytearray()
+    labels={}
+    refs=[]
+    def emit(o): code.append(op[o])
+    def push(n):
+        if n==0:
+            code.append(95)
+        else:
+            size=(n.bit_length()+7)//8
+            code.append(95+size)
+            code.extend(n.to_bytes(size,"big"))
+    def label(name):
+        labels[name]=len(code)
+        emit("JUMPDEST")
+    def addr(name):
+        code.append(97)
+        refs.append((len(code),name))
+        code.extend(b"\0\0")
+    def ex(v):
+        if isinstance(v,int):
+            push(v)
+        else:
+            for arg in reversed(v[1:]):
+                ex(arg)
+            emit(v[0])
+    def load(a): return ("MLOAD",a)
+    def store(a,v):
+        ex(v)
+        push(a)
+        emit("MSTORE")
+    def jump(name,cond=None):
+        if cond is not None: ex(cond)
+        addr(name)
+        emit("JUMP" if cond is None else "JUMPI")
+    def call(name,ret,v):
+        addr(ret)
+        ex(v)
+        jump(name)
+        label(ret)
+    def fromstack(a):
+        push(a)
+        emit("MSTORE")
+    # Memory slots are public and constant; EVM arithmetic is 256-bit wrapping.
+    p,invalidRange,badS2,total,s,h,b,d,part=range(0,288,32)
+    g,l,bias,mod,cent,e=range(288,480,32)
+    masks=[480+32*i for i in range(4)]
+    v,rev,tmp=608,640,672
+    jump("reject",("OR",("CALLVALUE",),("OR",("LT",("CALLDATASIZE",),3076),
+         ("XOR",("SHR",224,("CALLDATALOAD",0)),0x254db0af))))
+    for a,n in zip((g,l,bias,mod,cent,e),(G,L,BIAS,P,CENT,E)): store(a,n)
+    for a,step in zip(masks,(1,2,4,8)):
+        store(a,sum(65535<<(16*i) for i in range(16) if not i&step))
+    store(p,4)
+    label("loop")
+    store(s,("CALLDATALOAD",load(p)))
+    store(h,("CALLDATALOAD",("ADD",load(p),2048)))
+    store(b,("CALLDATALOAD",("ADD",load(p),1024)))
+    def badslot(a): return ("AND",("OR",load(a),("ADD",("AND",load(a),load(l)),load(bias))),load(g))
+    store(invalidRange,("OR",load(invalidRange),("OR",badslot(s),badslot(h))))
+    store(badS2,("OR",load(badS2),badslot(b)))
+    store(d,("SUB",("OR",load(h),load(g)),load(s)))
+    store(d,("AND",("ADD",load(d),("MUL",("SHR",15,("AND",("NOT",load(d)),load(g))),Q)),load(l)))
+    call("square","first",load(d))
+    fromstack(part)
+    call("square","second",("AND",load(b),load(l)))
+    ex(("ADD",load(part),load(total)))
+    emit("ADD")
+    fromstack(total)
+    store(p,("ADD",load(p),32))
+    jump("loop",("LT",load(p),1028))
+    jump("reject",load(invalidRange))
+    store(0,("AND",("ISZERO",load(badS2)),("ISZERO",("GT",load(total),BOUND))))
+    ex(("RETURN",0,32))
+    label("reject")
+    ex(("REVERT",0,0))
+    # Function input stack: return address, packed lanes.
+    label("square")
+    fromstack(v)
+    store(tmp,("MUL",("SHR",15,("AND",("ADD",load(v),load(cent)),load(g))),32767))
+    store(v,("XOR",load(v),("AND",load(tmp),("XOR",load(v),("SUB",load(mod),load(v))))))
+    store(rev,load(v))
+    for a,step in zip(masks,(1,2,4,8)):
+        shift=16*step
+        store(tmp,("AND",("XOR",load(rev),("SHR",shift,load(rev))),load(a)))
+        store(rev,("XOR",load(rev),("XOR",load(tmp),("SHL",shift,load(tmp)))))
+    ex(("ADD",("SHR",224,("MUL",("AND",load(v),load(e)),("AND",("SHR",16,load(rev)),load(e)))),
+        ("SHR",224,("MUL",("AND",("SHR",16,load(v)),load(e)),("AND",load(rev),load(e))))))
+    emit("SWAP1")
+    emit("JUMP")
+    for off,name in refs: code[off:off+2]=labels[name].to_bytes(2,"big")
+    if len(code)>989: raise ValueError("Explicit runtime exceeds official code cap: "+str(len(code)))
+    return '// SPDX-License-Identifier: MIT\n// Falcon normalization 0x254db0af; guarded lanes and reverse dot.\nobject "FalconExplicit" { code { verbatim_0i_0o(hex"'+code.hex()+'") } }\n'
