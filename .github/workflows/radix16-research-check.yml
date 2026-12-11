@@ -17,7 +17,7 @@ concurrency:
 jobs:
   screen:
     # A one-off experiment on the owner's same-repository research branch only.
-    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == 'b9fd85189c33b213e7761af9d574fc3b785e7ee1' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
+    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == '430d71ad4e36fb07c636aebb33d8b2019d4ca31b' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -45,7 +45,7 @@ jobs:
           path: .proof-tools
           sparse-checkout: ratchet
           persist-credentials: false
-      - name: Screen literal-only triple-lane circuit; prove only eligible build
+      - name: Screen corrected stack-only triple-lane circuit; prove only eligible build
         shell: bash
         run: |
           set -euo pipefail
@@ -80,8 +80,7 @@ jobs:
           eligible=[]
           rows=[]
           with evm_gas.Anvil(evm_gas.binary_path()) as anvil:
-              for name,filename in (("triple-memory","triple-memory.yul"),
-                                    ("triple-stack","triple-stack.yul")):
+              for name,filename in (("triple-stack-fixed","triple-stack.yul"),):
                   compiler={**baseline["compiler"],"optimize":False}
                   source=(root/filename).read_text()
                   try:
