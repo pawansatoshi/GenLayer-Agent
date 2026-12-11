@@ -1,0 +1,56 @@
+name: Agent 698 radix16 isolated research screen
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'research/ethpq/coset_radix16_carry.py'
+      - 'tests/test_coset_radix16_carry.py'
+      - '.github/workflows/radix16-research-check.yml'
+permissions:
+  contents: read
+concurrency:
+  group: agent698-radix16-research-check
+  cancel-in-progress: true
+jobs:
+  screen:
+    # A one-off experiment on the owner's same-repository research branch only.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Reproduce kernel tests and emit Yul
+        run: |
+          mkdir -p "$RUNNER_TEMP/research-evidence"
+          python3 -B -m unittest discover -s tests -p test_coset_radix16_carry.py -v
+          python3 -B research/ethpq/coset_radix16_carry.py --yul "$RUNNER_TEMP/research-evidence/candidate.yul" | tee "$RUNNER_TEMP/research-evidence/kernel.json"
+      - name: Observe finalized frontier (read only)
+        continue-on-error: true
+        run: |
+          sdk="$RUNNER_TEMP/research-studio-sdk"
+          python3 -m venv "$sdk"
+          timeout 60s "$sdk/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
+          timeout 30s "$sdk/bin/python" -B -m scripts.agent698.research_frontier > "$RUNNER_TEMP/frontier.partial"
+          mv "$RUNNER_TEMP/frontier.partial" "$RUNNER_TEMP/research-evidence/frontier.json"
+      - name: Check out pinned official ETHPQ verifier
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: MuncleUscles/pnp.fun
+          ref: d650601451e51ac9cd04687b176544531d5d32d5
+          path: .proof-tools
+          sparse-checkout: ratchet
+          persist-credentials: false
+      - name: Measure official corpus and screen full equivalence
+        run: |
+          bash scripts/agent698/run-coset-benchmark.sh
+          cat "$RUNNER_TEMP/research-evidence/corpus.json"
+      - name: Preserve research-only evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: radix16-research-evidence
+          path: ${{ runner.temp }}/research-evidence
+          if-no-files-found: error
+          retention-days: 30
