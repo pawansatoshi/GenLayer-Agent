@@ -17,14 +17,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   prove:
-    if: github.run_attempt == 1 && github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'falcon-full-proof-approved' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-falcon-compiler-repair'
+    if: github.run_attempt == 1 && github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'falcon-packed8-full-approved' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-falcon-compiler-repair'
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        candidate: [falcon-guarded-reverse-dot-v3]
+        candidate: [falcon-packed-scalar8-v6]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
