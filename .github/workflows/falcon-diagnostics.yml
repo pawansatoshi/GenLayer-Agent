@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: agent698-falcon-diagnostic
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   diagnose:
     if: github.run_attempt == 1 && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-falcon-compiler-repair'
