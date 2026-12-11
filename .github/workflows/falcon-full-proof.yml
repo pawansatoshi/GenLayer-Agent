@@ -2,6 +2,7 @@ name: Falcon full-budget official equivalence research
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - '.github/workflows/falcon-full-proof.yml'
       - 'scripts/agent698/falcon_full_proof.py'
@@ -13,10 +14,10 @@ permissions:
   contents: read
 concurrency:
   group: agent698-falcon-full-proof
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   prove:
-    if: github.run_attempt == 1 && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-falcon-compiler-repair'
+    if: github.run_attempt == 1 && github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'falcon-full-proof-approved' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-falcon-compiler-repair'
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     strategy:
