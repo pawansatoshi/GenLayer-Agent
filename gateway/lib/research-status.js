@@ -5,9 +5,9 @@ const revisions = [
   {pr:107, title:'leanPCS sumcheck', head:'795c0f0922700b07357eb94f8c77d65ab3db48b7', check:147540551525,
     superseded_by:152, candidate_gas:197403, frontier_gas:25710, next_limit:22960},
   {pr:108, title:'leanSPHINCS WOTS+C', head:'950a035df6bc3a2987f77bc038266f9992689d8d', check:147543266662,
-    superseded_by:113, candidate_gas:11111, frontier_gas:6532, next_limit:5772},
+    superseded_by:183, candidate_gas:11111, frontier_gas:5716, next_limit:4956},
 ];
-const checked = '2026-12-09T04:34:00Z';
+const checked = '2026-12-10T05:07:00Z';
 
 async function publicRecord(path) {
   const response = await fetch(UPSTREAM + path, {redirect:'error', signal:AbortSignal.timeout(4500),

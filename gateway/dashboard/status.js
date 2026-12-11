@@ -13,7 +13,7 @@ const human = value => String(value || 'unavailable').replaceAll('_',' ').replac
 const ist = value => Number.isFinite(Date.parse(value)) ? `${dates.format(new Date(value))} IST` : 'Unavailable';
 const amount = value => typeof value==='number' ? `${num.format(value)} GLP` : 'Unavailable';
 const number = value => typeof value==='number' ? num.format(value) : 'Unavailable';
-const meaning = {success:'good', credited:'good', pending_verification:'warn', superseded:'warn',
+const meaning = {success:'good', credited:'good', pending_verification:'warn', superseded:'warn', unconfirmed:'warn',
   rejected:'bad', failed:'bad', in_progress:'warn', stale:'warn', historical:'good'};
 const runLink = id => `${github}/actions/runs/${id}`;
 let activity = [], activeRequest, isSigningOut = false;
@@ -101,7 +101,8 @@ function ops(snapshot) {
     return cell;
   }));
   list('slot-records',slots.toReversed().map(slot=>({title:ist(slot.nominal_at),state:slot.state,
-    text:slot.id ? `${slot.source==='fallback' ? 'Fallback · ' : ''}${slot.delayed ? 'Delayed · ' : ''}${slot.delay_minutes} min after its trigger` :
+    text:slot.state==='unconfirmed' ? 'Native run finished. Hourly artifact unconfirmed.' :
+      slot.id ? `${slot.source==='fallback' ? 'Fallback · ' : ''}${slot.delayed ? 'Delayed · ' : ''}${slot.delay_minutes} min after its trigger` :
       slot.state==='before_activation' ? 'Workflow was not active yet' : 'No matching scheduled run in GitHub evidence',
     at:slot.created_at,url:slot.id ? runLink(slot.id) : null})),'GitHub run history is unavailable.');
   pairs('operations',[
@@ -132,7 +133,13 @@ function missions(snapshot) {
       details='The participation reward and the separate bounty have independent evidence.';
     }
     if (key==='odyssey' && odyssey) text=`${odyssey.completed?.length ?? 0}/3 stops · ${['ask','bench','court'].map((id,i)=>`${['Ask the Internet','Debate','Internet Court'][i]} ${odyssey.completed?.includes(id) ? '✓' : '–'}`).join(' · ')}`;
-    if (key==='pnp-ethpq') details='The scoped Portal feed can attest the current proof. The official individual contribution limit is unavailable through this feed.';
+    if (key==='pnp-ethpq' && p) {
+      const credited=typeof p.credited_glp==='number' ? `${amount(p.credited_glp)} credited` : 'Credited amount unavailable';
+      const pending=typeof p.pending_glp==='number' ? `${amount(p.pending_glp)} pending` : 'Pending amount unavailable';
+      text = ['Current run',credited,pending].join(' · ');
+      details = p.verified_runs_minimum ? 'Portal confirms at least one of the ten allowed runs. Full account history is unavailable in this feed.' :
+        'Portal has not exposed a verified run in this status response.';
+    }
     if (key==='argue-fun' && p?.tx) {
       url=`https://basescan.org/tx/${p.tx}`;
       const verifiedTime=p.submitted_at || p.report_completed_at;
@@ -152,13 +159,24 @@ function research(snapshot) {
       row.next_limit ? `Next qualifying limit ${number(row.next_limit)} gas` : ''].filter(Boolean).join(' · '),
     details:row.superseded_by ? `Superseding accepted PR #${row.superseded_by}. Frontier ${number(row.frontier_gas)} gas, checked ${ist(row.frontier_checked_at)}. Claim unqualified.` : '',
     url:`${upstream}/pull/${row.pr}`,category:'research'}));
-  return [{title:'LeanDA membership weights · #260',state:'credited',text:'Accepted contribution · 300 GLP verified',
-    at:'2026-12-07T05:45:56Z',url:'https://github.com/MuncleUscles/verified-ethereum/pull/260',category:'research'},...rows,
-  {title:'Paired radix-16 coset convolution', state:'Equivalence pending', text:'9,501 gas · 29.3% below the 13,447-gas accepted frontier',
-    details:'Symbolic gas and Anvil replay agree. Whole-program equivalence remains unresolved. Hosted preflight and claim are gated.',
-    url:`${github}/blob/main/docs/research-intelligence.md#paired-radix-16-candidate-evidence`},
-  {title:'Accepted coset frontier · #173',state:'accepted',text:'13,447 gas · 11,847 maximum for the next rung',
-    url:`${upstream}/pull/173`,at:'2026-12-09T02:36:29Z',category:'research'}];
+  const runtime=snapshot.research_runtime;
+  const experiment=runtime?.data?.last_verified;
+  const frontier=runtime?.data?.latest?.frontier;
+  const activity=experiment ? [{title:`Latest certified coset design · ${experiment.design}`,state:experiment.full_proof,
+    text:experiment.corpus_gas ? `${number(experiment.corpus_gas)} corpus gas · ${number(experiment.runtime_bytes)} bytes` : 'Awaiting corpus measurement',
+    details:`${number(experiment.monomials)} kernel terms · ${human(runtime.state)} GitHub evidence`,
+    at:experiment.created_at,url:runLink(experiment.run_id),category:'research'}] : [];
+  const frontierRows=frontier ? [{title:`Observed finalized coset frontier · #${frontier.upstream_pr}`,state:'accepted',
+    text:`${number(frontier.best_gas)} gas · ${number(frontier.cutoff)} maximum for the next rung`,
+    at:runtime.data.latest.created_at,url:`${upstream}/pull/${frontier.upstream_pr}`,category:'research'}] : [];
+  return [...activity,...frontierRows,{title:'Best measured coset design · r4-bottom',state:'Proof timed out',
+    text:'9,456 corpus gas · 1,824 bytes',details:'The latest local run of the official checker reached its 900-second limit.',
+    url:`${github}/blob/main/research/ethpq/experiment-journal.md#leanpcs-coset-proof-obstruction`,category:'research'},
+  {title:'LeanDA membership weights · #260',state:'accepted',text:'Upstream research note',
+    at:'2026-12-07T05:45:56Z',url:'https://github.com/MuncleUscles/verified-ethereum/pull/260',category:'research'},
+  {title:'Staged Keccak literal pool',state:'Full equivalence passed',text:'13,529 bytes · 22,876 gas',
+    details:'The gas cutoff observed during testing was 22,451. Upstream submission remains gated.',
+    url:`${github}/blob/main/research/ethpq/experiment-journal.md#keccak-literal-pool`,category:'research'},...rows];
 }
 function render(snapshot) {
   const account=snapshot.account || {}, rewards=account.recent || snapshot.rewards || {}, counts=snapshot.mission_counts || {};

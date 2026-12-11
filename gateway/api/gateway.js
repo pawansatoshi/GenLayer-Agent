@@ -205,7 +205,7 @@ async function dashboard(c, req, res, route) {
   const profileCheckedAt = new Date().toISOString();
   const states = await Promise.allSettled([portal(c, 'wizard/'), portal(c, 'trials/'), latestMonitor(),
     coordination.inspect((...args)=>redis(c,...args)), wizardLearning(), scheduledMonitor(), require('../lib/research-status').current(),
-    ...evidence.partnerKeys.map(task=>portal(c,`agents/tasks/${task}/`))]);
+    ...evidence.partnerKeys.map(task=>portal(c,`agents/tasks/${task}/`)), require('../lib/public-intelligence').snapshot()]);
   const studio = states.slice(0, 2).map(result => {
     if (result.status !== 'fulfilled' || result.value.chain?.chain_id !== 61999 ||
         result.value.chain.rpc_url !== 'https://studio.genlayer.com/api') return null;
@@ -232,6 +232,7 @@ async function dashboard(c, req, res, route) {
     wizard: studio[0], odyssey: studio[1],
     reconciliation_run: states[2].value?.data || null, operation:states[3].value || null,learning:states[4].value?.data || null,
     schedule:states[5].value?.data || null, research:states[6].value || [],
+    research_runtime:states.at(-1).value?.intelligence || null,
     freshness:{portal:profileCheckedAt, automation:states[5].value?.state || 'unavailable',
       automation_checked_at:states[5].value?.checked_at || null},
     ethpq_board:require('../lib/ethpq-board.json'),
@@ -260,20 +261,12 @@ async function wizardHistory() {
     verified_primary_spend_wei:verifiedFees ? String(spent) : null, fee_records:verifiedFees};
 }
 
-async function missionRuns(scheduled = false) {
-  const endpoint = 'https://api.github.com/repos/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml/runs?branch=main' +
-    (scheduled ? '&event=schedule&per_page=60' : '&per_page=1');
+async function missionRuns() {
+  const endpoint = 'https://api.github.com/repos/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml/runs?branch=main&per_page=1';
   const response = await fetch(endpoint, {redirect:'error', signal:AbortSignal.timeout(4500), headers:{Accept:'application/vnd.github+json'}});
   if (!response.ok) return null;
   const rows = (await response.json()).workflow_runs;
   if (!Array.isArray(rows)) return null;
-  if (scheduled) {
-    const result = require('../lib/schedule').summarize(rows);
-    if (result.last_success) {
-      try { result.heartbeat_steps = await monitorSteps(result.last_success.id); } catch { result.heartbeat_steps = null; }
-    }
-    return result;
-  }
   const run = rows[0];
   if (!run || run.head_branch !== 'main' || !Number.isSafeInteger(run.id) || run.id <= 0) return null;
   const time = Date.parse(run.created_at);
@@ -291,7 +284,20 @@ async function monitorSteps(id) {
     artifact:slug(steps.find(step=>step.name?.startsWith('Run actions/upload-artifact@'))?.conclusion)};
 }
 const latestMonitor = evidence.readCache(()=>missionRuns(),{ttl:120000,stale:15*60000});
-const scheduledMonitor = evidence.readCache(()=>missionRuns(true),{ttl:120000,stale:15*60000});
+let heartbeatSteps;
+function cachedMonitorSteps(id) {
+  if (heartbeatSteps?.id !== id) {
+    heartbeatSteps = {id,read:evidence.readCache(()=>monitorSteps(id),{ttl:5*60000,stale:30*60000})};
+  }
+  return heartbeatSteps.read();
+}
+const scheduledMonitor = async () => {
+  const snapshot = await require('../lib/public-intelligence').missions();
+  const heartbeat = snapshot.data?.last_success;
+  if (!heartbeat) return snapshot;
+  const steps = await cachedMonitorSteps(heartbeat.id);
+  return {...snapshot,data:{...snapshot.data,heartbeat_steps:steps.data}};
+};
 const wizardLearning = evidence.readCache(wizardHistory,{ttl:120000,stale:15*60000});
 async function tool(c,name) {
   const p=await identity(c);

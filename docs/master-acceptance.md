@@ -59,6 +59,8 @@ Source: `GenLayer_Agent_698_Master_Prompt.txt`, reviewed through line 601. This 
 
 [Independent research acceptance](intelligence-acceptance.md) tracks the public dashboard, local CPU model, free routing, recorded experiments, recovery and native-hour evidence.
 
+[ETHPQ experiment journal](../research/ethpq/experiment-journal.md) records the authorized Portal read, proof experiments, current intake decisions and reproducible results.
+
 | Requirement | Latest verified result |
 | --- | --- |
 | Independent research | GitHub-hosted CPU inference selected and tested original candidate variants. The recovered queue retains five source-certified designs. The best recorded corpus result is 9,456 gas, with official whole-program proof and research credit open. [Automatic recovery and research](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48473368978) · [Fifth design](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48473541513) |

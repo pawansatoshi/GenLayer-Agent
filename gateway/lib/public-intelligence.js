@@ -1,7 +1,7 @@
 'use strict';
 
 const {readCache, timestamp} = require('./dashboard-evidence');
-const {summarize} = require('./schedule');
+const {readCoverage} = require('./schedule');
 
 const REPOSITORY = 'pawansatoshi/GenLayer-Agent';
 const GITHUB = 'https://api.github.com/repos/' + REPOSITORY + '/actions/';
@@ -59,18 +59,12 @@ async function researchEvidence(read=official) {
   return {latest:evidence[0] ?? null, last_verified:evidence.find(row=>row.monomials===8192) ?? null};
 }
 
-async function missionCoverage(read=official) {
-  const result = await read('workflows/mission-monitor.yml/runs?branch=main&event=schedule&per_page=60');
-  if (!Array.isArray(result.workflow_runs)) throw Error('Invalid schedule evidence');
-  return summarize(result.workflow_runs);
-}
-
 const research = readCache(researchEvidence,{ttl:5*60000,stale:30*60000});
-const missions = readCache(missionCoverage,{ttl:5*60000,stale:30*60000});
+const missions = readCache(()=>readCoverage(official),{ttl:5*60000,stale:30*60000});
 
 async function snapshot() {
   const [intelligence, schedule] = await Promise.all([research(), missions()]);
   return {agent:698,intelligence,schedule};
 }
 
-module.exports = {snapshot,readMarker,researchEvidence};
+module.exports = {snapshot,readMarker,researchEvidence,missions};
