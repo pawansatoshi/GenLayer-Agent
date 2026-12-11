@@ -169,7 +169,10 @@ function research(snapshot) {
   const frontierRows=frontier ? [{title:`Observed finalized coset frontier · #${frontier.upstream_pr}`,state:'accepted',
     text:`${number(frontier.best_gas)} gas · ${number(frontier.cutoff)} maximum for the next rung`,
     at:runtime.data.latest.created_at,url:`${upstream}/pull/${frontier.upstream_pr}`,category:'research'}] : [];
-  return [...activity,...frontierRows,{title:'LeanDA membership weights · #260',state:'accepted',text:'Upstream research note',
+  return [...activity,...frontierRows,{title:'Best measured coset design · r4-bottom',state:'Proof timed out',
+    text:'9,456 corpus gas · 1,824 bytes',details:'The latest local run of the official checker reached its 900-second limit.',
+    url:`${github}/blob/main/research/ethpq/experiment-journal.md#leanpcs-coset-proof-obstruction`,category:'research'},
+  {title:'LeanDA membership weights · #260',state:'accepted',text:'Upstream research note',
     at:'2026-12-07T05:45:56Z',url:'https://github.com/MuncleUscles/verified-ethereum/pull/260',category:'research'},
   {title:'Staged Keccak literal pool',state:'Full equivalence passed',text:'13,529 bytes · 22,876 gas',
     details:'The gas cutoff observed during testing was 22,451. Upstream submission remains gated.',

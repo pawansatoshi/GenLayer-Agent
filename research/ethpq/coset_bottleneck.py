@@ -7,6 +7,7 @@ The profiling mode describes the formula. It does not issue a proof verdict.
 import argparse
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import z3
@@ -53,12 +54,17 @@ def counts(formulas):
     return {"dag_nodes": len(seen), "nonconstant_products": products}
 
 
-def profile(code):
+def model_paths(code):
     loaded = verifier.load_target(TARGET)
     limits = verifier.target_limits(loaded["target"])
     shared = symbolic.Shared(symbolic.Calldata())
     reference = symbolic.execute(loaded["reference"], shared, "reference", limits)
     candidate = symbolic.execute(code, shared, "candidate", limits)
+    return shared, reference, candidate
+
+
+def profile(code):
+    shared, reference, candidate = model_paths(code)
     pairs = []
     for original in reference:
         for replacement in candidate:
@@ -77,14 +83,42 @@ def profile(code):
             "symbolic_hashes": len(shared.sym_hashes), "success_pairs": pairs}
 
 
+def check_slices(code, width):
+    """Diagnostic on success paths with every original path condition."""
+    shared, reference, candidate = model_paths(code)
+    rows = []
+    for i, original in enumerate(reference):
+        for j, replacement in enumerate(candidate):
+            if not (original.ok and replacement.ok):
+                continue
+            constraints = shared.axioms() + list(original.path) + list(replacement.path)
+            for index, group in enumerate(verifier._bit_groups(original, replacement, width)):
+                solver = z3.SolverFor("QF_BV")
+                solver.set("timeout", 8000)
+                solver.set("rlimit", 5_000_000)
+                solver.add(*constraints, *group)
+                started = time.monotonic()
+                result = solver.check()
+                rows.append({"paths": [i, j], "slice": index, "result": str(result),
+                             "reason": solver.reason_unknown() if result == z3.unknown else None,
+                             "seconds": round(time.monotonic() - started, 3)})
+    return {"scope": "diagnostic_success_paths_only", "slice_bits": width, "slices": rows}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scaffold", type=Path)
     parser.add_argument("kernel", type=Path)
-    parser.add_argument("--profile", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--profile", action="store_true")
+    mode.add_argument("--slice-bits", type=int, choices=(8, 64))
     args = parser.parse_args()
     artifact, code = rebuild(args.scaffold, args.kernel)
-    print(json.dumps(profile(code) if args.profile else artifact, sort_keys=True))
+    if args.profile:
+        artifact = profile(code)
+    elif args.slice_bits:
+        artifact = check_slices(code, args.slice_bits)
+    print(json.dumps(artifact, sort_keys=True))
 
 
 if __name__ == "__main__":
