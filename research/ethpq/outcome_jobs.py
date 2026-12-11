@@ -261,7 +261,19 @@ def generated_packed(batch):
     return "".join(lines)+"  }"+tail
 
 
+PACKED8_FULL = "falcon-packed-scalar8-v6"
+PACKED8_SOURCE_SHA = "a2b1b3a38bbc6549cdc3054cc7563132535fec8da08012de5d1c8babb82411e1"
+PACKED8_BYTECODE_SHA = "2c97c95dbd5b60179b2b12c510d482526bb234b5f9adc09d4686adf58de6bb98"
+
+
 def candidate_source(name):
+    if name == PACKED8_FULL:
+        import hashlib
+        from .falcon_proof_diagnostics import compact_source
+        source = compact_source("packed8")
+        if hashlib.sha256(source.encode()).hexdigest() != PACKED8_SOURCE_SHA:
+            raise ValueError("Packed8 source differs from screened candidate")
+        return source, False
     if name in FALCON_JOBS or name in FALCON_LONG:
         from . import outcome_falcon
         method={**FALCON_JOBS,**FALCON_LONG}[name]
@@ -275,6 +287,10 @@ def candidate_source(name):
 
 
 def candidate_selfcheck(name):
+    if name == PACKED8_FULL:
+        from . import outcome_falcon
+        from .falcon_proof_diagnostics import compact_selfcheck
+        return outcome_falcon.check("scalar") + compact_selfcheck()
     if name in FALCON_JOBS or name in FALCON_LONG:
         from . import outcome_falcon
         method={**FALCON_JOBS,**FALCON_LONG}[name]
@@ -301,5 +317,5 @@ def candidate_selfcheck(name):
 FALCON="ethfalcon-normalize512-evm"
 FALCON_JOBS={"falcon-explicit-reverse-dot-v3":"asm","falcon-guarded-reverse-dot-v3":"dot"}
 # The scalar candidate is a separate proof-friendly diagnostic, not an additional rung.
-FALCON_LONG={"falcon-scalar-centered-v4":"scalar","falcon-guarded-reverse-dot-v3":"dot","falcon-reference-order-v5":"reference-order"}
+FALCON_LONG={PACKED8_FULL:"packed8","falcon-scalar-centered-v4":"scalar","falcon-guarded-reverse-dot-v3":"dot","falcon-reference-order-v5":"reference-order"}
 JOBS.update({name:FALCON for name in FALCON_JOBS})
