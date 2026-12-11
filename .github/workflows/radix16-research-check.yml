@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'research/ethpq/coset_radix16_carry.py'
+      - 'research/ethpq/coset_residue_karatsuba.py'
       - 'research/ethpq/coset_extended_check.py'
       - 'tests/test_coset_radix16_carry.py'
       - '.github/workflows/radix16-research-check.yml'
@@ -15,9 +16,9 @@ concurrency:
 jobs:
   screen:
     # A one-off experiment on the owner's same-repository research branch only.
-    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == '9a30b8954dca743647799e82ff4d6869f1412b25' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
+    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == '0d94d01411a45aca5d4cb7673bb036d348692795' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -26,7 +27,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/research-evidence"
           python3 -B -m unittest discover -s tests -p test_coset_radix16_carry.py -v
-          python3 -B research/ethpq/coset_radix16_carry.py --packed-nibble --yul "$RUNNER_TEMP/research-evidence/candidate.yul" | tee "$RUNNER_TEMP/research-evidence/kernel.json"
+          python3 -B research/ethpq/coset_residue_karatsuba.py --yul "$RUNNER_TEMP/research-evidence/candidate.yul" | tee "$RUNNER_TEMP/research-evidence/kernel.json"
       - name: Observe finalized frontier (read only)
         continue-on-error: true
         run: |
@@ -43,7 +44,7 @@ jobs:
           path: .proof-tools
           sparse-checkout: ratchet
           persist-credentials: false
-      - name: Compare official flat and unflattened expression structures (diagnostic only)
+      - name: Screen new Karatsuba circuit and prove only if gas eligible
         shell: bash
         run: |
           set -euo pipefail
@@ -60,70 +61,8 @@ jobs:
           chmod 644 "$package/baseline.json"
           printf '%s  %s\n' 743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2 "$package/baseline.json" | sha256sum --check
           timeout 120s docker pull "$image"
-          cat > "$package/expression_profile.py" <<'PY'
-          import hashlib, json, sys, time
-          from contextlib import nullcontext
-          from pathlib import Path
-          import z3
-          from ratchet import evm_miter as verifier
-          from ratchet import symbolic_evm as symbolic
-          from coset_bottleneck import counts
-          
-          mode = sys.argv[1]
-          if mode not in ("flat", "unflat"):
-              raise ValueError("Unexpected diagnostic mode")
-          root = Path("/input")
-          artifact = json.loads((root / "baseline.json").read_text())
-          prefix, tail = artifact["source"].split("function pcl(a, B) -> acc {", 1)
-          _, suffix = tail.split("}", 1)
-          source = prefix + (root / "candidate.yul").read_text() + suffix
-          code = verifier.compile_source(source, artifact["compiler"])
-          digest = hashlib.sha256(code).hexdigest()
-          if len(code) != 1795 or digest != "9abbe817821b35cc6700d02d164ed09b107196eefe7b12c2b1b3a7640f9cb072":
-              raise ValueError("Historical candidate did not reproduce")
-          print(json.dumps({"stage":"identity","mode":mode,"bytecode_sha256":digest},sort_keys=True),flush=True)
-          loaded = verifier.load_target(artifact["target"])
-          limits = verifier.target_limits(loaded["target"])
-          shared = symbolic.Shared(symbolic.Calldata())
-          started = time.monotonic()
-          with symbolic.unflattened() if mode == "unflat" else nullcontext():
-              ref = symbolic.execute(loaded["reference"], shared, "reference", limits)
-              cand = symbolic.execute(code, shared, "candidate", limits)
-          print(json.dumps({"stage":"symbolic_execution","mode":mode,"seconds":round(time.monotonic()-started,3),
-                            "reference_paths":len(ref),"candidate_paths":len(cand),"symbolic_hashes":len(shared.sym_hashes)},sort_keys=True),flush=True)
-          pairs = [(i,j,r,c) for i,r in enumerate(ref) for j,c in enumerate(cand) if r.ok and c.ok]
-          if len(pairs) != 1:
-              raise ValueError("Unexpected success-path layout")
-          i,j,r,c = pairs[0]
-          groups = verifier._bit_groups(r,c,64)
-          if len(groups) != 8:
-              raise ValueError("Unexpected return grouping; do not infer comparability")
-          paths = shared.axioms() + list(r.path) + list(c.path)
-          print(json.dumps({"stage":"expression_profile","mode":mode,"paths":[i,j],
-                            "first_two_slices":counts([d for g in groups[:2] for d in g]),
-                            "all_output_slices":counts([d for g in groups for d in g]),
-                            "path_constraints":counts(paths),
-                            "scope":"diagnostic_only","official_equivalence":False},sort_keys=True),flush=True)
-          # No repeat of the expensive flat solve. One bounded unflattened success-path
-          # counterexample query is diagnostic evidence only, regardless of result.
-          if mode == "unflat":
-              solver = z3.SolverFor("QF_BV")
-              solver.set("timeout", 5000)
-              solver.set("rlimit", 5000000)
-              solver.add(*paths, z3.Or(*[d for g in groups[:2] for d in g]))
-              result = solver.check()
-              print(json.dumps({"stage":"bounded_query","mode":mode,"result":str(result),
-                                "reason":solver.reason_unknown() if result==z3.unknown else None,
-                                "scope":"first_two_success_slices_only","official_equivalence":False},sort_keys=True),flush=True)
-          PY
-          chmod 644 "$package/expression_profile.py"
-          for mode in flat unflat; do
-            set +e
-            timeout 110s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 2g --memory-swap 2g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$package:/input:ro" "$image" python3 -B /input/expression_profile.py "$mode" 2>&1 | tee "$evidence/$mode-profile.jsonl"
-            rc=${PIPESTATUS[0]}
-            set -e
-            printf '{"mode":"%s","diagnostic_exit_code":%s,"official_equivalence":false}\n' "$mode" "$rc" | tee -a "$evidence/$mode-profile.jsonl"
-          done
+          timeout 1140s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 2g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$package:/input:ro" "$image" python3 -B /input/coset_extended_check.py | tee "$evidence/extended-proof.json"
+          jq -e '.full_proof == "passed" and .eligible_at_observed_frontier == true' "$evidence/extended-proof.json" >/dev/null
       - name: Preserve research-only evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
