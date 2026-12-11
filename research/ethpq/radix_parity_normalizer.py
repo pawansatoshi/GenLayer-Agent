@@ -37,7 +37,7 @@ class Normalizer:
             out=0
             for c in children:out=(out<<c.size())|self.support(c)
         elif k==z3.Z3_OP_EXTRACT:
-            hi,lo=e.params()
+            hi,lo=e.decl().params()
             out=self.support(children[0])>>lo
         elif k==z3.Z3_OP_ZERO_EXT:
             out=self.support(children[0])
@@ -132,7 +132,7 @@ class Normalizer:
                         if any(not a.eq(b) for a,b in zip(cs,replacements)):
                             out=out.decl()(*replacements)
                 elif k==z3.Z3_OP_EXTRACT:
-                    hi,lo=out.params()
+                    hi,lo=out.decl().params()
                     x=out.arg(0)
                     if z3.is_app_of(x,z3.Z3_OP_BMUL):
                         v=self.projected(x,ones(hi-lo+1)<<lo)
