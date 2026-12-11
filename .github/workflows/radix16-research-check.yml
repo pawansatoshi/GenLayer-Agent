@@ -22,7 +22,7 @@ concurrency:
 jobs:
   screen:
     # A one-off experiment on the owner's same-repository research branch only.
-    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == '1f4cd1c4535b4f6201b0a648a20e7d8d48bcba5a' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
+    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == '54d62133687a152f2e62e767cf06dec83e1e62c3' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -56,7 +56,7 @@ jobs:
           printf '%s  %s\n' 743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2 "$package/baseline.json" | sha256sum --check
           timeout 120s docker pull "$image"
           timeout 270s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$package:/input:ro" "$image" python3 -B /input/test_radix_parity_normalizer.py | tee "$evidence/normalizer-evidence.jsonl"
-          tail -n 1 "$evidence/normalizer-evidence.jsonl" | jq -e '.normalized_kernel_equivalence == "proved" and .regressions_passed == 10 and .official_equivalence == false'
+          tail -n 1 "$evidence/normalizer-evidence.jsonl" | jq -e '.normalized_kernel_equivalence == "proved" and .regressions_passed == 14 and .official_equivalence == false'
       - name: Preserve research-only evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
