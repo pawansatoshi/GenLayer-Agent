@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/falcon-full-proof.yml'
       - 'scripts/agent698/falcon_full_proof.py'
+      - 'scripts/agent698/outcome_worker.py'
       - 'research/ethpq/outcome_falcon.py'
       - 'research/ethpq/outcome_jobs.py'
   workflow_dispatch:
@@ -22,7 +23,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        candidate: [falcon-guarded-reverse-dot-v3, falcon-reference-order-v5]
+        candidate: [falcon-guarded-reverse-dot-v3]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
