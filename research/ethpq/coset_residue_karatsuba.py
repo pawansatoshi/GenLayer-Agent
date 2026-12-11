@@ -1,0 +1,74 @@
+"""Research-only paired carryless multiplication using two-level Karatsuba.
+
+The low nibble is excluded from each normalized left residue, giving at most
+15 binary coefficients per radix-16 digit. XOR combinations preserve this
+bound. Each ordinary product can therefore be projected to its carryless
+parity without carries. No claim of compiled EVM equivalence is made.
+"""
+import argparse
+import json
+from pathlib import Path
+from coset_radix16_carry import differential, M64, LANES, WORD
+
+R = 0x1111111111111111
+P = R | (R << 128)
+PARITY = sum(1 << i for i in range(0,256,4))
+
+
+def pair(a,b,c,d):
+    x = (a*c) & PARITY
+    y = (b*d) & PARITY
+    z = ((a^b)*(c^d)) & PARITY
+    return x ^ ((x^y^z)<<1) ^ (y<<2)
+
+
+def evaluate(a,b):
+    if not 0 <= a <= M64 or b < 0 or b & ~LANES:
+        raise ValueError("Input outside paired kernel domain")
+    u = [(a>>i)&(R^1) for i in range(4)]
+    v = [(b>>i)&P for i in range(4)]
+    x = pair(u[0],u[1],v[0],v[1])
+    y = pair(u[2],u[3],v[2],v[3])
+    z = pair(u[0]^u[2],u[1]^u[3],v[0]^v[2],v[1]^v[3])
+    out = x ^ ((x^y^z)<<2) ^ (y<<4)
+    for i in range(4):
+        out ^= (b<<i) & -((a>>i)&1)
+    return out & WORD
+
+
+def source():
+    lines = ["function pcl(a, B) -> acc {", "    let b := shr(64,B)"]
+    for i in range(4):
+        lines.extend([f"    let a{i} := and(shr({i},a),{R^1:#x})",
+                      f"    let b{i} := and(shr({i},b),{P:#x})"])
+    lines.extend([
+        "    let x := residuePair(a0,a1,b0,b1)",
+        "    let y := residuePair(a2,a3,b2,b3)",
+        "    let z := residuePair(xor(a0,a2),xor(a1,a3),xor(b0,b2),xor(b1,b3))",
+        "    acc := xor(x,xor(shl(2,xor(x,xor(y,z))),shl(4,y)))",
+    ])
+    for i in range(4):
+        lines.append(f"    acc := xor(acc,and(shl({i},b),sub(0,and(shr({i},a),1))))")
+    lines.extend(["}",
+        "function residuePair(a,b,c,d) -> out {",
+        f"    let x := and(mul(a,c),{PARITY:#x})",
+        f"    let y := and(mul(b,d),{PARITY:#x})",
+        f"    let z := and(mul(xor(a,b),xor(c,d)),{PARITY:#x})",
+        "    out := xor(x,xor(shl(1,xor(x,xor(y,z))),shl(2,y)))",
+        "}"])
+    return "\n".join(lines)+"\n"
+
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--yul",type=Path,required=True)
+    args=p.parse_args()
+    cases=differential(evaluate)
+    args.yul.write_text(source())
+    print(json.dumps({"scope":"source_model_only","differential_cases":cases,
+                      "main_variable_products":9,"low_nibble_variable_products":0,
+                      "coefficient_bound":15,"official_equivalence":False},sort_keys=True))
+
+
+if __name__=="__main__":
+    main()
