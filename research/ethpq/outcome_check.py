@@ -17,6 +17,13 @@ def memory_events():
         return {}
 
 
+def peak_memory():
+    try:
+        return int(Path("/sys/fs/cgroup/memory.peak").read_text())
+    except (OSError,ValueError):
+        return None
+
+
 def main():
     req=json.loads(Path("/input/request.json").read_text())
     proof_seconds=req.get("proof_seconds",90)
@@ -35,6 +42,9 @@ def main():
         report["stage"]="compile_source"
         code=evm_miter.compile_source(req["source"],req["compiler"])
         digest=hashlib.sha256(code).hexdigest()
+        expected=req.get("expected_bytecode_sha256")
+        if expected is not None and digest!=expected:
+            raise ValueError("Compiled bytecode differs from screened candidate")
         limits=evm_miter.target_limits(cfg["target"])
         with evm_gas.Anvil(evm_gas.binary_path()) as anvil:
             report["stage"]="corpus_precheck"
@@ -81,6 +91,7 @@ def main():
         report["error_type"]=type(error).__name__
         # Only an isolated, public checker processes the reviewed source.
         report["checker_error"]=str(error)[:600]
+    report["peak_memory_bytes"]=peak_memory()
     print(json.dumps(report,sort_keys=True))
 
 
