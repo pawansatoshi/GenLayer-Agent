@@ -129,7 +129,7 @@ def run_job(root,name,target,frontier,baseline,proof_seconds=90):
     container="agent698-outcome-"+name
     command=["docker","run","--rm","--name",container,"--network","none","--read-only",
         "--cap-drop","ALL","--security-opt","no-new-privileges","--user","65534:65534",
-        "--memory","6g" if proof_seconds>=1200 else "2g","--memory-swap","6g" if proof_seconds>=1200 else "2g","--cpus","2","--pids-limit","128" if proof_seconds>=1200 else "64","--tmpfs","/tmp:rw,nosuid,nodev,size=64m,mode=1777",
+        "--memory","12g" if proof_seconds==1500 else ("6g" if proof_seconds>=1200 else "2g"),"--memory-swap","12g" if proof_seconds==1500 else ("6g" if proof_seconds>=1200 else "2g"),"--cpus","2","--pids-limit","128" if proof_seconds>=1200 else "64","--tmpfs","/tmp:rw,nosuid,nodev,size=64m,mode=1777",
         "--env","PYTHONPATH=/trusted","--volume",str(Path(".proof-tools/ratchet").resolve())+":/trusted/ratchet:ro",
         "--volume",str(Path("research/ethpq/outcome_check.py").resolve())+":/check.py:ro",
         "--volume",str(jobdir.resolve())+":/input:ro",IMAGE,"python3","-B","/check.py"]
