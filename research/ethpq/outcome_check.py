@@ -20,12 +20,16 @@ def main():
         raise ValueError("Source changed")
     report={"target":target,"source_sha256":source_sha,"checker_revision":PIN,"outcome":"local_failed"}
     try:
+        report["stage"]="load_target"
         cfg=evm_miter.load_target(target)
+        report["stage"]="compile_source"
         code=evm_miter.compile_source(req["source"],req["compiler"])
         digest=hashlib.sha256(code).hexdigest()
         limits=evm_miter.target_limits(cfg["target"])
         with evm_gas.Anvil(evm_gas.binary_path()) as anvil:
+            report["stage"]="corpus_precheck"
             evm_miter.corpus_precheck(cfg["reference"],code,cfg["valid"]+cfg["behavior"],anvil,limits)
+            report["stage"]="gas_measurement"
             ref,gas=evm_miter.measure_gas(cfg,code,anvil)
         cutoff=req["frontier"]["cutoff"]
         cap=cfg["target"].get("max_codesize")
@@ -35,6 +39,7 @@ def main():
         if gas>cutoff or (cap is not None and len(code)>cap):
             report["outcome"]="screened_out"
         else:
+            report["stage"]="full_proof"
             candidate={"format":"evm-equivalence-v1","target":target,"source":req["source"],
                        "compiler":req["compiler"],"bytecode":"0x"+code.hex()}
             path=Path("/tmp/candidate.json")
@@ -51,6 +56,8 @@ def main():
                 report["outcome"]="proof_timeout"
     except (ValueError,RuntimeError,KeyError,OSError,subprocess.SubprocessError) as error:
         report["error_type"]=type(error).__name__
+        # Only an isolated, public checker processes the reviewed source.
+        report["checker_error"]=str(error)[:600]
     print(json.dumps(report,sort_keys=True))
 
 

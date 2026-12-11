@@ -167,7 +167,7 @@ def cycle(db,frontiers,execute,now=None,day=None):
             status,report="infra_failed",{"state":"infra_failed","job":name,"target":target}
         with db:
             db.execute("UPDATE outcome_jobs SET state=?,report=? WHERE job=?",(status,json.dumps(report,sort_keys=True),name))
-        completed.append({"job":name,"target":target,"state":status,**{k:report[k] for k in ("candidate_gas","frontier_cutoff","runtime_bytes") if k in report}})
+        completed.append({"job":name,"target":target,"state":status,**{k:report[k] for k in ("candidate_gas","frontier_cutoff","runtime_bytes","stage","error_type","checker_error") if k in report}})
     states=dict(db.execute("SELECT job,state FROM outcome_jobs"))
     if "proof_ready" in states.values():
         state="proof_ready_for_review"

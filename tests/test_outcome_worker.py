@@ -109,6 +109,7 @@ class OutcomeTests(unittest.TestCase):
         for name in jobs.FALCON_JOBS:
             self.assertGreater(jobs.candidate_selfcheck(name),66000)
             self.assertIn("0x254db0af",jobs.candidate_source(name)[0])
+            self.assertNotIn("let invalid :=",jobs.candidate_source(name)[0])
         worker.apply_catalog(self.db,{jobs.PACKED},{jobs.COSET,jobs.FALCON})
         frontiers={jobs.COSET:self.frontiers[jobs.COSET],jobs.FALCON:{**self.frontiers[jobs.COSET],"target":jobs.FALCON}}
         seen=[]

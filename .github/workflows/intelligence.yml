@@ -163,7 +163,7 @@ jobs:
           retention-days: 30
 
   outcomes:
-    if: github.run_attempt == 1 && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/agent698-outcome-driven' || github.head_ref == 'research/agent698-active-target-recovery')))
+    if: github.run_attempt == 1 && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/agent698-outcome-driven' || github.head_ref == 'research/agent698-active-target-recovery' || github.head_ref == 'research/agent698-falcon-compiler-repair')))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

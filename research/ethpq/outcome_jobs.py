@@ -297,5 +297,5 @@ def candidate_selfcheck(name):
 
 # Active Epoch 3A target; independent from the retired packed ML-DSA target.
 FALCON="ethfalcon-normalize512-evm"
-FALCON_JOBS={"falcon-guarded-reverse-dot-v1":"dot","falcon-guarded-scalar-v1":"scalar"}
+FALCON_JOBS={"falcon-guarded-reverse-dot-v2":"dot","falcon-guarded-scalar-v2":"scalar"}
 JOBS.update({name:FALCON for name in FALCON_JOBS})
