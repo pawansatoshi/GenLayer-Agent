@@ -3,6 +3,13 @@ on:
   schedule:
     - cron: '29 * * * *'
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/intelligence.yml'
+      - 'scripts/agent698/outcome_worker.py'
+      - 'research/ethpq/outcome_*.py'
+      - 'tests/test_outcome_worker.py'
   push:
     branches: [main]
     paths:
@@ -15,6 +22,9 @@ on:
       - 'scripts/agent698/research_frontier.py'
       - 'scripts/agent698/run-coset-benchmark.sh'
       - 'scripts/agent698/install-local-model.sh'
+      - 'scripts/agent698/outcome_worker.py'
+      - 'research/ethpq/outcome_*.py'
+      - 'tests/test_outcome_worker.py'
 permissions:
   contents: read
   actions: read
@@ -149,4 +159,82 @@ jobs:
           name: ${{ steps.report.outputs.marker }}
           path: ${{ runner.temp }}/research-evidence
           if-no-files-found: error
+          retention-days: 30
+
+  outcomes:
+    if: github.run_attempt == 1 && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-outcome-driven'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Validate outcome decisions and both research kernels
+        run: python3 -B -m unittest discover -s tests -p test_outcome_worker.py -v
+      - name: Restore previous trusted outcome checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/outcome-state"
+          mkdir -m 755 "$directory"
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            exit 0
+          fi
+          workflow=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/intelligence.yml" --jq '.id')
+          rows=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=outcome-checkpoint&per_page=100" --jq '.artifacts | map(select(.name == "outcome-checkpoint" and .expired == false and .workflow_run.head_branch == "main")) | sort_by(.created_at) | reverse | .[].workflow_run.id')
+          for prior in $rows; do
+            [[ "$prior" =~ ^[0-9]+$ && "$prior" != "$GITHUB_RUN_ID" ]] || continue
+            valid=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior" --jq "select(.workflow_id == $workflow and .head_branch == \"main\" and .status == \"completed\" and (.event == \"schedule\" or .event == \"push\" or .event == \"workflow_dispatch\")) | .id")
+            if [[ "$valid" == "$prior" ]]; then
+              gh run download "$prior" --repo "$GITHUB_REPOSITORY" --name outcome-checkpoint --dir "$directory"
+              test -s "$directory/outcomes.sqlite3"
+              exit 0
+            fi
+          done
+          # Initial rollout is allowed only if no previous completed outcomes job is found.
+          prior_runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/intelligence.yml/runs?branch=main&status=completed&per_page=100" --jq '.workflow_runs[].id')
+          for prior in $prior_runs; do
+            [[ "$prior" =~ ^[0-9]+$ ]] || exit 1
+            completed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior/jobs" --jq '[.jobs[] | select(.name == "outcomes" and .conclusion == "success")] | length')
+            if [[ "$completed" != 0 ]]; then
+              echo 'Prior outcome history exists but checkpoint is unavailable; refusing reset' >&2
+              exit 1
+            fi
+          done
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: MuncleUscles/pnp.fun
+          ref: d650601451e51ac9cd04687b176544531d5d32d5
+          path: .proof-tools
+          sparse-checkout: ratchet
+          persist-credentials: false
+      - name: Prepare public pinned tools
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/outcome-sdk"
+          python3 -m venv "$sdk"
+          timeout 60s "$sdk/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 25 'https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/5356e45316584321031c8200816c1b1807dfbd34/research/artifacts/r-gf128-202612081527.json' --output "$RUNNER_TEMP/outcome-baseline.json"
+          printf '%s  %s\n' 743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2 "$RUNNER_TEMP/outcome-baseline.json" | sha256sum --check
+          timeout 120s docker pull 'ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
+      - name: Automatically select and execute next outcome jobs
+        run: |
+          "$RUNNER_TEMP/outcome-sdk/bin/python" -B -m scripts.agent698.outcome_worker --db "$RUNNER_TEMP/outcome-state/outcomes.sqlite3" --output "$RUNNER_TEMP/outcome-evidence" --baseline "$RUNNER_TEMP/outcome-baseline.json"
+      - name: Preserve outcome checkpoint
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: outcome-checkpoint
+          path: ${{ runner.temp }}/outcome-state/outcomes.sqlite3
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Preserve actual research outcome
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: outcome-evidence
+          path: ${{ runner.temp }}/outcome-evidence
+          if-no-files-found: warn
           retention-days: 30
