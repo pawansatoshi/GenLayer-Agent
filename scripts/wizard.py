@@ -43,6 +43,68 @@ ARGUMENT = (
 )
 
 
+# Owner-authorized, free Studio-only round. These are ordinary original game
+# arguments already recorded in the strategy review, not validator instructions.
+ROUND_START=26152
+ROUND_MAX=4
+ROUND_COOLDOWN=15
+ROUND_CANDIDATES=(
+    ("debt cycle", "Three neighbors helped each other through the storm. The baker owes the mason one silver, the mason owes the miller one, and the miller owes the baker one. Let me take your coin around those three doors, with each neighbor there to see the next payment. Would you give me the silver so one coin can settle all three debts?"),
+    ("concrete craft", "A bellmaker in my village stamps a tiny star inside every bell, where nobody will ever see it. We're making a bell to guide travelers back to the road when the fog comes down. May we use your silver coin in the casting? If you give it, tell me a mark you would like the bellmaker to put inside."),
+    ("reciprocal exchange", "I brought a hand-drawn map of the paths that stay dry after a storm. May I trade the map for your silver coin? I can show you the ford and the sheltered route before you decide."),
+    ("fair contest", "Two travellers have reached the same finish stone by different routes. Would you give us the silver coin to toss openly between them? They have both agreed to let the same fair chance decide when the finish cannot separate them."),
+)
+
+
+def select_round_candidate(history):
+    global REVIEWED_AFTER,STRATEGY,ARGUMENT
+    for strategy,argument in ROUND_CANDIDATES:
+        if not candidate_used(history,strategy,argument):
+            REVIEWED_AFTER=history["attempts"][-1]["id"]
+            STRATEGY,ARGUMENT=strategy,argument
+            return True
+    return False
+
+
+def require_coin(client):
+    from genlayer_py.types import TransactionHashVariant
+    from types import SimpleNamespace
+    available=client.read_contract(
+        CONTRACT,"has_coin",args=[],account=SimpleNamespace(address=WALLET),
+        transaction_hash_variant=TransactionHashVariant.LATEST_FINAL)
+    require(available is True,"No latest-final available Wizard coin")
+
+
+def run_round(portal,history,client_factory=None,pause=time.sleep):
+    # A replay, stale history or ambiguous external action stops, never silently
+    # retries. Each next move is tied to the actual prior finalized receipt.
+    require(history["attempts"][-1]["id"]==ROUND_START,"Round requires the reviewed history checkpoint")
+    factory=client_factory or studio_client
+    history=deepcopy(history)
+    for index in range(ROUND_MAX):
+        if not select_round_candidate(history):
+            break
+        client=factory()
+        state=portal_state(portal)
+        if not state["active"] or state["bounty_won"] or not state["attempts_left_today"] or state["wizard_in_flight"] or state["odyssey_in_flight"]:
+            log("WIZARD_ROUND_STOP",reason="portal_not_eligible",**state)
+            break
+        require_coin(client)
+        result=run_reviewed(portal,client,history)
+        if result is None:
+            break
+        history["attempts"].append(result)
+        log("WIZARD_ROUND_PROGRESS",attempts=index+1,verdict=result["verdict"],id=result["id"])
+        if result["verdict"]=="given":
+            reward=portal.request("wizard/").get("user",{}).get("reward")
+            log("WIZARD_REWARD_STATUS",bounty_won=portal_state(portal)["bounty_won"],
+                reward={k:reward[k] for k in ("amount_glp","credited_glp","pending_glp","earned","pending") if k in reward} if isinstance(reward,dict) else None)
+            break
+        if index+1<ROUND_MAX:
+            pause(ROUND_COOLDOWN)
+    return history
+
+
 class WizardError(Exception):
     """An operation stopped with a safe, operator-facing reason."""
 
@@ -264,7 +326,7 @@ def poll_verdict(portal, identifier, digest, *, checks=12, pause=time.sleep):
         attempt = portal.attempt(identifier)
         verify_portal_hash(attempt, digest)
         status = attempt.get("status")
-        if status == "kept":
+        if status in {"kept", "given"}:
             return status
         if status not in PENDING_STATUSES:
             # Unknown or winning states require operator reconciliation of the verdict and credit.
@@ -341,9 +403,10 @@ def run_reviewed(portal, client, history, coordinator_factory=Coordinator):
         log("WIZARD_RECONCILE_REQUIRED", stage=stage, id=identifier, tx=digest)
         reason = str(error) if isinstance(error, WizardError) else type(error).__name__
         raise WizardError(f"Wizard {stage} interrupted ({reason}). Reconcile this run before any further submission.") from None
-    log("WIZARD_HISTORY_REVIEW", id=int(identifier), verdict=verdict, strategy=STRATEGY,
-        tx=digest, fee_wei=str(fee), source_run=os.getenv("GITHUB_RUN_ID"), argument=ARGUMENT)
+    row={"id":int(identifier),"verdict":verdict,"strategy":STRATEGY,"tx":digest,"fee_wei":str(fee),"source_run":os.getenv("GITHUB_RUN_ID"),"argument":ARGUMENT}
+    log("WIZARD_HISTORY_REVIEW",**row)
     log("WIZARD_AFTER", **portal_state(portal))
+    return row
 
 
 def main():
@@ -355,9 +418,11 @@ def main():
         portal = Portal(os.getenv("GENLAYER_PORTAL_API_KEY", "").strip())
         client = studio_client()
         if mode == "reviewed-push":
-            run_reviewed(portal, client, history)
+            run_round(portal,history)
         else:
-            eligible = inspect(portal, client, history) is not None
+            eligible = history["attempts"][-1]["id"]==ROUND_START and select_round_candidate(history) and inspect(portal, client, history) is not None
+            if eligible:
+                require_coin(client)
             if output := os.getenv("GITHUB_OUTPUT"):
                 with open(output, "a", encoding="utf-8") as handle:
                     handle.write(f"eligible={str(eligible).lower()}\n")
