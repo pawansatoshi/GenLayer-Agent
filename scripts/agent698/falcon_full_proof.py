@@ -13,7 +13,7 @@ def main():
     live,closed,active,diagnostics=read_frontiers()
     if FALCON not in active or not eligible_frontier(live.get(FALCON),FALCON):
         raise SystemExit("No fresh finalized eligible Falcon frontier")
-    state,report=run_job(args.output,args.candidate,FALCON,live[FALCON],Path("/unused"),proof_seconds=1200)
+    state,report=run_job(args.output,args.candidate,FALCON,live[FALCON],Path("/unused"),proof_seconds=1500)
     result={k:v for k,v in report.items() if k!="artifact"}
     print(json.dumps(result,sort_keys=True))
     if state!="proof_ready":

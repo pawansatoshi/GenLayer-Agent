@@ -232,3 +232,48 @@ def assembled_source():
     for off,name in refs: code[off:off+2]=labels[name].to_bytes(2,"big")
     if len(code)>989: raise ValueError("Explicit runtime exceeds official code cap: "+str(len(code)))
     return '// SPDX-License-Identifier: MIT\n// Falcon normalization 0x254db0af; guarded lanes and reverse dot.\nobject "FalconExplicit" { code { verbatim_0i_0o(hex"'+code.hex()+'") } }\n'
+
+
+def reference_order_source():
+    """Preserve the upstream ADDMOD and square expression and the order of
+    reference accumulation; remove dynamic array expansion.
+    """
+    lane=rep(65535,32,8)
+    bias=rep(65536-Q,32,8)
+    carry=rep(65536,32,8)
+    lines=[
+      "// SPDX-License-Identifier: MIT",
+      "// Scalar reference-expression ordering, derived from ZKNoxHQ/ETHFALCON@5d60fa17f98fc1ca5f1791d9145c5d81a18b6152 (MIT).",
+      'object "FalconReferenceOrder" { code {',
+      '  if or(callvalue(),or(lt(calldatasize(),3076),xor(shr(224,calldataload(0)),0x254db0af))) { revert(0,0) }',
+      '  let invalidRange := 0',
+      '  let total := 0',
+      '  for { let p := 4 } lt(p,1028) { p := add(p,32) } {',
+      '    let s := calldataload(p)',
+      '    let h := calldataload(add(p,2048))',
+      '    invalidRange := or(invalidRange,or(bad(s),bad(h)))',
+      '  }',
+      f'  if and(invalidRange,{carry:#x}) {{ revert(0,0) }}',
+      '  for { let p := 4 } lt(p,1028) { p := add(p,32) } {',
+      '    let s := calldataload(p)',
+      '    let h := calldataload(add(p,2048))',
+    ]
+    for k in range(16):
+        sh=16*k
+        s=f'and(shr({sh},s),65535)' if sh else 'and(s,65535)'
+        h=f'and(shr({sh},h),65535)' if sh else 'and(h,65535)'
+        lines.append(f'    total := add(total,square(addmod({h},sub(12289,{s}),12289)))')
+    lines+=['  }','  let invalidS2 := 0',
+            '  for { let p := 1028 } lt(p,2052) { p := add(p,32) } {',
+            '    let b := calldataload(p)',
+            '    invalidS2 := or(invalidS2,bad(b))']
+    for k in range(16):
+        sh=16*k
+        v=f'and(shr({sh},b),65535)' if sh else 'and(b,65535)'
+        lines.append(f'    total := add(total,square({v}))')
+    lines += ['  }',f'  mstore(0,and(iszero(and(invalidS2,{carry:#x})),iszero(gt(total,{BOUND}))))',
+              '  return(0,32)',
+              f'  function bad(v) -> out {{ out := or(add(and(v,{lane:#x}),{bias:#x}),add(and(shr(16,v),{lane:#x}),{bias:#x})) }}',
+              '  function square(v) -> out { let cond := gt(v,6144) let c := add(mul(cond,sub(12289,v)),mul(sub(1,cond),v)) out := mul(c,c) }',
+              '} }']
+    return "\n".join(lines)+"\n"

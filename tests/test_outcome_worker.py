@@ -111,6 +111,10 @@ class OutcomeTests(unittest.TestCase):
             self.assertIn("0x254db0af",jobs.candidate_source(name)[0])
             self.assertNotIn("let invalid :=",jobs.candidate_source(name)[0])
             self.assertFalse(jobs.candidate_source(name)[1])
+        source,optimize=jobs.candidate_source("falcon-reference-order-v5")
+        self.assertFalse(optimize)
+        self.assertEqual(source.count("square(addmod("),16)
+        self.assertGreater(jobs.candidate_selfcheck("falcon-reference-order-v5"),66000)
         worker.apply_catalog(self.db,{jobs.PACKED},{jobs.COSET,jobs.FALCON})
         frontiers={jobs.COSET:self.frontiers[jobs.COSET],jobs.FALCON:{**self.frontiers[jobs.COSET],"target":jobs.FALCON}}
         seen=[]

@@ -10,10 +10,17 @@ PIN="d650601451e51ac9cd04687b176544531d5d32d5"
 ALLOWED={"leanpcs-gf128-mulfield-coset8-evm","mldsa-unpackz256-packed-evm","ethfalcon-normalize512-evm"}
 
 
+def memory_events():
+    try:
+        return {k:int(v) for k,v in (line.split() for line in Path("/sys/fs/cgroup/memory.events").read_text().splitlines())}
+    except (OSError,ValueError):
+        return {}
+
+
 def main():
     req=json.loads(Path("/input/request.json").read_text())
     proof_seconds=req.get("proof_seconds",90)
-    if proof_seconds not in (90,1200):
+    if proof_seconds not in (90,1200,1500):
         raise ValueError("Unsupported proof time budget")
     target=req["target"]
     if target not in ALLOWED or req["frontier"]["target"]!=target:
@@ -48,15 +55,28 @@ def main():
             path=Path("/tmp/candidate.json")
             path.write_text(json.dumps(candidate,sort_keys=True))
             try:
+                report["memory_events_before"]=memory_events()
                 done=subprocess.run([sys.executable,"-B","-m","ratchet.run","evm-equivalence-v1",str(path)],
                     capture_output=True,text=True,timeout=proof_seconds,check=False)
-                verdict=json.loads(done.stdout)
-                report["verdict"]=verdict
-                report["outcome"]="proof_ready" if done.returncode==0 and verdict.get("result")=="pass" else "proof_failed"
-                if report["outcome"]=="proof_ready":
-                    report["artifact"]=candidate
+                report["checker_exit_code"]=done.returncode
+                report["memory_events_after"]=memory_events()
+                report["checker_stdout_bytes"]=len(done.stdout.encode())
+                report["checker_stderr"]=done.stderr[-1600:]
+                try:
+                    verdict=json.loads(done.stdout)
+                except ValueError:
+                    before,after=report["memory_events_before"],report["memory_events_after"]
+                    oom=after.get("oom_kill",0)>before.get("oom_kill",0)
+                    report["outcome"]="proof_failed" if done.returncode>=0 else "infra_failed"
+                    report["checker_error"]="Checker OOM kill" if oom else "Checker terminated without a JSON verdict (exit %s)"%done.returncode
+                else:
+                    report["verdict"]=verdict
+                    report["outcome"]="proof_ready" if done.returncode==0 and isinstance(verdict,dict) and verdict.get("result")=="pass" else "proof_failed"
+                    if report["outcome"]=="proof_ready":
+                        report["artifact"]=candidate
             except subprocess.TimeoutExpired:
                 report["outcome"]="proof_timeout"
+                report["memory_events_after"]=memory_events()
     except (ValueError,RuntimeError,KeyError,OSError,subprocess.SubprocessError) as error:
         report["error_type"]=type(error).__name__
         # Only an isolated, public checker processes the reviewed source.

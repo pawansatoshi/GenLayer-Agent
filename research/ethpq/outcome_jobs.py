@@ -265,7 +265,7 @@ def candidate_source(name):
     if name in FALCON_JOBS or name in FALCON_LONG:
         from . import outcome_falcon
         method={**FALCON_JOBS,**FALCON_LONG}[name]
-        return (outcome_falcon.assembled_source() if method=="asm" else outcome_falcon.source(method)),False
+        return (outcome_falcon.assembled_source() if method=="asm" else outcome_falcon.reference_order_source() if method=="reference-order" else outcome_falcon.source(method)),False
     if name=="coset-constant-broadcast-v1":
         return coset_source(),False
     if name=="packed-interleave-v1":
@@ -278,7 +278,7 @@ def candidate_selfcheck(name):
     if name in FALCON_JOBS or name in FALCON_LONG:
         from . import outcome_falcon
         method={**FALCON_JOBS,**FALCON_LONG}[name]
-        return outcome_falcon.check("dot" if method=="asm" else method)
+        return outcome_falcon.check("dot" if method=="asm" else "scalar" if method=="reference-order" else method)
     if name not in VARIANTS:
         return selfcheck(name)
     target,width,unroll,_=VARIANTS[name]
@@ -301,5 +301,5 @@ def candidate_selfcheck(name):
 FALCON="ethfalcon-normalize512-evm"
 FALCON_JOBS={"falcon-explicit-reverse-dot-v3":"asm","falcon-guarded-reverse-dot-v3":"dot"}
 # The scalar candidate is a separate proof-friendly diagnostic, not an additional rung.
-FALCON_LONG={"falcon-scalar-centered-v4":"scalar","falcon-guarded-reverse-dot-v3":"dot"}
+FALCON_LONG={"falcon-scalar-centered-v4":"scalar","falcon-guarded-reverse-dot-v3":"dot","falcon-reference-order-v5":"reference-order"}
 JOBS.update({name:FALCON for name in FALCON_JOBS})

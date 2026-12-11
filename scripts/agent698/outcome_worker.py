@@ -102,7 +102,7 @@ def classify(report, target, frontier, source_sha):
 
 
 def run_job(root,name,target,frontier,baseline,proof_seconds=90):
-    if proof_seconds not in (90,1200):
+    if proof_seconds not in (90,1200,1500):
         raise ValueError("Unsupported proof budget")
     jobdir=root/name
     jobdir.mkdir(mode=0o755,exist_ok=True)
@@ -129,7 +129,7 @@ def run_job(root,name,target,frontier,baseline,proof_seconds=90):
     container="agent698-outcome-"+name
     command=["docker","run","--rm","--name",container,"--network","none","--read-only",
         "--cap-drop","ALL","--security-opt","no-new-privileges","--user","65534:65534",
-        "--memory","4g" if proof_seconds==1200 else "2g","--cpus","2","--pids-limit","64","--tmpfs","/tmp:rw,nosuid,nodev,size=64m,mode=1777",
+        "--memory","6g" if proof_seconds>=1200 else "2g","--memory-swap","6g" if proof_seconds>=1200 else "2g","--cpus","2","--pids-limit","128" if proof_seconds>=1200 else "64","--tmpfs","/tmp:rw,nosuid,nodev,size=64m,mode=1777",
         "--env","PYTHONPATH=/trusted","--volume",str(Path(".proof-tools/ratchet").resolve())+":/trusted/ratchet:ro",
         "--volume",str(Path("research/ethpq/outcome_check.py").resolve())+":/check.py:ro",
         "--volume",str(jobdir.resolve())+":/input:ro",IMAGE,"python3","-B","/check.py"]
@@ -169,7 +169,7 @@ def cycle(db,frontiers,execute,now=None,day=None):
             status,report="infra_failed",{"state":"infra_failed","job":name,"target":target}
         with db:
             db.execute("UPDATE outcome_jobs SET state=?,report=? WHERE job=?",(status,json.dumps(report,sort_keys=True),name))
-        completed.append({"job":name,"target":target,"state":status,**{k:report[k] for k in ("candidate_gas","frontier_cutoff","runtime_bytes","stage","error_type","checker_error") if k in report}})
+        completed.append({"job":name,"target":target,"state":status,**{k:report[k] for k in ("candidate_gas","frontier_cutoff","runtime_bytes","stage","error_type","checker_error","checker_exit_code","memory_events_after") if k in report}})
     states=dict(db.execute("SELECT job,state FROM outcome_jobs"))
     if "proof_ready" in states.values():
         state="proof_ready_for_review"
