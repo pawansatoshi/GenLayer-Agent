@@ -101,7 +101,9 @@ def classify(report, target, frontier, source_sha):
     return "infra_failed"
 
 
-def run_job(root,name,target,frontier,baseline):
+def run_job(root,name,target,frontier,baseline,proof_seconds=90):
+    if proof_seconds not in (90,1200):
+        raise ValueError("Unsupported proof budget")
     jobdir=root/name
     jobdir.mkdir(mode=0o755,exist_ok=True)
     count=jobs.candidate_selfcheck(name)
@@ -121,18 +123,18 @@ def run_job(root,name,target,frontier,baseline):
         source=hypothesis
         compiler={"language":"Yul","optimize":optimize,"optimize_runs":200,"via_ir":False}
     source_sha=hashlib.sha256(source.encode()).hexdigest()
-    request={"target":target,"source":source,"compiler":compiler,"frontier":frontier,"source_sha256":source_sha}
+    request={"target":target,"source":source,"compiler":compiler,"frontier":frontier,"source_sha256":source_sha,"proof_seconds":proof_seconds}
     (jobdir/"request.json").write_text(json.dumps(request))
     (jobdir/"request.json").chmod(0o644)
     container="agent698-outcome-"+name
     command=["docker","run","--rm","--name",container,"--network","none","--read-only",
         "--cap-drop","ALL","--security-opt","no-new-privileges","--user","65534:65534",
-        "--memory","2g","--cpus","2","--pids-limit","64","--tmpfs","/tmp:rw,nosuid,nodev,size=64m,mode=1777",
+        "--memory","4g" if proof_seconds==1200 else "2g","--cpus","2","--pids-limit","64","--tmpfs","/tmp:rw,nosuid,nodev,size=64m,mode=1777",
         "--env","PYTHONPATH=/trusted","--volume",str(Path(".proof-tools/ratchet").resolve())+":/trusted/ratchet:ro",
         "--volume",str(Path("research/ethpq/outcome_check.py").resolve())+":/check.py:ro",
         "--volume",str(jobdir.resolve())+":/input:ro",IMAGE,"python3","-B","/check.py"]
     try:
-        result=subprocess.run(command,check=False,capture_output=True,text=True,timeout=155)
+        result=subprocess.run(command,check=False,capture_output=True,text=True,timeout=proof_seconds+120)
         report=json.loads(result.stdout) if result.returncode==0 else {}
     except (subprocess.TimeoutExpired,ValueError,OSError):
         report={}

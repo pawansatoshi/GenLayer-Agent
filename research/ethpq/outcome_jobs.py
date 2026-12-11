@@ -262,9 +262,10 @@ def generated_packed(batch):
 
 
 def candidate_source(name):
-    if name in FALCON_JOBS:
+    if name in FALCON_JOBS or name in FALCON_LONG:
         from . import outcome_falcon
-        return (outcome_falcon.assembled_source() if FALCON_JOBS[name]=="asm" else outcome_falcon.source(FALCON_JOBS[name])),False
+        method={**FALCON_JOBS,**FALCON_LONG}[name]
+        return (outcome_falcon.assembled_source() if method=="asm" else outcome_falcon.source(method)),False
     if name=="coset-constant-broadcast-v1":
         return coset_source(),False
     if name=="packed-interleave-v1":
@@ -274,9 +275,10 @@ def candidate_source(name):
 
 
 def candidate_selfcheck(name):
-    if name in FALCON_JOBS:
+    if name in FALCON_JOBS or name in FALCON_LONG:
         from . import outcome_falcon
-        return outcome_falcon.check("dot" if FALCON_JOBS[name]=="asm" else FALCON_JOBS[name])
+        method={**FALCON_JOBS,**FALCON_LONG}[name]
+        return outcome_falcon.check("dot" if method=="asm" else method)
     if name not in VARIANTS:
         return selfcheck(name)
     target,width,unroll,_=VARIANTS[name]
@@ -298,4 +300,6 @@ def candidate_selfcheck(name):
 # Active Epoch 3A target; independent from the retired packed ML-DSA target.
 FALCON="ethfalcon-normalize512-evm"
 FALCON_JOBS={"falcon-explicit-reverse-dot-v3":"asm","falcon-guarded-reverse-dot-v3":"dot"}
+# The scalar candidate is a separate proof-friendly diagnostic, not an additional rung.
+FALCON_LONG={"falcon-scalar-centered-v4":"scalar","falcon-guarded-reverse-dot-v3":"dot"}
 JOBS.update({name:FALCON for name in FALCON_JOBS})

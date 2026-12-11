@@ -12,6 +12,9 @@ ALLOWED={"leanpcs-gf128-mulfield-coset8-evm","mldsa-unpackz256-packed-evm","ethf
 
 def main():
     req=json.loads(Path("/input/request.json").read_text())
+    proof_seconds=req.get("proof_seconds",90)
+    if proof_seconds not in (90,1200):
+        raise ValueError("Unsupported proof time budget")
     target=req["target"]
     if target not in ALLOWED or req["frontier"]["target"]!=target:
         raise ValueError("Unexpected target")
@@ -46,7 +49,7 @@ def main():
             path.write_text(json.dumps(candidate,sort_keys=True))
             try:
                 done=subprocess.run([sys.executable,"-B","-m","ratchet.run","evm-equivalence-v1",str(path)],
-                    capture_output=True,text=True,timeout=90,check=False)
+                    capture_output=True,text=True,timeout=proof_seconds,check=False)
                 verdict=json.loads(done.stdout)
                 report["verdict"]=verdict
                 report["outcome"]="proof_ready" if done.returncode==0 and verdict.get("result")=="pass" else "proof_failed"
