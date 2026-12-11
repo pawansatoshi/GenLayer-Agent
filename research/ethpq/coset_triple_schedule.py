@@ -140,20 +140,24 @@ def source(mode):
         lines += ["}","function product(b) -> acc {","let B := scatter(b)"]
         masks=[f"mload({64+32*i})" for i in range(8)]
     elif mode=="stack":
+        # Distinct lexical names in the outer scope, prepare returns and
+        # product arguments; keep fold intermediates out of the mask stack.
+        outer=",".join(f"g{i}" for i in range(8))
+        returns=",".join(f"p{i}" for i in range(8))
         args=",".join(f"m{i}" for i in range(8))
-        call=lambda v:f"product({v},{args})"
-        lines += [f"let {args} := prepare({vals[8]})",
-                  f"let r0 := xor(reduce({call(vals[0])}),{vals[1]})",
-                  f"let r4 := xor(reduce({call(vals[4])}),{vals[5]})",
-                  f"let p2 := {call(vals[2])}",f"let p6 := {call(vals[6])}",
-                  f"{args} := prepare({vals[9]})",
-                  f"let q0 := xor(reduce(xor({call('r0')},p2)),{vals[3]})",
-                  f"let q4 := xor({call('r4')},p6)",
-                  f"{args} := prepare({vals[10]})",
-                  f"mstore(0,xor(reduce(xor({call('q0')},q4)),{vals[7]}))",
-                  "return(0,64)",f"function prepare(a) -> {args} {{","let A := scatter(a)"]
+        call=lambda v:f"product({v},{outer})"
+        lines += [f"let {outer} := prepare({vals[8]})",
+                  f"mstore(64,xor(reduce({call(vals[0])}),{vals[1]}))",
+                  f"mstore(96,xor(reduce({call(vals[4])}),{vals[5]}))",
+                  f"mstore(128,{call(vals[2])})",f"mstore(160,{call(vals[6])})",
+                  f"{outer} := prepare({vals[9]})",
+                  f"mstore(64,xor(reduce(xor({call('mload(64)')},mload(128))),{vals[3]}))",
+                  f"mstore(160,xor({call('mload(96)')},mload(160)))",
+                  f"{outer} := prepare({vals[10]})",
+                  f"mstore(0,xor(reduce(xor({call('mload(64)')},mload(160))),{vals[7]}))",
+                  "return(0,64)",f"function prepare(a) -> {returns} {{","let A := scatter(a)"]
         for i in range(8):
-            lines.append(f"m{i} := mul(and(shr({i},A),{S:#x}),255)")
+            lines.append(f"p{i} := mul(and(shr({i},A),{S:#x}),255)")
         lines += ["}",f"function product(b,{args}) -> acc {{","let B := scatter(b)"]
         masks=[f"m{i}" for i in range(8)]
     else:
