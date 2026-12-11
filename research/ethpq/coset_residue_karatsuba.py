@@ -84,15 +84,41 @@ def inline_source():
     return "\n".join(lines)+"\n"
 
 
+def sparse_correction_source():
+    # low is four bits; each sparse right factor has one bit per nibble.
+    # Ordinary multiplication replicates low without any overlapping digits.
+    lines = inline_source().splitlines()
+    lines = [line for line in lines if "sub(0,and(shr(" not in line]
+    index = next(i for i,line in enumerate(lines) if "let x" in line)
+    terms = [f"mul(low,shl({i},b{i}))" for i in range(4)]
+    lines[index:index] = ["    let low := and(a,15)",
+                          f"    acc := xor(xor({terms[0]},{terms[1]}),xor({terms[2]},{terms[3]}))"]
+    return "\n".join(lines)+"\n"
+
+
+def evaluate_sparse(a,b):
+    low = a & 15
+    # Compare the alternative correction to the independently tested bitwise form.
+    sparse = 0
+    bitwise = 0
+    for i in range(4):
+        sparse ^= low * (b & (P << i))
+        bitwise ^= (b << i) & -((low >> i)&1)
+    if (sparse ^ bitwise) & WORD:
+        raise ValueError("Sparse correction differs")
+    return evaluate(a,b)
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--yul",type=Path,required=True)
     p.add_argument("--inline",action="store_true")
+    p.add_argument("--sparse-correction",action="store_true")
     args=p.parse_args()
-    cases=differential(evaluate)
-    args.yul.write_text(inline_source() if args.inline else source())
+    cases=differential(evaluate_sparse if args.sparse_correction else evaluate)
+    args.yul.write_text(sparse_correction_source() if args.sparse_correction else inline_source() if args.inline else source())
     print(json.dumps({"scope":"source_model_only","differential_cases":cases,
-                      "main_variable_products":9,"low_nibble_variable_products":0,
+                      "main_variable_products":9,"low_nibble_variable_products":4 if args.sparse_correction else 0,
                       "coefficient_bound":15,"official_equivalence":False},sort_keys=True))
 
 
