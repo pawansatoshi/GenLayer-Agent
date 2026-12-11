@@ -44,11 +44,11 @@ function render({intelligence,schedule}) {
   const operations = schedule.data;
   if (operations) {
     set('consecutive',`${operations.consecutive_successful_slots} / 24`);
-    set('public-coverage',`${operations.successful_slots_24h} of ${operations.expected_slots_24h} settled hours have a successful scheduled run.`);
+    set('public-coverage',`${operations.successful_slots_24h} of ${operations.expected_slots_24h} settled hours have verified native run evidence.`);
     set('last-scheduled',date(operations.last_success?.created_at));
     el('public-slots').replaceChildren(...operations.slots.map(slot=>{
       const item = document.createElement('li');
-      const names = {success:'Successful',failed:'Failed',in_progress:'In progress',missed:'Missed',before_activation:'Before activation',unknown:'Unknown'};
+      const names = {success:'Verified',failed:'Failed',in_progress:'In progress',missed:'Missed',before_activation:'Before activation',unknown:'Unknown',unconfirmed:'Hourly artifact unconfirmed'};
       item.dataset.kind = slot.state === 'success' ? 'good' : ['missed','failed'].includes(slot.state) ? 'bad' : 'warn';
       item.textContent = slot.state === 'success' ? '✓' : '–';
       item.title = `${date(slot.nominal_at)} · ${names[slot.state]}`;

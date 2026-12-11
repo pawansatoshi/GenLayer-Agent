@@ -5,7 +5,7 @@ const CHECKED = '2026-12-08T19:56:16Z';
 const HISTORY = Object.freeze([
   {id:'wizard:participation', mission:'wizard', amount:50, observed_at:CHECKED, url:GH+'/actions/runs/48147844544'},
   {id:'odyssey:complete', mission:'odyssey', amount:50, observed_at:CHECKED, url:GH+'/actions/runs/48147844544'},
-  {id:'verified-ethereum:260', mission:'pnp-ethpq', amount:300, observed_at:CHECKED, url:'https://github.com/MuncleUscles/verified-ethereum/pull/260'},
+  {id:'pnp-ethpq:observed-credit', mission:'pnp-ethpq', amount:300, observed_at:CHECKED, url:GH+'/actions/runs/48147844544'},
   {id:'taskmarket-internet-court:507', mission:'taskmarket-internet-court', amount:300, observed_at:CHECKED,
     tx:'0xbe652949c85a87be8111afeddde51f741c97d0a684578715773d4909a99a0c73',url:GH+'/actions/runs/48152631969'},
 ]);
@@ -18,12 +18,20 @@ function partner(key, detail) {
   if (detail?.key !== key || !partnerKeys.includes(key)) return null;
   const run = detail.run;
   if (key === 'argue-fun' && String(run?.tx_hash || run?.transaction_hash || '').toLowerCase() !== proof) return null;
-  const credit = run?.status === 'verified' ? nonnegative(run.reward_glp) : null;
+  const pending = nonnegative(run?.pending_glp);
+  const credit = run?.status === 'verified' ? (nonnegative(run.credited_glp) ??
+    (pending > 0 ? null : nonnegative(run.reward_glp))) : null;
   const state = run?.status === 'verified' && !credit ? 'verified_without_credit' :
     {pending:'pending_verification', verified:'credited', rejected:'rejected'}[run?.status];
   const submitted = timestamp(run?.created_at || run?.submitted_at);
+  // Task status can expose only its latest run. A verified current run is
+  // evidence of at least one credit, with no inference about the other runs.
+  const ethpq = key === 'pnp-ethpq' ? {
+    verified_runs_minimum:credit > 0 ? 1 : null,
+    pending_glp:pending,
+  } : {};
   return {key, state:state || 'unavailable', credited_glp:credit,
-    potential_glp:nonnegative(detail.reward_glp), submitted_at:submitted,
+    potential_glp:nonnegative(detail.reward_glp), submitted_at:submitted, ...ethpq,
     ...(key === 'argue-fun' ? {tx:proof,
       report_completed_at:'2026-12-07T06:18:32Z'} : {})};
 }

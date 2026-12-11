@@ -107,7 +107,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: MuncleUscles/pnp.fun
-          ref: b00539ab60b84b6ca37af057c754cc24d59ad392
+          ref: d650601451e51ac9cd04687b176544531d5d32d5
           path: .proof-tools
           sparse-checkout: ratchet
           persist-credentials: false
