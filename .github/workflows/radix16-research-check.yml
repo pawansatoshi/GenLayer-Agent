@@ -16,7 +16,7 @@ concurrency:
 jobs:
   screen:
     # A one-off experiment on the owner's same-repository research branch only.
-    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == '136c5a9e9eb6f1492a56e8950644dd9d85506247' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
+    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == '3fa681b395ace81bec0db75ae1504e99aa12f6be' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -29,6 +29,7 @@ jobs:
           python3 -B -m unittest discover -s tests -p test_coset_radix16_carry.py -v
           python3 -B research/ethpq/coset_residue_karatsuba.py --yul "$RUNNER_TEMP/research-evidence/candidate.yul" | tee "$RUNNER_TEMP/research-evidence/kernel.json"
           python3 -B research/ethpq/coset_residue_karatsuba.py --inline --yul "$RUNNER_TEMP/research-evidence/inline.yul" | tee "$RUNNER_TEMP/research-evidence/inline-kernel.json"
+          python3 -B research/ethpq/coset_residue_karatsuba.py --sparse-correction --yul "$RUNNER_TEMP/research-evidence/sparse.yul" | tee "$RUNNER_TEMP/research-evidence/sparse-kernel.json"
       - name: Observe finalized frontier (read only)
         continue-on-error: true
         run: |
@@ -45,7 +46,7 @@ jobs:
           path: .proof-tools
           sparse-checkout: ratchet
           persist-credentials: false
-      - name: Compare three compiler and inlining variants; prove only the best qualifying build
+      - name: Screen sparse correction and shared scalar kernel without optimizer
         shell: bash
         run: |
           set -euo pipefail
@@ -55,6 +56,7 @@ jobs:
           mkdir -m 755 "$package"
           install -m 644 "$evidence/candidate.yul" "$package/candidate.yul"
           install -m 644 "$evidence/inline.yul" "$package/inline.yul"
+          install -m 644 "$evidence/sparse.yul" "$package/sparse.yul"
           if [[ -f "$evidence/frontier.json" ]]; then
             install -m 644 "$evidence/frontier.json" "$package/frontier.json"
           fi
@@ -82,12 +84,27 @@ jobs:
           cap = config["target"]["max_codesize"]
           eligible=[]
           rows=[]
+          def reuse_scalar(source):
+              # clmulScalar computes one 64x64 carryless product. A paired
+              # pcl with its upper lane zero computes that same product.
+              start=source.index("function clmulScalar(a, B) -> z {")
+              opening=source.index("{",start)
+              depth=1
+              end=opening+1
+              while depth:
+                  ch=source[end]
+                  depth += (ch=="{")-(ch=="}")
+                  end+=1
+              return source[:start]+"function clmulScalar(a, B) -> z { z := pcl(a, shl(64,B)) }"+source[end:]
+
           with evm_gas.Anvil(evm_gas.binary_path()) as anvil:
-              for name,filename,opt in (("helper-optimized","candidate.yul",True),
-                                         ("inline-plain","inline.yul",False),
-                                         ("inline-optimized","inline.yul",True)):
-                  compiler={**baseline["compiler"],"optimize":opt}
+              for name,filename,reuse in (("inline-scalar-reuse","inline.yul",True),
+                                           ("sparse-correction","sparse.yul",False),
+                                           ("sparse-scalar-reuse","sparse.yul",True)):
+                  compiler={**baseline["compiler"],"optimize":False}
                   source=prefix+(root/filename).read_text()+suffix
+                  if reuse:
+                      source=reuse_scalar(source)
                   try:
                       code=evm_miter.compile_source(source,compiler)
                       refgas,gas=evm_miter.measure_gas(config,code,anvil)
