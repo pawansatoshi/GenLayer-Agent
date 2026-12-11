@@ -52,6 +52,66 @@ def scalar_selfcheck():
     return 65536
 
 
+
+def compact_source(mode):
+    """New hypotheses: bounded unroll, preserve full ABI and all range checks."""
+    from research.ethpq import outcome_falcon as f
+    if mode == "scalar4":
+        # Preserve reference ADDMOD and per-lane s2 range flag. Factor the
+        # sixteen repeated bodies into four groups with four lanes each.
+        src = scalar_source()
+        first = []
+        second = []
+        for k in range(16):
+            s = f"and(shr({16*k},s),65535)" if k else "and(s,65535)"
+            h = f"and(shr({16*k},h),65535)" if k else "and(h,65535)"
+            b = f"and(shr({16*k},b),65535)" if k else "and(b,65535)"
+            first.append(f"    total := add(total,square(addmod({h},sub(12289,{s}),12289)))")
+            second.append(f"    {{ let x := {b} invalidS2 := or(invalidS2,gt(x,12288)) total := add(total,square(x)) }}")
+        for lines,advance in ((first,"s := shr(64,s) h := shr(64,h)"),(second,"b := shr(64,b)")):
+            old = "\n".join(lines)
+            if src.count(old) != 1:
+                raise ValueError("Unexpected unrolled baseline")
+            new = "    for { let group := 0 } lt(group,4) { group := add(group,1) } {\n" + "\n".join(lines[:4]) + "\n      " + advance + "\n    }"
+            src = src.replace(old,new)
+        return src.replace("FalconScalarSigned","FalconScalarCompact4")
+    if mode == "packed8":
+        # Retain already-tested guarded centering, but replace the two
+        # wide variable-by-variable products with isolated scalar squares.
+        src = f.source("scalar")
+        old = "\n".join(f"    {{ let x := and(shr({16*k},v),65535) out := add(out,mul(x,x)) }}" for k in range(16))
+        body = "\n".join(f"    {{ let x := and(shr({16*k},v),65535) out := add(out,mul(x,x)) }}" for k in range(8))
+        if src.count(old) != 1:
+            raise ValueError("Unexpected scalar-square baseline")
+        return src.replace(old,"    for { let group := 0 } lt(group,2) { group := add(group,1) } {\n"+body+"\n      v := shr(128,v)\n    }").replace("FalconGuardedNorm","FalconGuardedScalar8")
+    raise ValueError("Unknown compact hypothesis")
+
+
+def compact_selfcheck():
+    from research.ethpq import outcome_falcon as f
+    import random
+    rng = random.Random(698)
+    cases = [0, (1 << 256)-1, f.rep(6144), f.rep(12288), f.rep(12289)]
+    cases += [rng.getrandbits(256) for _ in range(2048)]
+    for w in cases:
+        for width in (4,8):
+            v = w
+            actual = 0
+            lanes = []
+            for _ in range(16//width):
+                group = [(v >> (16*k)) & 65535 for k in range(width)]
+                lanes.extend(group)
+                actual += sum(x*x for x in group)
+                v >>= 16*width
+            if lanes != f.lanes(w) or actual != f.scalar(w):
+                raise ValueError("Compact schedule mismatch")
+    for mode in ("scalar4","packed8"):
+        src = compact_source(mode)
+        if "0x254db0af" not in src or "lt(group," not in src:
+            raise ValueError("Missing compact source invariant")
+    return len(cases)*2
+
+
 def prepare(mode, out):
     from research.ethpq.outcome_jobs import candidate_source
     from scripts.agent698.outcome_worker import read_frontiers, eligible_frontier
@@ -63,6 +123,13 @@ def prepare(mode, out):
         if digest(src.encode()) != DOT_SOURCE:
             raise ValueError("Historical candidate hash changed")
         count = None
+    elif mode in ("scalar4","packed8"):
+        src, opt = compact_source(mode), False
+        count = scalar_selfcheck()
+        compact_selfcheck()
+        if mode == "packed8":
+            from research.ethpq.outcome_falcon import check
+            check("scalar")
     else:
         src, opt = scalar_source(), True
         count = scalar_selfcheck()
@@ -118,16 +185,13 @@ def inspect(request):
     artifact = Path("/tmp/falcon-diagnostic.json")
     artifact.write_text(json.dumps({"format":"evm-equivalence-v1","target":TARGET,
         "source":src,"compiler":req["compiler"],"bytecode":"0x"+code.hex()}))
-    # The pinned checker is untouched. Periodic Python stacks go to stderr.
-    # This instrumented run is diagnostic even if the checker prints PASS.
-    child = ("import faulthandler,runpy,sys;"
-             "faulthandler.dump_traceback_later(20,repeat=True);"
-             "sys.argv=['ratchet.run','evm-equivalence-v1',sys.argv[1]];"
-             "runpy.run_module('ratchet.run',run_name='__main__')")
+    # Sample cgroup memory from the parent only. Avoid asynchronous Python
+    # stack dumping after the earlier instrumented child crashed with SIGSEGV.
+    # The official checker is executed normally and remains unmodified.
     before = memory()
     emit("proof_start", memory=before)
     start = time.monotonic()
-    proc = subprocess.Popen([sys.executable,"-u","-B","-c",child,str(artifact)])
+    proc = subprocess.Popen([sys.executable,"-u","-B","-m","ratchet.run","evm-equivalence-v1",str(artifact)])
     try:
         while proc.poll() is None:
             elapsed = time.monotonic() - start
@@ -148,13 +212,13 @@ def inspect(request):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--prepare", choices=("profile","scalar"))
+    p.add_argument("--prepare", choices=("profile","scalar","scalar4","packed8"))
     p.add_argument("--inspect", action="store_true")
     p.add_argument("--self-test", action="store_true")
     p.add_argument("--request", type=Path)
     args = p.parse_args()
     if args.self_test:
-        print(json.dumps({"scalar_identity_cases":scalar_selfcheck()}))
+        print(json.dumps({"scalar_identity_cases":scalar_selfcheck(),"compact_schedule_cases":compact_selfcheck()}))
         # The source-generation invariants also fail closed on baseline drift.
         src = scalar_source()
         assert src.count("gt(x,12288)") == 16
