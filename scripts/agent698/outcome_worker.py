@@ -14,10 +14,10 @@ from .sources import get_json, SourceError
 PIN = "d650601451e51ac9cd04687b176544531d5d32d5"
 IMAGE = "ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10"
 BASIS = "743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2"
-MAX_PER_RUN = 2
-MAX_DAILY = 4
-MAX_TARGET_DAILY = 2
-TERMINAL = {"proof_ready", "screened_out", "proof_timeout", "proof_failed", "local_failed"}
+MAX_PER_RUN = 4
+MAX_DAILY = 8
+MAX_TARGET_DAILY = 4
+TERMINAL = {"proof_ready", "screened_out", "proof_timeout", "proof_failed", "local_failed", "retired"}
 
 
 def initialize(db):
@@ -167,15 +167,23 @@ def cycle(db,frontiers,execute,now=None,day=None):
             status,report="infra_failed",{"state":"infra_failed","job":name,"target":target}
         with db:
             db.execute("UPDATE outcome_jobs SET state=?,report=? WHERE job=?",(status,json.dumps(report,sort_keys=True),name))
-        completed.append({"job":name,"target":target,"state":status})
+        completed.append({"job":name,"target":target,"state":status,**{k:report[k] for k in ("candidate_gas","frontier_cutoff","runtime_bytes") if k in report}})
     states=dict(db.execute("SELECT job,state FROM outcome_jobs"))
     if "proof_ready" in states.values():
         state="proof_ready_for_review"
-    elif not db.execute("SELECT 1 FROM outcome_jobs WHERE state NOT IN ('proof_ready','screened_out','proof_timeout','proof_failed','local_failed') AND attempts<2").fetchone():
+    elif not db.execute("SELECT 1 FROM outcome_jobs WHERE state NOT IN ('proof_ready','screened_out','proof_timeout','proof_failed','local_failed','retired') AND attempts<2").fetchone():
         state="reviewed_hypotheses_exhausted"
     else:
         state="checkpointed"
     return {"state":state,"executed":completed,"jobs":states,"new_glp":None}
+
+
+def apply_catalog(db,closed,active):
+    with db:
+        for target in closed:
+            db.execute("UPDATE outcome_jobs SET state='retired' WHERE target=? AND state IN ('queued','infra_failed','running')",(target,))
+        for target in active:
+            db.execute("UPDATE outcome_jobs SET state='queued' WHERE target=? AND state='retired'",(target,))
 
 
 def read_frontiers():
@@ -195,8 +203,10 @@ def read_frontiers():
         raise ValueError("Official ratchet listing unavailable")
     active={x.get("id") for x in listed if isinstance(x,dict) and x.get("checker")=="evm-equivalence-v1"
             and x.get("status") not in {"closed","retired","disabled","paused"}}
+    closed={x.get("id") for x in listed if isinstance(x,dict) and x.get("status") in {"closed","retired","disabled","paused"}}
     client=GenLayerClient(studionet)
     result={}
+    diagnostics={}
     for target in sorted(set(jobs.JOBS.values()) & active):
         try:
             row=client.read_contract(LEDGER,"get_ratchet",args=[target],account=SimpleNamespace(address=LEDGER),
@@ -207,9 +217,14 @@ def read_frontiers():
                 and 0<row["min_step_delta"]<row["best_metric"]<1_000_000):
                 result[target]={"scope":"latest-final","target":target,"best_gas":row["best_metric"],
                     "cutoff":row["best_metric"]-row["min_step_delta"],"observed_epoch":int(time.time())}
+            else:
+                diagnostics[target]="finalized_record_invalid"
         except (OSError,ValueError,TypeError,RuntimeError):
-            continue
-    return result
+            diagnostics[target]="finalized_read_failed"
+    for target in jobs.JOBS.values():
+        if target not in active:
+            diagnostics[target]="official_target_closed" if target in closed else "not_listed_for_checker"
+    return result,closed,active,diagnostics
 
 
 def main():
@@ -222,9 +237,10 @@ def main():
     with sqlite3.connect(args.db) as db:
         initialize(db)
         try:
-            frontiers=read_frontiers()
+            frontiers,closed,active,diagnostics=read_frontiers()
+            apply_catalog(db,closed,active)
         except (SourceError,ValueError,TypeError,KeyError,RuntimeError,OSError):
-            frontiers={}
+            frontiers,diagnostics={},{"catalog":"unavailable"}
         result=cycle(db,frontiers,lambda name,target,frontier:run_job(args.output,name,target,frontier,args.baseline))
         ready_dir=args.output/"verified-candidates"
         ready_dir.mkdir(exist_ok=True)
@@ -233,6 +249,7 @@ def main():
                 report=json.loads(details)
                 if isinstance(report.get("artifact"),dict):
                     (ready_dir/(name+".json")).write_text(json.dumps(report,sort_keys=True))
+    result["frontier_diagnostics"]=diagnostics
     result["frontiers"]=frontiers
     result["unavailable_targets"]=sorted(set(jobs.JOBS.values())-set(frontiers))
     if not frontiers:

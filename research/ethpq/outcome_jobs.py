@@ -262,6 +262,9 @@ def generated_packed(batch):
 
 
 def candidate_source(name):
+    if name in FALCON_JOBS:
+        from . import outcome_falcon
+        return outcome_falcon.source(FALCON_JOBS[name]),True
     if name=="coset-constant-broadcast-v1":
         return coset_source(),False
     if name=="packed-interleave-v1":
@@ -271,6 +274,9 @@ def candidate_source(name):
 
 
 def candidate_selfcheck(name):
+    if name in FALCON_JOBS:
+        from . import outcome_falcon
+        return outcome_falcon.check(FALCON_JOBS[name])
     if name not in VARIANTS:
         return selfcheck(name)
     target,width,unroll,_=VARIANTS[name]
@@ -288,3 +294,8 @@ def candidate_selfcheck(name):
         if generalized_broadcast(a,b,width)!=clmul_reference(a,b):
             raise ValueError("Generated Horner kernel mismatch")
     return len(vectors)
+
+# Active Epoch 3A target; independent from the retired packed ML-DSA target.
+FALCON="ethfalcon-normalize512-evm"
+FALCON_JOBS={"falcon-guarded-reverse-dot-v1":"dot","falcon-guarded-scalar-v1":"scalar"}
+JOBS.update({name:FALCON for name in FALCON_JOBS})

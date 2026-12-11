@@ -2,6 +2,7 @@ import hashlib
 import sqlite3
 import time
 import unittest
+from unittest.mock import patch
 from research.ethpq import outcome_jobs as jobs
 from scripts.agent698 import outcome_worker as worker
 
@@ -11,9 +12,14 @@ class OutcomeTests(unittest.TestCase):
         self.db=sqlite3.connect(":memory:")
         worker.initialize(self.db)
         self.addCleanup(self.db.close)
+        # Preserve the earlier bounded-policy unit fixtures; production policy has a separate test.
+        for key,value in (("MAX_PER_RUN",2),("MAX_DAILY",4),("MAX_TARGET_DAILY",2)):
+            guard=patch.object(worker,key,value)
+            guard.start()
+            self.addCleanup(guard.stop)
         self.now=int(time.time())
         self.frontiers={t:{"target":t,"scope":"latest-final","cutoff":10000,"best_gas":12000,
-                           "observed_epoch":self.now} for t in jobs.JOBS.values()}
+                           "observed_epoch":self.now} for t in (jobs.COSET,jobs.PACKED)}
 
     def test_independent_algorithms(self):
         self.assertEqual(jobs.selfcheck("coset-constant-broadcast-v1"),8707)
@@ -90,3 +96,27 @@ class OutcomeTests(unittest.TestCase):
         self.assertEqual(len(seen),4)
         self.assertEqual(len(set(seen)),4)
         self.assertEqual(len(worker.cycle(self.db,self.frontiers,execute,now=self.now+86400,day="2026-12-12")["executed"]),2)
+
+    def test_closed_catalog_jobs_are_retired_without_destroying_history(self):
+        self.db.execute("UPDATE outcome_jobs SET state='screened_out' WHERE job='packed-interleave-v1'")
+        worker.apply_catalog(self.db,{jobs.PACKED},{jobs.COSET,jobs.FALCON})
+        self.assertEqual(self.db.execute("SELECT count(*) FROM outcome_jobs WHERE target=? AND state='retired'",(jobs.PACKED,)).fetchone()[0],4)
+        self.assertEqual(self.db.execute("SELECT state FROM outcome_jobs WHERE job='packed-interleave-v1'").fetchone()[0],"screened_out")
+        worker.apply_catalog(self.db,set(),{jobs.PACKED})
+        self.assertEqual(self.db.execute("SELECT count(*) FROM outcome_jobs WHERE target=? AND state='queued'",(jobs.PACKED,)).fetchone()[0],4)
+
+    def test_falcon_implementations_and_cross_target_recovery(self):
+        for name in jobs.FALCON_JOBS:
+            self.assertGreater(jobs.candidate_selfcheck(name),66000)
+            self.assertIn("0x254db0af",jobs.candidate_source(name)[0])
+        worker.apply_catalog(self.db,{jobs.PACKED},{jobs.COSET,jobs.FALCON})
+        frontiers={jobs.COSET:self.frontiers[jobs.COSET],jobs.FALCON:{**self.frontiers[jobs.COSET],"target":jobs.FALCON}}
+        seen=[]
+        def execute(name,target,frontier):
+            seen.append(target)
+            return "screened_out",{"candidate_gas":12000,"frontier_cutoff":10000}
+        with patch.object(worker,"MAX_PER_RUN",4),patch.object(worker,"MAX_DAILY",8),patch.object(worker,"MAX_TARGET_DAILY",4):
+            result=worker.cycle(self.db,frontiers,execute,now=self.now)
+            self.assertEqual(len(result["executed"]),4)
+            self.assertEqual(seen.count(jobs.FALCON),2)
+            self.assertEqual(seen.count(jobs.COSET),2)
