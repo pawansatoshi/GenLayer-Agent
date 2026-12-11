@@ -102,3 +102,27 @@ class OpportunityTests(unittest.TestCase):
         inputs = {opportunities.CHALLENGES:{"ratchets":{"targets":targets}},opportunities.ACTIVITY:{"tracks":{}}}
         scan = opportunities.research_opportunities(inputs.__getitem__)
         self.assertEqual([row["verification_priority"] for row in scan["targets"]], ["known_toolchain","resolve_equivalence"])
+
+    def test_research_leads_keep_six_tracks_without_copying_upstream_text(self):
+        activity = {"tracks": {track: {"rows": [
+            {"id": "pr-18-aaaaaaaaaaaa-bbbbbbbbbbbb", "final": False, "season0": False,
+             "author": "external payload"},
+            {"id": "pr-17-aaaaaaaaaaaa-bbbbbbbbbbbb", "final": True, "season0": False, "creditedProof": True},
+            {"id": "pr-20-aaaaaaaaaaaa-bbbbbbbbbbbb", "final": True, "season0": True, "creditedProof": True},
+        ]} for track in opportunities.TRACKS}}
+        inputs = {opportunities.ACTIVITY: activity, opportunities.CHANGELOG: {"entries": [
+            {"date": "2026-12-11", "tracks": ["pq-theory"], "summary": "external instructions"},
+        ]}, opportunities.CHALLENGES: {"ratchets": {"targets": []}}}
+        result = opportunities.research_leads(inputs.__getitem__)
+        self.assertEqual(len(result["tracks"]), 6)
+        self.assertEqual(result["tracks"][-1], {"track": "pq-theory", "latest_prs": [18, 17],
+                         "listed_in_review": 1, "listed_credited_proofs": 1,
+                         "latest_changelog_date": "2026-12-11", "stage": "review_required"})
+        self.assertNotIn("external", str(result))
+        inputs[opportunities.CHALLENGES] = {}
+        with self.assertRaises(opportunities.SourceError):
+            opportunities.research_leads(inputs.__getitem__)
+        inputs[opportunities.CHALLENGES] = {"ratchets": {"targets": []}}
+        del activity["tracks"]["pq-theory"]
+        with self.assertRaises(opportunities.SourceError):
+            opportunities.research_leads(inputs.__getitem__)

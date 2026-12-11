@@ -20,7 +20,9 @@ from .sources import (
 TASKMARKET = "https://api.taskmarket.dev/api/"
 CHALLENGES = "https://pnp.fun/ethereum-pq/bounties.json"
 ACTIVITY = "https://pnp.fun/ethereum-pq/activity.json"
-TRACKS = ("post-quantum-signatures", "keccak-proving", "verified-ethereum", "pq-evm-blueprints", "pq-ratchets")
+CHANGELOG = "https://ethpq.org/changelog.json"
+TRACKS = ("post-quantum-signatures", "keccak-proving", "verified-ethereum", "pq-evm-blueprints", "pq-ratchets", "pq-theory")
+RECORD = re.compile(r"pr-([1-9][0-9]{0,5})-[0-9a-f]{12}-[0-9a-f]{12}")
 SUBMITTED_TARGETS = {"leanpcs-privacy-piop-sumcheck-evm", "leansphincs-144bit-wotsc-leaf-evm"}
 UNRESOLVED_EQUIVALENCE = {"leanpcs-gf128-mulfield-coset8-evm"}
 NETWORKS = {4217: "OUSD", 8453: "USDC"}
@@ -172,6 +174,40 @@ def research_opportunities(get=get_json):
             "activity_checked_at": activity.get("checkedAt") if activity_available else None,
             "tracks": [track for track in TRACKS if track in tracks] if activity_available else [],
             "targets": targets, "excluded_active_submissions": sorted(SUBMITTED_TARGETS)}
+
+
+def research_leads(get=get_json):
+    """Persist structured public signals for review. Upstream text never enters the experiment queue."""
+    activity = get(ACTIVITY)
+    changelog = get(CHANGELOG)
+    program = get(CHALLENGES)
+    tracks, entries = activity.get("tracks"), changelog.get("entries")
+    ratchets = program.get("ratchets")
+    if not isinstance(ratchets, dict) or not isinstance(ratchets.get("targets"), list):
+        raise SourceError("Incomplete official ratchet directory")
+    if not isinstance(tracks, dict) or not isinstance(entries, list) or not all(track in tracks for track in TRACKS):
+        raise SourceError("Incomplete official research directories")
+    tracked = []
+    for track in TRACKS:
+        rows = tracks[track].get("rows") if isinstance(tracks[track], dict) else None
+        if not isinstance(rows, list):
+            raise SourceError("Incomplete official contribution activity")
+        records = {}
+        for row in rows:
+            record = row.get("id") if isinstance(row, dict) else None
+            match = RECORD.fullmatch(record) if isinstance(record, str) else None
+            if match and row.get("season0") is False and type(row.get("final")) is bool:
+                records[record] = (int(match[1]), row["final"], row.get("creditedProof") is True)
+        recent = sorted({number for number, _, _ in records.values()}, reverse=True)[:5]
+        changes = sorted({entry["date"] for entry in entries if isinstance(entry, dict)
+                          and isinstance(entry.get("date"), str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", entry["date"])
+                          and isinstance(entry.get("tracks"), list) and track in entry["tracks"]}, reverse=True)[:1]
+        tracked.append({"track": track, "latest_prs": recent, "listed_in_review": sum(not final for _, final, _ in records.values()),
+                        "listed_credited_proofs": sum(final and credit for _, final, credit in records.values()),
+                        "latest_changelog_date": changes[0] if changes else None, "stage": "review_required"})
+    sources = {ACTIVITY: activity, CHALLENGES: program}
+    snapshot = research_opportunities(sources.__getitem__)
+    return {"tracks": tracked, "ratchets": snapshot["targets"], "excluded_active_submissions": snapshot["excluded_active_submissions"]}
 
 
 def main():

@@ -15,3 +15,16 @@ The GitHub connector returns the run ID and conclusion for a scheduled event, an
 The production account scope check reports field availability only. Owner-level history and rank must come from a supported human account view. The existing Argue.fun proof reporting job completed at 11:48 IST on 7 December. The official partner guide describes a typical 48–72-hour window for reported proof. Use the Portal's own submission timestamp when it is available; the workflow completion is the fallback evidence reference. An unsettled result is refreshed after 45 minutes and a failed Portal lookup leaves the current hour open for the native retry. [Original reporting run](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/47762719086) · [Partner-task guidance](https://portal-admin.genlayer.foundation/api/v1/agents/skill.md)
 
 The Taskmarket scanner verifies finalized creation and funding for both allowlisted network deployments. The current Base shortlist includes a funded bounty whose brief requires public articles and social posts. It is retained for review. [Official contract registry](https://docs.taskmarket.dev/smart-contracts/overview)
+
+## December 11 native REST recheck
+
+GitHub's workflow-run metadata, job results and retained artifact listings for the four post-recovery slots matched workflow ID `445302174`, main, `schedule`, attempt 1, success, and the expected repository owner. Journal restore, reconciliation, and both retained uploads completed. The artifact names encode the nominal UTC hours. The downloaded JSON bodies were unavailable in this session, so evidence here is from REST metadata and completed job results.
+
+| Nominal UTC hour | IST hour starts | Native event created UTC | Cron UTC | Hour-evidence artifact | Run |
+| --- | --- | --- | --- | --- | --- |
+| 9 Dec 12:00 | 9 Dec 17:30 | 12:44:24 | :17 | `mission-hour-2026-12-09T12Z` | [48304717808](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48304717808) |
+| 10 Dec 00:00 | 10 Dec 05:30 | 01:05:38 | :43 | `mission-hour-2026-12-10T00Z` | [48445465717](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48445465717) |
+| 10 Dec 15:00 | 10 Dec 20:30 | 15:59:09 | :43 | `mission-hour-2026-12-10T15Z` | [48586953869](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48586953869) |
+| 10 Dec 19:00 | 11 Dec 00:30 | 19:37:46 | :17 | `mission-hour-2026-12-10T19Z` | [48630389836](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48630389836) |
+
+The cumulative total was four. The latest 24 settled slots had two successes. The current streak was zero and the longest was one. Run 48469561668 arrived 50 minutes and 26 seconds after its retry trigger and has no hour artifact. Independent research run 48635186998 is evidence for the research workflow. Both are excluded from mission-monitor coverage. GitHub reported an Actions incident overlapping one missed trigger on December 10. The native event history also shows gaps outside that period. No monitored schedule, proof writer or separate read-only watcher changed. [Late run](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48469561668) · [Research schedule](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48635186998) · [GitHub incident](https://stspg.io/63dlnl09zxzw)
