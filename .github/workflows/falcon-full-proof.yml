@@ -1,0 +1,57 @@
+name: Falcon full-budget official equivalence research
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - '.github/workflows/falcon-full-proof.yml'
+      - 'scripts/agent698/falcon_full_proof.py'
+      - 'scripts/agent698/outcome_worker.py'
+      - 'research/ethpq/outcome_falcon.py'
+      - 'research/ethpq/outcome_jobs.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: agent698-falcon-full-proof
+  cancel-in-progress: true
+jobs:
+  prove:
+    if: github.run_attempt == 1 && github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'falcon-packed8-full-approved' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-falcon-compiler-repair'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        candidate: [falcon-packed-scalar8-v6]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: MuncleUscles/pnp.fun
+          ref: d650601451e51ac9cd04687b176544531d5d32d5
+          path: .proof-tools
+          sparse-checkout: ratchet
+          persist-credentials: false
+      - name: Prepare pinned checker and read-only Studio SDK
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/falcon-sdk"
+          timeout 60s "$RUNNER_TEMP/falcon-sdk/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
+          timeout 120s docker pull 'ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
+      - name: Run full official checker with immutable source
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+        run: |
+          "$RUNNER_TEMP/falcon-sdk/bin/python" -B -m scripts.agent698.falcon_full_proof --candidate "$CANDIDATE" --output "$RUNNER_TEMP/falcon-full"
+      - name: Preserve exact outcome and verified artifact when available
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: falcon-full-${{ matrix.candidate }}
+          path: ${{ runner.temp }}/falcon-full
+          if-no-files-found: warn
+          retention-days: 90

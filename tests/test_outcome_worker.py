@@ -21,6 +21,28 @@ class OutcomeTests(unittest.TestCase):
         self.frontiers={t:{"target":t,"scope":"latest-final","cutoff":10000,"best_gas":12000,
                            "observed_epoch":self.now} for t in (jobs.COSET,jobs.PACKED)}
 
+    def test_intake_client_rotation_does_not_rotate_checker(self):
+        from copy import deepcopy
+        ledger = "0xb8b9102Db3777C43113046E4470e33e5fa358A53"
+        intake = {"clientCommit": worker.CLIENT_PIN, "chainId": 61999,
+                  "config": {"ledger": ledger, "repository": "MuncleUscles/pq-ratchets",
+                             "problem": "pq-ratchets", "version": "wallet-intake-v1",
+                             "policy": worker.INTAKE_POLICY}}
+        worker.validate_intake(intake, ledger)
+        self.assertNotEqual(worker.PIN, worker.CLIENT_PIN)
+        for key, value in (("clientCommit", worker.PIN), ("chainId", 1)):
+            bad = deepcopy(intake)
+            bad[key] = value
+            with self.assertRaises(ValueError):
+                worker.validate_intake(bad, ledger)
+        for key in ("ledger", "policy", "repository", "problem", "version"):
+            bad = deepcopy(intake)
+            bad["config"][key] = "unexpected"
+            with self.assertRaises(ValueError):
+                worker.validate_intake(bad, ledger)
+        with self.assertRaises(ValueError):
+            worker.validate_intake(None, ledger)
+
     def test_independent_algorithms(self):
         self.assertEqual(jobs.selfcheck("coset-constant-broadcast-v1"),8707)
         self.assertEqual(jobs.selfcheck("packed-interleave-v1"),262808)
@@ -109,6 +131,12 @@ class OutcomeTests(unittest.TestCase):
         for name in jobs.FALCON_JOBS:
             self.assertGreater(jobs.candidate_selfcheck(name),66000)
             self.assertIn("0x254db0af",jobs.candidate_source(name)[0])
+            self.assertNotIn("let invalid :=",jobs.candidate_source(name)[0])
+            self.assertFalse(jobs.candidate_source(name)[1])
+        source,optimize=jobs.candidate_source("falcon-reference-order-v5")
+        self.assertFalse(optimize)
+        self.assertEqual(source.count("square(addmod("),16)
+        self.assertGreater(jobs.candidate_selfcheck("falcon-reference-order-v5"),66000)
         worker.apply_catalog(self.db,{jobs.PACKED},{jobs.COSET,jobs.FALCON})
         frontiers={jobs.COSET:self.frontiers[jobs.COSET],jobs.FALCON:{**self.frontiers[jobs.COSET],"target":jobs.FALCON}}
         seen=[]

@@ -11,7 +11,11 @@ from pathlib import Path
 from research.ethpq import outcome_jobs as jobs
 from .sources import get_json, SourceError
 
+# The wallet-intake client and mathematical checker have separate revisions.
+# Upstream comparison: no ratchet files changed between these commits.
 PIN = "d650601451e51ac9cd04687b176544531d5d32d5"
+CLIENT_PIN = "217b78330e896dec299e4ba996dc8e47f3790163"
+INTAKE_POLICY = "8f4edd4e8703549f8a25c23c5c75227e9e5bfccd456765f7288f408e7987a078"
 IMAGE = "ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10"
 BASIS = "743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2"
 MAX_PER_RUN = 4
@@ -101,7 +105,9 @@ def classify(report, target, frontier, source_sha):
     return "infra_failed"
 
 
-def run_job(root,name,target,frontier,baseline):
+def run_job(root,name,target,frontier,baseline,proof_seconds=90):
+    if proof_seconds not in (90,1200,1500):
+        raise ValueError("Unsupported proof budget")
     jobdir=root/name
     jobdir.mkdir(mode=0o755,exist_ok=True)
     count=jobs.candidate_selfcheck(name)
@@ -121,18 +127,20 @@ def run_job(root,name,target,frontier,baseline):
         source=hypothesis
         compiler={"language":"Yul","optimize":optimize,"optimize_runs":200,"via_ir":False}
     source_sha=hashlib.sha256(source.encode()).hexdigest()
-    request={"target":target,"source":source,"compiler":compiler,"frontier":frontier,"source_sha256":source_sha}
+    request={"target":target,"source":source,"compiler":compiler,"frontier":frontier,"source_sha256":source_sha,"proof_seconds":proof_seconds}
+    if name == jobs.PACKED8_FULL:
+        request["expected_bytecode_sha256"] = jobs.PACKED8_BYTECODE_SHA
     (jobdir/"request.json").write_text(json.dumps(request))
     (jobdir/"request.json").chmod(0o644)
     container="agent698-outcome-"+name
     command=["docker","run","--rm","--name",container,"--network","none","--read-only",
         "--cap-drop","ALL","--security-opt","no-new-privileges","--user","65534:65534",
-        "--memory","2g","--cpus","2","--pids-limit","64","--tmpfs","/tmp:rw,nosuid,nodev,size=64m,mode=1777",
+        "--memory","12g" if proof_seconds==1500 else ("6g" if proof_seconds>=1200 else "2g"),"--memory-swap","12g" if proof_seconds==1500 else ("6g" if proof_seconds>=1200 else "2g"),"--cpus","2","--pids-limit","128" if proof_seconds>=1200 else "64","--tmpfs","/tmp:rw,nosuid,nodev,size=64m,mode=1777",
         "--env","PYTHONPATH=/trusted","--volume",str(Path(".proof-tools/ratchet").resolve())+":/trusted/ratchet:ro",
         "--volume",str(Path("research/ethpq/outcome_check.py").resolve())+":/check.py:ro",
         "--volume",str(jobdir.resolve())+":/input:ro",IMAGE,"python3","-B","/check.py"]
     try:
-        result=subprocess.run(command,check=False,capture_output=True,text=True,timeout=155)
+        result=subprocess.run(command,check=False,capture_output=True,text=True,timeout=proof_seconds+120)
         report=json.loads(result.stdout) if result.returncode==0 else {}
     except (subprocess.TimeoutExpired,ValueError,OSError):
         report={}
@@ -167,7 +175,7 @@ def cycle(db,frontiers,execute,now=None,day=None):
             status,report="infra_failed",{"state":"infra_failed","job":name,"target":target}
         with db:
             db.execute("UPDATE outcome_jobs SET state=?,report=? WHERE job=?",(status,json.dumps(report,sort_keys=True),name))
-        completed.append({"job":name,"target":target,"state":status,**{k:report[k] for k in ("candidate_gas","frontier_cutoff","runtime_bytes") if k in report}})
+        completed.append({"job":name,"target":target,"state":status,**{k:report[k] for k in ("candidate_gas","frontier_cutoff","runtime_bytes","stage","error_type","checker_error","checker_exit_code","memory_events_after") if k in report}})
     states=dict(db.execute("SELECT job,state FROM outcome_jobs"))
     if "proof_ready" in states.values():
         state="proof_ready_for_review"
@@ -186,6 +194,20 @@ def apply_catalog(db,closed,active):
             db.execute("UPDATE outcome_jobs SET state='queued' WHERE target=? AND state='retired'",(target,))
 
 
+def validate_intake(intake, ledger):
+    """Fail closed on unreviewed client, policy, network or ledger changes."""
+    config = intake.get("config", {}) if isinstance(intake, dict) else {}
+    if (not isinstance(intake, dict) or not isinstance(config, dict)
+            or intake.get("clientCommit") != CLIENT_PIN
+            or intake.get("chainId") != 61999
+            or config.get("ledger") != ledger
+            or config.get("repository") != "MuncleUscles/pq-ratchets"
+            or config.get("problem") != "pq-ratchets"
+            or config.get("version") != "wallet-intake-v1"
+            or config.get("policy") != INTAKE_POLICY):
+        raise ValueError("Official intake client, policy or ledger changed; review required")
+
+
 def read_frontiers():
     from genlayer_py.chains import studionet
     from genlayer_py.client.genlayer_client import GenLayerClient
@@ -195,8 +217,7 @@ def read_frontiers():
     if studionet.id!=61999 or studionet.rpc_urls["default"]["http"]!=["https://studio.genlayer.com/api"]:
         raise ValueError("Wrong Studio network")
     intake=get_json("https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/main/.open-math/wallet-intake.json")
-    if intake.get("clientCommit")!=PIN or intake.get("config",{}).get("ledger")!=LEDGER:
-        raise ValueError("Official verifier pin or ledger changed; review required")
+    validate_intake(intake, LEDGER)
     catalog=get_json("https://pnp.fun/ethereum-pq/bounties.json")
     listed=catalog.get("ratchets",{}).get("targets")
     if not isinstance(listed,list):

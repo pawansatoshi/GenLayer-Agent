@@ -261,10 +261,23 @@ def generated_packed(batch):
     return "".join(lines)+"  }"+tail
 
 
+PACKED8_FULL = "falcon-packed-scalar8-v6"
+PACKED8_SOURCE_SHA = "a2b1b3a38bbc6549cdc3054cc7563132535fec8da08012de5d1c8babb82411e1"
+PACKED8_BYTECODE_SHA = "2c97c95dbd5b60179b2b12c510d482526bb234b5f9adc09d4686adf58de6bb98"
+
+
 def candidate_source(name):
-    if name in FALCON_JOBS:
+    if name == PACKED8_FULL:
+        import hashlib
+        from .falcon_proof_diagnostics import compact_source
+        source = compact_source("packed8")
+        if hashlib.sha256(source.encode()).hexdigest() != PACKED8_SOURCE_SHA:
+            raise ValueError("Packed8 source differs from screened candidate")
+        return source, False
+    if name in FALCON_JOBS or name in FALCON_LONG:
         from . import outcome_falcon
-        return outcome_falcon.source(FALCON_JOBS[name]),True
+        method={**FALCON_JOBS,**FALCON_LONG}[name]
+        return (outcome_falcon.assembled_source() if method=="asm" else outcome_falcon.reference_order_source() if method=="reference-order" else outcome_falcon.source(method)),False
     if name=="coset-constant-broadcast-v1":
         return coset_source(),False
     if name=="packed-interleave-v1":
@@ -274,9 +287,14 @@ def candidate_source(name):
 
 
 def candidate_selfcheck(name):
-    if name in FALCON_JOBS:
+    if name == PACKED8_FULL:
         from . import outcome_falcon
-        return outcome_falcon.check(FALCON_JOBS[name])
+        from .falcon_proof_diagnostics import compact_selfcheck
+        return outcome_falcon.check("scalar") + compact_selfcheck()
+    if name in FALCON_JOBS or name in FALCON_LONG:
+        from . import outcome_falcon
+        method={**FALCON_JOBS,**FALCON_LONG}[name]
+        return outcome_falcon.check("dot" if method=="asm" else "scalar" if method=="reference-order" else method)
     if name not in VARIANTS:
         return selfcheck(name)
     target,width,unroll,_=VARIANTS[name]
@@ -297,5 +315,7 @@ def candidate_selfcheck(name):
 
 # Active Epoch 3A target; independent from the retired packed ML-DSA target.
 FALCON="ethfalcon-normalize512-evm"
-FALCON_JOBS={"falcon-guarded-reverse-dot-v1":"dot","falcon-guarded-scalar-v1":"scalar"}
+FALCON_JOBS={"falcon-explicit-reverse-dot-v3":"asm","falcon-guarded-reverse-dot-v3":"dot"}
+# The scalar candidate is a separate proof-friendly diagnostic, not an additional rung.
+FALCON_LONG={PACKED8_FULL:"packed8","falcon-scalar-centered-v4":"scalar","falcon-guarded-reverse-dot-v3":"dot","falcon-reference-order-v5":"reference-order"}
 JOBS.update({name:FALCON for name in FALCON_JOBS})
