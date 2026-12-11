@@ -59,12 +59,38 @@ def source():
     return "\n".join(lines)+"\n"
 
 
+def inline_source():
+    # Identical algebra to evaluate(); move the correction before the
+    # eight residue locals and avoid the three helper calls.
+    lines = ["function pcl(a, B) -> acc {", "    let b := shr(64,B)"]
+    for i in range(4):
+        lines.append(f"    acc := xor(acc,and(shl({i},b),sub(0,and(shr({i},a),1))))")
+    for i in range(4):
+        lines.extend([f"    let a{i} := and(shr({i},a),{R^1:#x})",
+                      f"    let b{i} := and(shr({i},b),{P:#x})"])
+    pairs = [
+        ("x","a0","a1","b0","b1"),
+        ("y","a2","a3","b2","b3"),
+        ("z","xor(a0,a2)","xor(a1,a3)","xor(b0,b2)","xor(b1,b3)"),
+    ]
+    for name,u,v,s,t in pairs:
+        lines += [f"    let {name}", "    {",
+                  f"      let p := and(mul({u},{s}),{PARITY:#x})",
+                  f"      let q := and(mul({v},{t}),{PARITY:#x})",
+                  f"      let r := and(mul(xor({u},{v}),xor({s},{t})),{PARITY:#x})",
+                  f"      {name} := xor(p,xor(shl(1,xor(p,xor(q,r))),shl(2,q)))",
+                  "    }"]
+    lines += ["    acc := xor(acc,xor(x,xor(shl(2,xor(x,xor(y,z))),shl(4,y))))", "}"]
+    return "\n".join(lines)+"\n"
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--yul",type=Path,required=True)
+    p.add_argument("--inline",action="store_true")
     args=p.parse_args()
     cases=differential(evaluate)
-    args.yul.write_text(source())
+    args.yul.write_text(inline_source() if args.inline else source())
     print(json.dumps({"scope":"source_model_only","differential_cases":cases,
                       "main_variable_products":9,"low_nibble_variable_products":0,
                       "coefficient_bound":15,"official_equivalence":False},sort_keys=True))
