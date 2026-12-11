@@ -41,6 +41,11 @@ class Normalizer:
             out=self.support(children[0])>>lo
         elif k==z3.Z3_OP_ZERO_EXT:
             out=self.support(children[0])
+        elif k==z3.Z3_OP_SIGN_EXT:
+            w=children[0].size()
+            out=self.support(children[0])
+            if out & (1<<(w-1)):
+                out |= ones(n)^ones(w)
         elif k in (z3.Z3_OP_BSHL,z3.Z3_OP_BLSHR) and z3.is_bv_value(children[1]):
             shift=children[1].as_long()
             a=self.support(children[0])
@@ -59,21 +64,28 @@ class Normalizer:
             a,b=mul.children()
             n=mul.size()
             aa,bb=bits(self.support(a)),bits(self.support(b))
-            # Deliberately bounded prototype. No expensive support expansion.
+            # In a fixed-width word, terms at or above bit n vanish.
+            # Carries only propagate upwards, never back into retained bits.
+            # Each retained coefficient c_k lies in [0, counts[k]]. Its
+            # occupied interval is [k, k + bit_length(counts[k]) - 1].
+            # Disjoint intervals imply no carries BETWEEN coefficients.
             if len(aa)*len(bb)<=8192:
-                counts=Counter(i+j for i in aa for j in bb)
-                if not counts:
-                    result=("disjoint",1,0,aa,bb)
-                elif max(counts)<n:
-                    peak=max(counts.values())
-                    if peak==1:
-                        result=("disjoint",1,0,aa,bb)
+                counts=Counter(i+j for i in aa for j in bb if i+j<n)
+                if not aa or not bb:
+                    result=("disjoint",0,aa,bb)
+                elif counts:
+                    occupied=0
+                    unsafe=0
+                    for k,count in sorted(counts.items()):
+                        interval=((1<<count.bit_length())-1)<<k & ones(n)
+                        if interval & occupied:
+                            break
+                        occupied |= interval
+                        unsafe |= interval & ~(1<<k)
                     else:
-                        for s in range(2,min(16,n)+1):
-                            r=min(counts)%s
-                            if peak<(1<<s) and max(counts)+s<=n and all(k%s==r for k in counts):
-                                result=("radix",s,r,aa,bb)
-                                break
+                        # Only higher bits of nontrivial coefficients are
+                        # unsafe: all other positions are parity or zero.
+                        result=("radix" if unsafe else "disjoint",unsafe,aa,bb)
         self.geometry_cache[key]=(mul,result)
         return result
 
@@ -81,7 +93,7 @@ class Normalizer:
         key=mul.get_id()
         if key in self.convolution_cache:return self.convolution_cache[key][1]
         a,b=mul.children()
-        _,_,_,aa,bb=g
+        _,_,aa,bb=g
         n=mul.size()
         if len(aa)>len(bb):a,b,aa,bb=b,a,bb,aa
         terms=[z3.SignExt(n-1,z3.Extract(i,i,a)) & (b<<i) for i in aa]
@@ -96,8 +108,8 @@ class Normalizer:
     def projected(self,mul,mask):
         g=self.geometry(mul)
         if g is None:return None
-        kind,s,r,_,_=g
-        if kind=="radix" and any(i%s!=r for i in bits(mask)):return None
+        kind,unsafe,_,_=g
+        if mask & unsafe:return None
         self.stats[kind]+=1
         return self.convolution(mul,g)
 
