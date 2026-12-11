@@ -17,7 +17,7 @@ jobs:
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       github.event.head_commit.message == 'Execute reviewed novel Wizard strategy'))
     runs-on: ubuntu-latest
-    timeout-minutes: 14
+    timeout-minutes: 23
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -43,7 +43,7 @@ jobs:
             echo 'The reviewed revision is no longer the tip of main.'
             exit 1
           fi
-      - name: Run the existing reviewed Wizard candidate once
+      - name: Run bounded reviewed Wizard round on free Studio only
         if: >-
           steps.wizard-status.outputs.eligible == 'true' && github.event_name == 'push' &&
           github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
@@ -51,4 +51,14 @@ jobs:
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
           GENLAYER_AGENT_WALLET_PRIVATE_KEY: ${{ secrets.GENLAYER_AGENT_WALLET_PRIVATE_KEY }}
-        run: python scripts/wizard.py reviewed-push
+        run: |
+          set -o pipefail
+          python scripts/wizard.py reviewed-push | tee "$RUNNER_TEMP/wizard-round-evidence.log"
+      - name: Preserve actual verdict evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: wizard-round-evidence
+          path: ${{ runner.temp }}/wizard-round-evidence.log
+          if-no-files-found: ignore
+          retention-days: 90

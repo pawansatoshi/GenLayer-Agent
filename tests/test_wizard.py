@@ -128,6 +128,43 @@ class WizardTests(unittest.TestCase):
                 wizard.run_reviewed(self.portal, self.client, self.history)
         self.portal.request.assert_not_called()
 
+    def test_given_verdict_is_not_silently_treated_as_kept(self):
+        self.portal.attempt.return_value={"status":"given","tx_hash":NEW_HASH}
+        self.assertEqual(wizard.poll_verdict(self.portal,"7",NEW_HASH,checks=1,pause=Mock()),"given")
+
+    def test_bounded_round_switches_only_after_finalized_kept(self):
+        saved=(wizard.REVIEWED_AFTER,wizard.STRATEGY,wizard.ARGUMENT)
+        self.addCleanup(lambda: setattr(wizard,"REVIEWED_AFTER",saved[0]))
+        self.addCleanup(lambda: setattr(wizard,"STRATEGY",saved[1]))
+        self.addCleanup(lambda: setattr(wizard,"ARGUMENT",saved[2]))
+        strategies=[]
+        def move(portal,client,history):
+            strategies.append(wizard.STRATEGY)
+            return {"id":history["attempts"][-1]["id"]+1,"verdict":"kept","strategy":wizard.STRATEGY,"argument":wizard.ARGUMENT}
+        pause=Mock()
+        with patch.object(wizard,"require_coin"),patch.object(wizard,"run_reviewed",side_effect=move):
+            history=wizard.run_round(self.portal,self.history,client_factory=lambda:self.client,pause=pause)
+        self.assertEqual(len(strategies),wizard.ROUND_MAX)
+        self.assertEqual(len(set(strategies)),wizard.ROUND_MAX)
+        self.assertEqual(pause.call_count,wizard.ROUND_MAX-1)
+        self.assertEqual(len(history["attempts"]),len(self.history["attempts"])+wizard.ROUND_MAX)
+
+    def test_round_stops_after_given_or_ambiguous_action(self):
+        saved=(wizard.REVIEWED_AFTER,wizard.STRATEGY,wizard.ARGUMENT)
+        self.addCleanup(lambda: setattr(wizard,"REVIEWED_AFTER",saved[0]))
+        self.addCleanup(lambda: setattr(wizard,"STRATEGY",saved[1]))
+        self.addCleanup(lambda: setattr(wizard,"ARGUMENT",saved[2]))
+        row={"id":26153,"verdict":"given","strategy":"debt cycle","argument":"test"}
+        pause=Mock()
+        with patch.object(wizard,"require_coin"),patch.object(wizard,"run_reviewed",return_value=row) as action:
+            wizard.run_round(self.portal,self.history,client_factory=lambda:self.client,pause=pause)
+        action.assert_called_once()
+        pause.assert_not_called()
+        with patch.object(wizard,"require_coin"),patch.object(wizard,"run_reviewed",side_effect=wizard.WizardError("ambiguous")) as action:
+            with self.assertRaises(wizard.WizardError):
+                wizard.run_round(self.portal,self.history,client_factory=lambda:self.client,pause=pause)
+        action.assert_called_once()
+
     def test_pending_unknown_and_wrong_hash_are_not_success(self):
         for status, digest, pattern in (("submitted", NEW_HASH, "remains pending"),
                                         ("unexpected", NEW_HASH, "manual reconciliation"),
