@@ -52,6 +52,12 @@ def regressions():
     a=z3.Concat(z3.BitVecVal(0,16),x&0x1111)^z3.ZeroExt(16,y&0x1111)
     b=z3.LShR((v&0x2222),1)
     test_case("structural_support",a,b,0x11111111,True);cases+=1
+    a16,b16=z3.BitVecs("a16 b16",16)
+    test_case("truncated_radix",a16&0x1111,b16&0x1111,0x1111,True);cases+=1
+    test_case("truncated_disjoint",a16&15,b16&0x4040,None,True);cases+=1
+    # Nonuniformly spaced coefficient intervals, still without overlap.
+    test_case("nonuniform_intervals",u&0x409,v&9,0x2449,True);cases+=1
+    test_case("nonuniform_high_digit",u&0x409,v&9,0x2459,False);cases+=1
     return cases
 
 def main():
@@ -84,6 +90,17 @@ def main():
             stack.extend(e.children())
         return {"dag_nodes":len(seen),"symbolic_mul":cnt["symbolic_mul"]}
     before,after=inventory(expr),inventory(out)
+    # Preserve an actionable structural diagnostic for every residual product.
+    pending=[out];seen=set()
+    while pending:
+        e=pending.pop()
+        if e.get_id() in seen:continue
+        seen.add(e.get_id())
+        if z3.is_app_of(e,z3.Z3_OP_BMUL) and all(not z3.is_bv_value(x) for x in e.children()):
+            emit(stage="remaining_symbolic_mul",width=e.size(),arity=e.num_args(),
+                 operand_support=[hex(normal.support(x)) for x in e.children()],
+                 geometry=normal.geometry(e),expression=e.sexpr()[:6000])
+        pending.extend(e.children())
     emit(stage="kernel_normalization",bytecode_sha256=EXPECTED,before=before,after=after,stats=dict(normal.stats))
     if not normal.stats or after["symbolic_mul"]!=0:
         emit(stage="final",regressions_passed=n,normalization="incomplete_match",official_acceptance="not_proved")
