@@ -16,7 +16,7 @@ concurrency:
 jobs:
   screen:
     # A one-off experiment on the owner's same-repository research branch only.
-    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == '0d94d01411a45aca5d4cb7673bb036d348692795' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
+    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == '136c5a9e9eb6f1492a56e8950644dd9d85506247' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -28,6 +28,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/research-evidence"
           python3 -B -m unittest discover -s tests -p test_coset_radix16_carry.py -v
           python3 -B research/ethpq/coset_residue_karatsuba.py --yul "$RUNNER_TEMP/research-evidence/candidate.yul" | tee "$RUNNER_TEMP/research-evidence/kernel.json"
+          python3 -B research/ethpq/coset_residue_karatsuba.py --inline --yul "$RUNNER_TEMP/research-evidence/inline.yul" | tee "$RUNNER_TEMP/research-evidence/inline-kernel.json"
       - name: Observe finalized frontier (read only)
         continue-on-error: true
         run: |
@@ -44,7 +45,7 @@ jobs:
           path: .proof-tools
           sparse-checkout: ratchet
           persist-credentials: false
-      - name: Screen new Karatsuba circuit and prove only if gas eligible
+      - name: Compare three compiler and inlining variants; prove only the best qualifying build
         shell: bash
         run: |
           set -euo pipefail
@@ -53,6 +54,7 @@ jobs:
           image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
           mkdir -m 755 "$package"
           install -m 644 "$evidence/candidate.yul" "$package/candidate.yul"
+          install -m 644 "$evidence/inline.yul" "$package/inline.yul"
           if [[ -f "$evidence/frontier.json" ]]; then
             install -m 644 "$evidence/frontier.json" "$package/frontier.json"
           fi
@@ -61,8 +63,71 @@ jobs:
           chmod 644 "$package/baseline.json"
           printf '%s  %s\n' 743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2 "$package/baseline.json" | sha256sum --check
           timeout 120s docker pull "$image"
-          timeout 1140s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 2g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$package:/input:ro" "$image" python3 -B /input/coset_extended_check.py | tee "$evidence/extended-proof.json"
+          cat > "$package/screen_variants.py" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          from ratchet import evm_gas, evm_miter
+          from coset_extended_check import bounded, TARGET, PIN
+          
+          root = Path("/input")
+          baseline = json.loads((root/"baseline.json").read_text())
+          if baseline["target"] != TARGET:
+              raise ValueError("Wrong baseline")
+          prefix, old = baseline["source"].split("function pcl(a, B) -> acc {",1)
+          _, suffix = old.split("}",1)
+          frontier = json.loads((root/"frontier.json").read_text()) if (root/"frontier.json").exists() else {}
+          cutoff = frontier.get("cutoff")
+          fresh = frontier.get("scope")=="latest-final" and frontier.get("target")==TARGET and type(cutoff) is int and cutoff>0
+          config = evm_miter.load_target(TARGET)
+          cap = config["target"]["max_codesize"]
+          eligible=[]
+          rows=[]
+          with evm_gas.Anvil(evm_gas.binary_path()) as anvil:
+              for name,filename,opt in (("helper-optimized","candidate.yul",True),
+                                         ("inline-plain","inline.yul",False),
+                                         ("inline-optimized","inline.yul",True)):
+                  compiler={**baseline["compiler"],"optimize":opt}
+                  source=prefix+(root/filename).read_text()+suffix
+                  try:
+                      code=evm_miter.compile_source(source,compiler)
+                      refgas,gas=evm_miter.measure_gas(config,code,anvil)
+                      digest=hashlib.sha256(code).hexdigest()
+                      row={"variant":name,"candidate_gas":gas,"reference_gas":refgas,
+                           "runtime_bytes":len(code),"bytecode_sha256":digest,
+                           "eligible":bool(fresh and gas<=cutoff and len(code)<=cap)}
+                      if row["eligible"]:
+                          eligible.append((gas,len(code),name,{**baseline,"source":source,
+                                  "compiler":compiler,"bytecode":"0x"+code.hex()},digest))
+                  except Exception as e:
+                      row={"variant":name,"error":str(e)[-600:],"eligible":False}
+                  rows.append(row)
+                  print(json.dumps({"stage":"gas_screen",**row},sort_keys=True),flush=True)
+          report={"stage":"final","target":TARGET,"checker_revision":PIN,"frontier":frontier,
+                  "target_byte_limit":cap,"screens":rows,"full_proof":"screened_out",
+                  "eligible_at_observed_frontier":False}
+          if eligible:
+              gas,size,name,artifact,digest=min(eligible,key=lambda item:item[:3])
+              path=Path("/tmp/candidate.json")
+              path.write_text(json.dumps(artifact,sort_keys=True,separators=(",",":"))+"\n")
+              print(json.dumps({"stage":"official_check_start","variant":name,"gas":gas,"bytecode_sha256":digest}),flush=True)
+              check=bounded([sys.executable,"-B","-m","ratchet.run","evm-equivalence-v1",str(path)],900)
+              report.update({"selected":name,"official_check":check,"full_proof":check["state"]})
+              verdict=check.get("result")
+              if (check["state"]=="returned" and isinstance(verdict,dict)
+                  and verdict.get("checker")=="evm-equivalence-v1" and verdict.get("target")==TARGET
+                  and verdict.get("metric")=="exec_gas" and verdict.get("bytecode_sha256")==digest
+                  and type(verdict.get("metric_value")) is int and 0<verdict["metric_value"]<=cutoff):
+                  report.update({"full_proof":"passed","eligible_at_observed_frontier":True,
+                                 "verified_artifact":artifact})
+              elif check["state"]=="returned":
+                  report["full_proof"]="invalid_or_ineligible_verdict"
+          print(json.dumps(report,sort_keys=True),flush=True)
+          PY
+          chmod 644 "$package/screen_variants.py"
+          timeout 1140s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$package:/input:ro" "$image" python3 -B /input/screen_variants.py | tee "$evidence/variant-screen.jsonl"
+          tail -n 1 "$evidence/variant-screen.jsonl" > "$evidence/extended-proof.json"
           jq -e '.full_proof == "passed" and .eligible_at_observed_frontier == true' "$evidence/extended-proof.json" >/dev/null
+          jq '.verified_artifact' "$evidence/extended-proof.json" > "$evidence/verified-candidate.json"
       - name: Preserve research-only evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
