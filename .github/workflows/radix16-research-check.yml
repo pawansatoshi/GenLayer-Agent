@@ -15,7 +15,7 @@ concurrency:
 jobs:
   screen:
     # A one-off experiment on the owner's same-repository research branch only.
-    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == 'bcb745dd0a5f14e737eb20ee731884e14e947e41' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
+    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == 'bcf0076c785e01a43475e0461ea5f5be2693817b' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -74,7 +74,8 @@ jobs:
           source = prefix + (root / "candidate.yul").read_text() + suffix
           code = verifier.compile_source(source, artifact["compiler"])
           digest = hashlib.sha256(code).hexdigest()
-          if digest != "9abbe817821b35cc6700d02d164ed09b107196eefe7b12c1b3a7640f9cb072":
+          print(json.dumps({"scope":"rebuild_integrity","runtime_bytes":len(code),"source_sha256":hashlib.sha256(source.encode()).hexdigest(),"bytecode_sha256":digest,"expected_bytecode_sha256":"9abbe817821b35cc6700d02d164ed09b107196eefe7b12c2b1b3a7640f9cb072"},sort_keys=True),flush=True)
+          if len(code) != 1795 or digest != "9abbe817821b35cc6700d02d164ed09b107196eefe7b12c2b1b3a7640f9cb072":
               raise ValueError("Unexpected bytecode; do not compare historic slices")
           shared, reference, candidate = model_paths(code)
           rows = []
