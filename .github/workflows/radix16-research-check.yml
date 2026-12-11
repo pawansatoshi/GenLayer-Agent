@@ -5,6 +5,7 @@ on:
     paths:
       - 'research/ethpq/coset_radix16_carry.py'
       - 'research/ethpq/coset_residue_karatsuba.py'
+      - 'research/ethpq/coset_triple_schedule.py'
       - 'research/ethpq/coset_extended_check.py'
       - 'tests/test_coset_radix16_carry.py'
       - '.github/workflows/radix16-research-check.yml'
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   screen:
     # A one-off experiment on the owner's same-repository research branch only.
-    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == '3fa681b395ace81bec0db75ae1504e99aa12f6be' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
+    if: github.run_attempt == 1 && github.event.action == 'synchronize' && github.event.before == 'b9fd85189c33b213e7761af9d574fc3b785e7ee1' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'research/agent698-radix16-carry'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -27,9 +28,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/research-evidence"
           python3 -B -m unittest discover -s tests -p test_coset_radix16_carry.py -v
-          python3 -B research/ethpq/coset_residue_karatsuba.py --yul "$RUNNER_TEMP/research-evidence/candidate.yul" | tee "$RUNNER_TEMP/research-evidence/kernel.json"
-          python3 -B research/ethpq/coset_residue_karatsuba.py --inline --yul "$RUNNER_TEMP/research-evidence/inline.yul" | tee "$RUNNER_TEMP/research-evidence/inline-kernel.json"
-          python3 -B research/ethpq/coset_residue_karatsuba.py --sparse-correction --yul "$RUNNER_TEMP/research-evidence/sparse.yul" | tee "$RUNNER_TEMP/research-evidence/sparse-kernel.json"
+          python3 -B research/ethpq/coset_triple_schedule.py --directory "$RUNNER_TEMP/research-evidence" | tee "$RUNNER_TEMP/research-evidence/triple-kernel.json"
       - name: Observe finalized frontier (read only)
         continue-on-error: true
         run: |
@@ -46,7 +45,7 @@ jobs:
           path: .proof-tools
           sparse-checkout: ratchet
           persist-credentials: false
-      - name: Screen sparse correction and shared scalar kernel without optimizer
+      - name: Screen literal-only triple-lane circuit; prove only eligible build
         shell: bash
         run: |
           set -euo pipefail
@@ -54,9 +53,7 @@ jobs:
           evidence="$RUNNER_TEMP/research-evidence"
           image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
           mkdir -m 755 "$package"
-          install -m 644 "$evidence/candidate.yul" "$package/candidate.yul"
-          install -m 644 "$evidence/inline.yul" "$package/inline.yul"
-          install -m 644 "$evidence/sparse.yul" "$package/sparse.yul"
+          install -m 644 "$evidence/triple-memory.yul" "$evidence/triple-stack.yul" "$package/"
           if [[ -f "$evidence/frontier.json" ]]; then
             install -m 644 "$evidence/frontier.json" "$package/frontier.json"
           fi
@@ -75,8 +72,6 @@ jobs:
           baseline = json.loads((root/"baseline.json").read_text())
           if baseline["target"] != TARGET:
               raise ValueError("Wrong baseline")
-          prefix, old = baseline["source"].split("function pcl(a, B) -> acc {",1)
-          _, suffix = old.split("}",1)
           frontier = json.loads((root/"frontier.json").read_text()) if (root/"frontier.json").exists() else {}
           cutoff = frontier.get("cutoff")
           fresh = frontier.get("scope")=="latest-final" and frontier.get("target")==TARGET and type(cutoff) is int and cutoff>0
@@ -84,27 +79,11 @@ jobs:
           cap = config["target"]["max_codesize"]
           eligible=[]
           rows=[]
-          def reuse_scalar(source):
-              # clmulScalar computes one 64x64 carryless product. A paired
-              # pcl with its upper lane zero computes that same product.
-              start=source.index("function clmulScalar(a, B) -> z {")
-              opening=source.index("{",start)
-              depth=1
-              end=opening+1
-              while depth:
-                  ch=source[end]
-                  depth += (ch=="{")-(ch=="}")
-                  end+=1
-              return source[:start]+"function clmulScalar(a, B) -> z { z := pcl(a, shl(64,B)) }"+source[end:]
-
           with evm_gas.Anvil(evm_gas.binary_path()) as anvil:
-              for name,filename,reuse in (("inline-scalar-reuse","inline.yul",True),
-                                           ("sparse-correction","sparse.yul",False),
-                                           ("sparse-scalar-reuse","sparse.yul",True)):
+              for name,filename in (("triple-memory","triple-memory.yul"),
+                                    ("triple-stack","triple-stack.yul")):
                   compiler={**baseline["compiler"],"optimize":False}
-                  source=prefix+(root/filename).read_text()+suffix
-                  if reuse:
-                      source=reuse_scalar(source)
+                  source=(root/filename).read_text()
                   try:
                       code=evm_miter.compile_source(source,compiler)
                       refgas,gas=evm_miter.measure_gas(config,code,anvil)
