@@ -185,3 +185,106 @@ def selfcheck(job):
                 raise ValueError("Packed decoder mismatch")
         return len(cases)+(1<<18)
     raise ValueError("Unknown reviewed job")
+
+
+# Bounded synthesis grammar: only reviewed arithmetic transformations, not
+# execution of model-generated Python, shell, or upstream instructions.
+# The IDs are stable across restarts; a changed algorithm requires a new ID.
+VARIANTS = {}
+for width in (2,4,8):
+    for unroll in (2,4,8):
+        if 64 % (width*unroll) == 0:
+            name = f"coset-horner-w{width}-u{unroll}-v2"
+            VARIANTS[name] = (COSET,width,unroll,True)
+for batch in (2,4,8,16):
+    name = f"packed-route-u{batch}-v2"
+    VARIANTS[name] = (PACKED,0,batch,True)
+JOBS.update({name:cfg[0] for name,cfg in VARIANTS.items()})
+
+
+def generalized_broadcast(a,b,width):
+    spread=sum(1<<k for k in range(0,64,width))
+    digit=(1<<width)-1
+    masks=[((a>>i)&spread)*digit for i in range(width)]
+    masks=[m|m<<128 for m in masks]
+    result=0
+    for offset in range(64-width,-1,-width):
+        copies=((b>>offset)&(digit|digit<<128))*spread
+        result <<= width
+        for i,m in enumerate(masks):
+            result ^= (copies&m)<<i
+    return result&WORD
+
+
+def nested_xor(terms):
+    if len(terms)==1:
+        return terms[0]
+    mid=len(terms)//2
+    return f"xor({nested_xor(terms[:mid])}, {nested_xor(terms[mid:])})"
+
+
+def generated_coset(width,unroll):
+    spread=sum(1<<k for k in range(0,64,width))
+    digit=(1<<width)-1
+    lines=["function pcl(a, B) -> acc {","  let b := shr(64, B)"]
+    for i in range(width):
+        lines += [f"  let m{i} := mul(and(shr({i},a),{spread:#x}),{digit:#x})",
+                  f"  m{i} := or(m{i},shl(128,m{i}))"]
+    lines += [f"  for {{ let k := 64 }} k {{ }} {{",f"    k := sub(k,{width*unroll})"]
+    for step in range(unroll):
+        offset=width*(unroll-1-step)
+        shift=f"add(k,{offset})" if offset else "k"
+        terms=[f"shl({i},and(d,m{i}))" if i else "and(d,m0)" for i in range(width)]
+        lines += [f"    {{ let d := mul(and(shr({shift},b),{(digit|digit<<128):#x}),{spread:#x})",
+                  f"      acc := xor(shl({width},acc),{nested_xor(terms)}) }}"]
+    lines += ["  }","}"]
+    return "\n".join(lines)+"\n"
+
+
+def generated_packed(batch):
+    # Keep each group's entire reviewed arithmetic body unchanged. Hoist only
+    # the independent input/output addresses and the loop increment.
+    source=packed_source()
+    head,body=source.split("    let v := calldataload(p)",1)
+    body,tail=body.split("\n  }",1)
+    head=head.replace("p := add(p,18) dst := add(dst,64)",
+                      f"p := add(p,{18*batch}) dst := add(dst,{64*batch})")
+    lines=[head]
+    for group in range(batch):
+        p=f"add(p,{18*group})" if group else "p"
+        dst=f"add(dst,{64*group})" if group else "dst"
+        block="    let v := calldataload(p)"+body
+        block=block.replace("calldataload(p)",f"calldataload({p})")
+        block=block.replace("mstore(dst,",f"mstore({dst},")
+        block=block.replace("add(dst,32)",f"add({dst},32)")
+        lines += ["    {\n"+block+"\n    }\n"]
+    return "".join(lines)+"  }"+tail
+
+
+def candidate_source(name):
+    if name=="coset-constant-broadcast-v1":
+        return coset_source(),False
+    if name=="packed-interleave-v1":
+        return packed_source(),False
+    target,width,unroll,optimize=VARIANTS[name]
+    return (generated_coset(width,unroll) if target==COSET else generated_packed(unroll)),optimize
+
+
+def candidate_selfcheck(name):
+    if name not in VARIANTS:
+        return selfcheck(name)
+    target,width,unroll,_=VARIANTS[name]
+    if target==PACKED:
+        if 128%unroll:
+            raise ValueError("Batch does not partition the full input")
+        return selfcheck("packed-interleave-v1")
+    if 64%(width*unroll):
+        raise ValueError("Horner schedule does not cover all digits")
+    rng=random.Random(698)
+    vectors=[(1<<i,1<<k) for i in range(64) for k in (*range(64),*range(128,192))]
+    vectors += [(M64,PAIR),(0,PAIR),(M64,0)]
+    vectors += [(rng.getrandbits(64),rng.getrandbits(64)|rng.getrandbits(64)<<128) for _ in range(512)]
+    for a,b in vectors:
+        if generalized_broadcast(a,b,width)!=clmul_reference(a,b):
+            raise ValueError("Generated Horner kernel mismatch")
+    return len(vectors)

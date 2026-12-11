@@ -45,6 +45,8 @@ def main():
                 verdict=json.loads(done.stdout)
                 report["verdict"]=verdict
                 report["outcome"]="proof_ready" if done.returncode==0 and verdict.get("result")=="pass" else "proof_failed"
+                if report["outcome"]=="proof_ready":
+                    report["artifact"]=candidate
             except subprocess.TimeoutExpired:
                 report["outcome"]="proof_timeout"
     except (ValueError,RuntimeError,KeyError,OSError,subprocess.SubprocessError) as error:

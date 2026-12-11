@@ -194,7 +194,7 @@ jobs:
             fi
           done
           # Initial rollout is allowed only if no previous completed outcomes job is found.
-          prior_runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/intelligence.yml/runs?branch=main&status=completed&per_page=30" --jq '.workflow_runs[].id')
+          prior_runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/intelligence.yml/runs?branch=main&status=completed&per_page=100" --jq '.workflow_runs[].id')
           for prior in $prior_runs; do
             [[ "$prior" =~ ^[0-9]+$ ]] || exit 1
             completed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior/jobs" --jq '[.jobs[] | select(.name == "outcomes" and .conclusion == "success")] | length')
