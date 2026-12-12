@@ -1,4 +1,4 @@
-name: Falcon term-matched formal research
+name: Falcon exact runtime compositional certificate
 on:
   push:
     branches: [research/agent698-falcon-sparse-square]
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   screen:
-    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == 'fc7f7b27e4c5a67ca5a70b54ed5f5e5213cd6b86'
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '6f60ab948ff77aa754c6b52e5526c1003a8dd0f5'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -24,21 +24,26 @@ jobs:
           path: .proof-tools
           sparse-checkout: ratchet
           persist-credentials: false
-      - name: Prove integer lane bounds, check models and read live frontier
+      - name: Prepare exact historical candidate without credentials
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/sparse-input" "$RUNNER_TEMP/sparse-evidence"
-          python3 -B -m research.ethpq.falcon_term_matched_screen --self-test | tee "$RUNNER_TEMP/sparse-evidence/math.json"
-          python3 -m venv "$RUNNER_TEMP/sparse-sdk"
-          timeout 90s "$RUNNER_TEMP/sparse-sdk/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
-          timeout 90s "$RUNNER_TEMP/sparse-sdk/bin/python" -B -m research.ethpq.falcon_term_matched_screen --prepare "$RUNNER_TEMP/sparse-input/request.json"
+          python3 -B - <<'PY'
+          import json,hashlib,os
+          from pathlib import Path
+          from research.ethpq.falcon_sparse_square_screen import candidate
+          src=candidate("triple_shift")
+          req={"source":src,"source_sha256":hashlib.sha256(src.encode()).hexdigest(),"compiler":{"language":"Yul","optimize":False,"optimize_runs":200,"via_ir":False}}
+          Path(os.environ["RUNNER_TEMP"],"sparse-input","request.json").write_text(json.dumps(req))
+          PY
           chmod 644 "$RUNNER_TEMP/sparse-input/request.json"
-      - name: Screen actual bytecode with unmodified pinned checker
+      - name: Independent proof against exact pinned runtime and lane mathematics
         run: |
           set -euo pipefail
           image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
           timeout 120s docker pull "$image"
-          timeout 480s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_sparse_square_screen.py:/falcon_sparse_square_screen.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_term_matched_screen.py:/screen.py:ro" --volume "$RUNNER_TEMP/sparse-input:/input:ro" "$image" python3 -u -B /screen.py --screen /input/request.json | tee "$RUNNER_TEMP/sparse-evidence/screen.jsonl"
+          timeout 180s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_sparse_square_screen.py:/falcon_sparse_square_screen.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_sparse_composition.py:/proof.py:ro" --volume "$RUNNER_TEMP/sparse-input:/input:ro" "$image" python3 -u -B /proof.py /input/request.json | tee "$RUNNER_TEMP/sparse-evidence/composition.jsonl"
+          tail -n 1 "$RUNNER_TEMP/sparse-evidence/composition.jsonl" | jq -e '.compiled_candidate_matches_model == true and .official_equivalence == false'
       - name: Preserve research evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
