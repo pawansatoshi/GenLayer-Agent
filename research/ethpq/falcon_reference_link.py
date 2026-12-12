@@ -40,7 +40,7 @@ class RefDAG(DAG):
             if k[0]=="iszero" and self.boolean(k[1]):return k[1]
         return super().op(name,*args)
 
-def execute(code,D):
+def execute(code,D,domain=None):
     jumpdests=set();p=0
     while p<len(code):
         o=code[p]
@@ -51,9 +51,9 @@ def execute(code,D):
         if v is None:raise ValueError("symbolic address or length")
         return v
     def load(off):
-        if off==0:return D.c(0x254db0af<<224)
-        if off>=SIZE:return D.c(0)
-        if off>=4 and (off-4)%32==0 and off+32<=SIZE:return D.node("calldata",off)
+        if off==0:return D.node('selector_word') if domain else D.c(0x254db0af<<224)
+        if domain is None and off>=SIZE:return D.c(0)
+        if off>=4 and (off-4)%32==0 and off+32<=SIZE and (domain is None or domain[0]>=SIZE):return D.node("calldata",off)
         raise ValueError("unsupported calldata offset "+str(off))
     work=deque([(0,[],{},frozenset())]);out=set();steps=0
     binary={1:"add",2:"mul",3:"sub",16:"lt",17:"gt",18:"slt",20:"eq",22:"and",23:"or",24:"xor",27:"shl",28:"shr"}
@@ -76,12 +76,17 @@ def execute(code,D):
                 a,b,n=st.pop(),st.pop(),st.pop();st.append(D.op("addmod",a,b,n))
             elif op==0x50:st.pop()
             elif op==0x34:st.append(D.c(0))
-            elif op==0x36:st.append(D.c(SIZE))
+            elif op==0x36:st.append(D.node('calldatasize') if domain else D.c(SIZE))
             elif op==0x35:st.append(load(const(st.pop())))
             elif op==0x37:
-                dst,src,n=const(st.pop()),const(st.pop()),const(st.pop())
+                dst,src_id,n=const(st.pop()),st.pop(),const(st.pop())
                 if dst%32 or n%32 or n>65536:raise ValueError("unaligned/big copy")
-                for j in range(0,n,32):mem[dst+j]=load(src+j)
+                # Copy starting exactly at calldata length is zero-filled for every length.
+                if domain and src_id==D.node('calldatasize'):
+                    for j in range(0,n,32):mem[dst+j]=D.c(0)
+                else:
+                    src=const(src_id)
+                    for j in range(0,n,32):mem[dst+j]=load(src+j)
             elif op==0x52:
                 addr=const(st.pop());v=st.pop()
                 if addr%32:raise ValueError("unaligned memory write")
