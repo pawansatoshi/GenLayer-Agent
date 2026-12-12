@@ -77,7 +77,7 @@ def artifact_inventory(path):
     shared=S.Shared(S.Calldata())
     outcomes=S.execute(code,shared,"candidate",V.target_limits(target["target"]))
     formulas=[x for o in outcomes for x in o.path]
-    formulas.extend(S.byte_term(x) for o in outcomes if o.ok for x in o.ret)
+    formulas.extend(term for o in outcomes if o.ok for _,term in S.chunk_terms(o.ret) if not isinstance(term,int))
     report,_=inspect(formulas)
     print(json.dumps(dict(stage="artifact_inventory",**report,official_equivalence=False,official_acceptance=False),sort_keys=True))
 if __name__=="__main__":
