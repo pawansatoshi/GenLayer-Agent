@@ -127,3 +127,83 @@ test('emergency halt is atomic with write gates and still permits reconciliation
       assert.equal(await coordinator.operationMode(redis,{expected:'halted',mode:'running'}),'running');
     } finally { await redis('DEL',key); }
   });
+
+test('research OIDC can manage hourly research but cannot enter the wallet writer', async()=>{
+  const identity=authorize({...verified,event_name:'schedule',
+    workflow_ref:'pawansatoshi/GenLayer-Agent/.github/workflows/intelligence.yml@refs/heads/main'},now);
+  assert.equal(identity.chain,null);
+  await assert.rejects(coordinator.command(identity,{action:'reserve',operation:op},async()=>{throw Error('write');}),
+    coordinator.Denied);
+});
+
+test('Redis fences an hourly recovery, shares quota and preserves billing halt',
+  {skip:!process.env.COORDINATION_REDIS_TEST_PORT},async()=>{
+    const {run,_test}=require('../lib/research-control');
+    const hour=Math.floor(now/3600), start=hour*3600+100;
+    const identity=owner=>({owner,workflow:'intelligence.yml'});
+    const provision={deny:condition=>assert.ok(condition),mode:async()=> 'running',
+      profile:async()=>({agent:{id:698,address:wallet}})};
+    const act=(owner,action,when=start,fields={})=>run(identity(owner),{action,hour,...fields},redis,{...provision,now:when});
+    await redis('DEL',_test.KEY);
+    try {
+      const denied=await run(identity('a'),{action:'research-admit',hour},redis,
+        {...provision,profile:async()=>({agent:{id:699,address:wallet}}),now:start});
+      assert.equal(denied.state,'identity_mismatch');
+      const [left,right]=await Promise.all([act('a','research-admit'),act('b','research-admit')]);
+      const owner=left.state==='leased'?'a':'b';
+      const other=owner==='a'?'b':'a';
+      assert.equal([left,right].filter(row=>row.state==='leased').length,1);
+      const spend=await Promise.all(Array.from({length:4},()=>act(owner,'research-charge')));
+      assert.equal(spend.filter(row=>row.state==='reserved').length,1);
+      assert.equal(spend.filter(row=>row.state==='billing_pending').length,3);
+      assert.equal((await act(owner,'research-audit',start,{reason:'response_audited'})).state,'recorded');
+      assert.equal((await act(owner,'research-charge')).state,'reserved');
+      const job='a'.repeat(64);
+      assert.equal((await act(owner,'research-intent',start,{job})).state,'reserved');
+      assert.equal((await act(other,'research-charge')).state,'stale_lease');
+      assert.equal((await act(owner,'research-audit',start,{reason:'rate_limited',delay:1500})).state,'recorded');
+      const resumed=await act(other,'research-admit',start+1201);
+      assert.equal(resumed.recovered,true);
+      assert.equal(resumed.cloud_attempts_slot,2);
+      assert.equal((await act(other,'research-charge',start+1202)).state,'provider_cooldown');
+      assert.equal((await act(owner,'research-finish',start+1202)).state,'stale_lease');
+      assert.equal((await act(other,'research-intent',start+1202,{job})).state,'experiment_in_doubt');
+      assert.equal((await act(other,'research-audit',start+1202,{reason:'billing_unconfirmed',delay:0})).state,'unreserved');
+      assert.equal((await act(other,'research-charge',start+1501)).state,'hourly_quota');
+      const later=start+3600;
+      const next=(action,fields={})=>run(identity('c'),{action,hour:hour+1,...fields},redis,{...provision,now:later});
+      assert.equal((await next('research-admit')).state,'leased');
+      assert.equal((await next('research-charge')).state,'reserved');
+      assert.equal((await next('research-audit',{reason:'billing_unconfirmed'})).state,'recorded');
+      assert.equal((await next('research-charge')).state,'billing_blocked');
+      assert.equal((await act(other,'research-finish',start+1501)).state,'completed');
+      assert.equal((await act('c','research-admit',start+1502)).state,'duplicate');
+      const halted=await run(identity('d'),{action:'research-admit',hour},redis,
+        {...provision,mode:async()=> 'halted',now:start});
+      assert.equal(halted.state,'owner_halt');
+    } finally { await redis('DEL',_test.KEY); }
+  });
+
+test('a thirty-six attempt rolling UTC-day budget survives separate hourly workers',
+  {skip:!process.env.COORDINATION_REDIS_TEST_PORT},async()=>{
+    const {run,_test}=require('../lib/research-control');
+    const midnight=Math.floor(now/86400)*86400;
+    const cfg={deny:condition=>assert.ok(condition),mode:async()=> 'running',
+      profile:async()=>({agent:{id:698,address:wallet}})};
+    const act=(i,action,fields={})=>run({owner:String(i),workflow:'intelligence.yml'},
+      {action,hour:midnight/3600+i,...fields},redis,{...cfg,now:midnight+i*3600+200});
+    await redis('DEL',_test.KEY);
+    try {
+      for(let i=0;i<18;i++){
+        assert.equal((await act(i,'research-admit')).state,'leased');
+        for(let n=0;n<2;n++) {
+          assert.equal((await act(i,'research-charge')).state,'reserved');
+          assert.equal((await act(i,'research-audit',{reason:'response_audited'})).state,'recorded');
+        }
+      }
+      await act(18,'research-admit');
+      assert.equal((await act(18,'research-charge')).state,'daily_quota');
+      await act(24,'research-admit');
+      assert.equal((await act(24,'research-charge')).cloud_attempts_day,1);
+    } finally { await redis('DEL',_test.KEY); }
+  });

@@ -9,7 +9,7 @@ from pathlib import Path
 from ratchet import evm_gas,evm_miter
 
 PIN="2721681181c33ead8a4f251b5c167d7055a16a0c"
-ALLOWED={"leanpcs-gf128-mulfield-coset8-evm","mldsa-unpackz256-packed-evm","ethfalcon-normalize512-evm"}
+ALLOWED={"ethdilithium-bitunpack-evm","leanpcs-gf128-mulfield-coset8-evm","mldsa-unpackz256-packed-evm","ethfalcon-normalize512-evm"}
 
 
 def main():

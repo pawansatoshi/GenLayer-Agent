@@ -91,3 +91,7 @@ The [Agent 698 control center](https://genlayer-698-gateway.vercel.app/dashboard
 [Public Agent 698 dashboard](https://genlayer-698-gateway.vercel.app/status) shows GitHub-backed schedule and research evidence. [Owner dashboard](https://genlayer-698-gateway.vercel.app/dashboard) serves private Portal records and settings after authentication.
 
 The [independent research workflow](.github/workflows/intelligence.yml) restores a durable queue, uses pinned CPU inference to select bounded experiments, and runs a separate isolated benchmark and proof screen. See [acceptance and provider boundaries](docs/intelligence-acceptance.md).
+
+### Hourly ETHPQ research
+
+The research workflow has primary and fallback hourly triggers, a Redis lease, and a SQLite checkpoint for experiments and pending upstream checks. It uses independently checked zero-cost OpenRouter routes when eligible, with pinned CPU Qwen and deterministic planning as fallbacks. Experiments run against the pinned official toolchain within fixed CPU, memory and time limits. Qualification depends on the current finalized gas cutoff and full official verification. The existing mission monitor remains the automatic proof writer. [Research evidence and current limitations](docs/intelligence-acceptance.md#autonomous-research-v2)

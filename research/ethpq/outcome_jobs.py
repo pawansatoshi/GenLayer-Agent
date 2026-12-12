@@ -2,6 +2,8 @@
 from collections import Counter
 import random
 
+from research.ethpq import v2_decoder
+
 WORD = (1 << 256) - 1
 M64 = (1 << 64) - 1
 REPEAT = sum(1 << k for k in range(0, 64, 4))
@@ -262,6 +264,8 @@ def generated_packed(batch):
 
 
 def candidate_source(name):
+    if name in v2_decoder.JOBS:
+        return v2_decoder.source(v2_decoder.JOBS[name]), False
     if name in FALCON_JOBS:
         from . import outcome_falcon
         return outcome_falcon.source(FALCON_JOBS[name]),True
@@ -274,6 +278,8 @@ def candidate_source(name):
 
 
 def candidate_selfcheck(name):
+    if name in v2_decoder.JOBS:
+        return v2_decoder.verify(v2_decoder.JOBS[name])
     if name in FALCON_JOBS:
         from . import outcome_falcon
         return outcome_falcon.check(FALCON_JOBS[name])
@@ -299,3 +305,5 @@ def candidate_selfcheck(name):
 FALCON="ethfalcon-normalize512-evm"
 FALCON_JOBS={"falcon-guarded-reverse-dot-v1":"dot","falcon-guarded-scalar-v1":"scalar"}
 JOBS.update({name:FALCON for name in FALCON_JOBS})
+
+JOBS.update(dict.fromkeys(v2_decoder.JOBS, v2_decoder.TARGET))

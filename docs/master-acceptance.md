@@ -96,3 +96,14 @@ Reviewed the complete [owner-approved mission mandate](https://github.com/pawans
 - Main revision `d5254a09999aaecdffb48ac6e20f0a7d49bc6cbe` passed 86 Python and 32 gateway tests. The dashboard controls also passed at six Chromium viewport widths. The deployment returned HTTP 401 for both private endpoints without a session. [PR #24](https://github.com/pawansatoshi/GenLayer-Agent/pull/24) · [Post-merge CI](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48932026649) · [Vercel deployment](https://vercel.com/pawansatoshis-projects/genlayer-698-gateway/CXX4NUmr9VpPG2kJ4QhGYZ8AX2ae)
 - The production research push compiled and screened four distinct leanPCS coset candidates. Each passed 8,707 independent kernel checks and the 22 official corpus vectors. Gas ranged from 25,045 to 29,500, against the 10,140 cutoff. Every variant exceeded the bytecode cap. The worker archived the measurements and did not submit a claim. The checkpoint recorded one UTC-day cycle. A separate manual replay restored its state and executed zero experiments. Both run types are identified in the dashboard. [Measured production run](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48932026750) · [Checkpoint replay](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48932196466)
 - A post-merge manual mission read reported the current Wizard contract migration and reconciled the existing Taskmarket award. Argue.fun remained pending. Studio latest-final read `has_coin == true` at the new Wizard address. The manual run provides availability and recovery evidence. Native hourly coverage is tracked separately. [Mission verification](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48932044973)
+
+### Autonomous research v2
+
+| Requirement | Current evidence |
+|---|---|
+| Supervisor, scheduling and recovery | Hourly primary and fallback, shared leases, persistent intents and quota, typed SQLite journal and continued polling by existing upstream PR ID. Lost-checkpoint recovery exercised with fixtures. Production observation is tracked separately. |
+| Cloud routing and local fallback | Official catalog and live quota checks, strict zero-cost routing policy, bounded model switching and offline Qwen plus deterministic selection. Hosted zero-cost completion must be established with the configured workspace. |
+| Original research | Two independent ETHDILITHIUM decoder hypotheses passed the official 14-case corpus. Both missed the live gas cutoff. Full verification, upstream acceptance and additional GLP remain open. |
+| Mission boundaries | The existing mission monitor retains proof authority. Research only observes upstream state and prepares locally qualified artifacts. |
+
+[Evidence, budgets and reproducibility](intelligence-acceptance.md#autonomous-research-v2)

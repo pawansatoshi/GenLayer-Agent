@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {readMarker,researchEvidence} = require('../lib/public-intelligence');
+const {readMarker,readRuntime,researchEvidence} = require('../lib/public-intelligence');
 
 const run = {id:698,head_branch:'main',event:'push',created_at:'2026-12-09T10:30:00Z',conclusion:'success'};
 const artifact = {expired:false, name:'intelligence-v1.local.verified.r4-bottom.8192.1.4.0.disabled.9710.1940.timed_out',
@@ -107,4 +107,19 @@ test('measured runs survive four newer zero-work runs through the bounded artifa
   assert.deepEqual(idsRead,[698,693]);
   assert.equal(result.daily.run_id,697);
   assert.equal(result.last_daily_execution.run_id,693);
+});
+
+test('research hours are attributed to exact trusted runs and manual dispatch never counts as native',()=>{
+  const production={...run,head_sha:'a'.repeat(40),workflow_id:447895372,
+    head_repository:{full_name:'pawansatoshi/GenLayer-Agent'}};
+  const item={expired:false,workflow_run:{id:698,head_sha:production.head_sha,head_branch:'main'}};
+  const hour={...item,name:'research-hour-2026-12-09T10Z'};
+  const router={...item,name:'research-router-v2.byok_exclusion_unverified.benchmark_below_gate.0.x.0'};
+  const scheduled=readRuntime({...production,event:'schedule'},[hour,router]);
+  assert.equal(scheduled.hour.native,true);
+  assert.equal(scheduled.router.local_score,0);
+  assert.equal(scheduled.router.attempts,0);
+  assert.equal(readRuntime({...production,event:'workflow_dispatch'},[hour]).hour.native,false);
+  assert.equal(readRuntime(production,[hour,hour]).hour,null);
+  assert.equal(readRuntime(production,[{...hour,workflow_run:{...item.workflow_run,head_sha:'b'.repeat(40)}}]).hour,null);
 });

@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "capabilities": {
+    "ml-dsa-bit-unpack": {
+      "input": ["registered_family", "latest_final_ratchet", "pinned_compiler"],
+      "output": ["source_sha256", "compiler_binary_sha256", "bytecode_sha256", "gas", "runtime_bytes", "official_verdict"],
+      "target": "ethdilithium-bitunpack-evm",
+      "repository": "ZKNoxHQ/ETHDILITHIUM",
+      "upstream_commit": "f9f4fe1d84e68304b425e054c273c276fe44ba11",
+      "command": "docker run with the reviewed outcome-check adapter",
+      "families": ["grouped-permutation", "serial-lane-masks"],
+      "fixtures": "144 bit basis vectors, zero, all ones, 256 seeded vectors and pinned official corpus",
+      "checker": "evm-equivalence-v1",
+      "checker_revision": "2721681181c33ead8a4f251b5c167d7055a16a0c",
+      "cpu": 2,
+      "memory_mib": 2048,
+      "timeout_seconds": 155,
+      "network": "none"
+    },
+    "existing-upstream-status": {
+      "input": ["reviewed_pr_number"],
+      "output": ["state", "head_sha", "preflight"],
+      "repository": "MuncleUscles/pq-ratchets",
+      "ids": [107, 108],
+      "command": "gh pr view with fixed repository, ID and output fields",
+      "timeout_seconds": 18
+    },
+    "research-planning": {
+      "input": ["generated_public_arithmetic_fixtures", "registered_family_names"],
+      "output": ["validated_family", "benchmark_score", "provider", "billing_audit"],
+      "allowed_actions": ["order_registered_experiments"],
+      "per_hour_attempts": 2,
+      "per_day_attempts": 36
+    }
+  }
+}
