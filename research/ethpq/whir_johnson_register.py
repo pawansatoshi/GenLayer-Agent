@@ -14,7 +14,7 @@ except ImportError:
 W=1<<256
 WM=W-1
 assert BIAS+pack([P-1]*5)<M
-assert 2*M<W
+assert M+pack([P-1]*5)<W
 assert (MASK<<16)+MASK<W
 
 def fused(a,l,r):
@@ -91,7 +91,7 @@ class Assembler:
             self.code.append(0x8f+depth);self.stack[i],self.stack[-1]=self.stack[-1],self.stack[i]
         self.code.append(0x50);self.stack.pop()
     def update(self,name,e):
-        self.expr(e);self.drop(name);self.stack[-1]=name
+        self.expr(e);new=self.stack[-1];self.drop(name);self.stack[self.stack.index(new)]=name
     def finish(self,name):
         for x in list(self.stack):
             if x!=name:self.drop(x)
