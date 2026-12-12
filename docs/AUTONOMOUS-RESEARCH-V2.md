@@ -86,6 +86,9 @@ Prioritize durable supervisor, polling/recovery and verified expertise/tooling b
 
 ### 9. Zero-cost hybrid model routing (mandatory implementation addendum)
 
+**Owner configuration update — 12 December 2026:** The owner confirms that the repository Actions secret `OPENROUTER_FREE_KEY` has now been configured. Treat this as owner-reported configuration, not a verified API connection. Proceed directly with integration and a minimal authorized free-only smoke test using the existing secret reference. Do not ask the owner to paste the key into Codex, expose it, create a replacement secret, or copy it to Vercel. Keep inference in the GitHub Actions research worker; Vercel remains the dashboard/gateway. Ensure the credential is available only to the trusted routing process, not untrusted candidate code. Validate secret presence without printing it, confirm current free-only model catalog and applicable pricing/limits using official documentation, and record sanitized evidence of successful zero-cost routing and fallback behavior. If the secret is absent, revoked, invalid, or free quota unavailable, continue with local Qwen and deterministic tools and report the specific blocker. The owner must revoke any previously exposed credential; never attempt to recover or reuse a key from conversation history.
+
+
 Reuse the existing optional GitHub Actions secret OPENROUTER_FREE_KEY. Do not create a second key if the owner has already configured a working one. No keys in source, prompts, logs, artifacts, browser code or model subprocesses.
 
 Official references: https://openrouter.ai/collections/free-models/ ; https://openrouter.ai/openrouter/free ; https://openrouter.ai/docs/api/api-reference/models/get-models ; https://openrouter.ai/blog/insights/model-routing/
