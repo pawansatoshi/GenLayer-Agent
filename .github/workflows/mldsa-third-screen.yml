@@ -4,6 +4,7 @@ on:
     branches: [research/agent698-mldsa-unpackz-third]
     paths:
       - 'research/ethpq/mldsa_unpackz_screen.py'
+      - 'research/ethpq/mldsa_unpackz_second_screen.py'
       - '.github/workflows/mldsa-third-screen.yml'
 permissions:
   contents: read
@@ -12,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   screen:
-    if: github.run_attempt == 1 && github.event.before == '76f124a53053348e82cc277ec6745b360634c1f2' && github.repository == 'pawansatoshi/GenLayer-Agent'
+    if: github.run_attempt == 1 && github.event.before == '9e67306f8eebdc099b0b425e755929107863cfd4' && github.repository == 'pawansatoshi/GenLayer-Agent'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -22,7 +23,7 @@ jobs:
       - name: Repeat independent arithmetic tests
         run: |
           mkdir -p "$RUNNER_TEMP/research-evidence"
-          node research/ethpq/mldsa_unpackz_shared_load.mjs | tee "$RUNNER_TEMP/research-evidence/arithmetic.json"
+          node research/ethpq/mldsa_unpackz_second_pass.mjs | tee "$RUNNER_TEMP/research-evidence/arithmetic.json"
       - name: Check out pinned ETHPQ verifier
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -39,12 +40,12 @@ jobs:
           evidence="$RUNNER_TEMP/research-evidence"
           image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
           mkdir -m 755 "$package"
-          install -m 644 research/ethpq/mldsa_unpackz_screen.py "$package/"
+          install -m 644 research/ethpq/mldsa_unpackz_screen.py research/ethpq/mldsa_unpackz_second_screen.py "$package/"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 25 'https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/b755a6cad5dfe348a272830e1e8b6eea26a3a910/research/artifacts/mldsa-unpackz-shifted-modulus.json' --output "$package/baseline.json"
           chmod 644 "$package/baseline.json"
           test "$(git hash-object "$package/baseline.json")" = '5b91628a5fbf199aa301c658961310124ff57caf'
           timeout 120s docker pull "$image"
-          timeout 600s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$package:/input:ro" "$image" python3 -B /input/mldsa_unpackz_screen.py | tee "$evidence/screen.jsonl"
+          timeout 600s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$package:/input:ro" "$image" python3 -B /input/mldsa_unpackz_second_screen.py | tee "$evidence/screen.jsonl"
           tail -n 1 "$evidence/screen.jsonl" | jq -e '.status == "screen_complete" and .official_acceptance == false'
       - name: Preserve evidence
         if: always()
