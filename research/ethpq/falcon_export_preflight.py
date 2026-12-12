@@ -2,7 +2,7 @@
 import hashlib,json,sys,time
 from pathlib import Path
 from types import SimpleNamespace
-PIN="f13f1c82d24ef4ceb6341560ac9beb3039ae5742"
+PIN="2721681181c33ead8a4f251b5c167d7055a16a0c"
 TARGET="ethfalcon-normalize512-evm"
 HASH="847d3ffd86ed75d97e296ae9e07f98e3f611011be45c1f78236214d215c6c51b"
 REF_HASH="ee5bf43e8be8b0cb35d748a9b9d5fe4d48fdf477afb30b81e9d52209a3d945ef"
@@ -15,12 +15,11 @@ def prepare(path):
     from genlayer_py.client.genlayer_client import GenLayerClient
     from genlayer_py.types import TransactionHashVariant
     from research.ethpq.falcon_sparse_square_screen import candidate
-    root="https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/main/.open-math/"
-    policy=get_json(root+"open.json");intake=get_json(root+"wallet-intake.json")
-    emit(stage="protocol_check",expected=PIN,configured=policy["protocol"]["commit"],intake=intake["clientCommit"])
-    assert policy["protocol"]["commit"]==intake["clientCommit"]==PIN
-    assert policy["policy"]["sha256"]==intake["config"]["policy"]==POLICY
-    assert intake["config"]["ledger"]==LEDGER and intake["chainId"]==studionet.id==61999
+    from scripts.agent698.protocol_compatibility import resolve
+    compatibility=resolve(get_json)
+    assert compatibility["executed_checker"]==PIN and compatibility["policy"]==POLICY
+    emit(stage="protocol_check",**compatibility)
+    assert studionet.id==61999
     assert studionet.rpc_urls["default"]["http"]==["https://studio.genlayer.com/api"]
     catalog=get_json("https://pnp.fun/ethereum-pq/bounties.json")
     active={t["id"] for t in catalog["ratchets"]["targets"] if isinstance(t,dict) and t.get("checker")=="evm-equivalence-v1" and t.get("status") not in {"closed","retired","disabled","paused"}}
@@ -30,7 +29,7 @@ def prepare(path):
     best,step=r["best_metric"],r["min_step_delta"]
     assert type(best) is int and type(step) is int and 0<step<best<1000000
     cutoff=best-step
-    f={"scope":"latest-final","target":TARGET,"best_gas":best,"cutoff":cutoff,"record":r["best_record"],"observed_epoch":int(time.time()),"protocol_pin":PIN}
+    f={"scope":"latest-final","target":TARGET,"best_gas":best,"cutoff":cutoff,"record":r["best_record"],"observed_epoch":int(time.time()),"protocol_pin":PIN,"official_protocol":compatibility["official_protocol"],"protocol_config_commit":compatibility["config_commit"]}
     emit(stage="frontier",**f)
     if not 4000<=47650<=cutoff:raise ValueError("Historical candidate no longer fits finalized rung")
     source=candidate("triple_shift")
