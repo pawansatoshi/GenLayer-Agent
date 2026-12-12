@@ -1,4 +1,4 @@
-name: Falcon compiled reference linkage
+name: Falcon all-length reference bridge
 on:
   push:
     branches: [research/agent698-falcon-sparse-square]
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   link:
-    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == 'fa7f9eec2ade17b2ba05e0152f6fc1ad1c38d1d7'
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '0247d90db854368cdaad6a14b038a7dd01d61da9'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
           timeout 120s docker pull "$image"
-          timeout 180s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_sparse_square_screen.py:/falcon_sparse_square_screen.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_sparse_composition.py:/falcon_sparse_composition.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_reference_link.py:/reference_link.py:ro" "$image" python3 -u -B /reference_link.py | tee "$RUNNER_TEMP/falcon-reference-link.jsonl"
+          timeout 180s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_sparse_square_screen.py:/falcon_sparse_square_screen.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_sparse_composition.py:/falcon_sparse_composition.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_reference_link.py:/falcon_reference_link.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_all_length_bridge.py:/bridge.py:ro" "$image" python3 -u -B /bridge.py | tee "$RUNNER_TEMP/falcon-reference-link.jsonl"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: always()
         with:
