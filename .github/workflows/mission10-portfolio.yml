@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Validate live protocol against the reviewed checker
+        run: python3 -B -c 'import json; from scripts.agent698.protocol_compatibility import resolve, fingerprint, get_json; r=resolve(); assert fingerprint(get_json,"2721681181c33ead8a4f251b5c167d7055a16a0c")==r["checker_fingerprint"]; print(json.dumps(r,sort_keys=True))'
       - name: Read-only finalized qualification audit
         run: |
           set -euo pipefail

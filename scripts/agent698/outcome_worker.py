@@ -250,12 +250,10 @@ def read_frontiers():
     from .research_frontier import LEDGER, RECORD
     if studionet.id!=61999 or studionet.rpc_urls["default"]["http"]!=["https://studio.genlayer.com/api"]:
         raise ValueError("Wrong Studio network")
-    config="https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/main/.open-math/"
-    intake=get_json(config+"wallet-intake.json")
-    protocol=get_json(config+"open.json")
-    if (intake.get("clientCommit")!=PIN or protocol.get("protocol",{}).get("commit")!=PIN
-            or intake.get("config",{}).get("ledger")!=LEDGER):
-        raise ValueError("Official verifier pin or ledger changed; review required")
+    from .protocol_compatibility import resolve, fingerprint
+    compatibility=resolve(get_json)
+    if compatibility["image"]!=IMAGE or fingerprint(get_json,PIN)!=compatibility["checker_fingerprint"]:
+        raise ValueError("Historical runner checker differs from compatible reviewed anchor")
     catalog=get_json("https://pnp.fun/ethereum-pq/bounties.json")
     listed=catalog.get("ratchets",{}).get("targets")
     if not isinstance(listed,list):

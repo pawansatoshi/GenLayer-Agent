@@ -16,10 +16,11 @@ EVIDENCE=[
 ("whir-johnson128-coset8-evm",7995,1825,"measured_only; insufficient_historical_gas_margin","https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/48951584727/job/150559857024")]
 def emit(**kw):print(json.dumps(kw,sort_keys=True),flush=True)
 def main():
-    root="https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/main/.open-math/"
-    intake=get_json(root+"wallet-intake.json");policy=get_json(root+"open.json")
-    if intake.get("clientCommit")!=PIN or policy.get("protocol",{}).get("commit")!=PIN or intake.get("config",{}).get("ledger")!=LEDGER:
-        raise ValueError("Official configuration changed: review required")
+    from scripts.agent698.protocol_compatibility import resolve
+    compatibility=resolve(get_json)
+    if compatibility["executed_checker"]!=PIN:
+        raise ValueError("Portfolio checker anchor differs")
+    emit(stage="protocol_check",**compatibility)
     if studionet.id!=61999 or studionet.rpc_urls["default"]["http"]!=["https://studio.genlayer.com/api"]:
         raise ValueError("Unexpected network")
     catalog=get_json("https://pnp.fun/ethereum-pq/bounties.json")

@@ -16,13 +16,11 @@ def frontier():
     from genlayer_py.client.genlayer_client import GenLayerClient
     from genlayer_py.types import TransactionHashVariant
     from types import SimpleNamespace
-    base="https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/main/.open-math/"
-    intake,protocol=get_json(base+"wallet-intake.json"),get_json(base+"open.json")
-    assert intake["chainId"]==studionet.id==61999
+    from scripts.agent698.protocol_compatibility import resolve
+    compatibility=resolve(get_json)
+    assert compatibility["executed_checker"]==PIN and compatibility["policy"]==POLICY
+    assert studionet.id==61999
     assert studionet.rpc_urls["default"]["http"]==["https://studio.genlayer.com/api"]
-    assert intake["clientCommit"]==protocol["protocol"]["commit"]==PIN
-    assert intake["config"]["ledger"]==LEDGER and intake["config"]["policy"]==protocol["policy"]["sha256"]==POLICY
-    assert intake["config"]["repository"]=="MuncleUscles/pq-ratchets" and intake["config"]["problem"]=="pq-ratchets"
     cat=get_json("https://pnp.fun/ethereum-pq/bounties.json")
     row=next(x for x in cat["ratchets"]["targets"] if x["id"]==TARGET)
     assert row["checker"]=="evm-equivalence-v1" and row.get("status") not in {"closed","retired","disabled","paused"}
@@ -31,7 +29,7 @@ def frontier():
     assert r["id"]==TARGET and r["direction"]=="minimize" and RECORD.fullmatch(r["best_record"])
     b,d=r["best_metric"],r["min_step_delta"]
     assert type(b)==type(d)==int and d==630 and 0<d<b<1_000_000
-    return dict(scope="latest-final",target=TARGET,best_gas=b,cutoff=b-d,record=r["best_record"],observed_epoch=int(time.time()),eligible=b-d>=1500)
+    return dict(scope="latest-final",target=TARGET,best_gas=b,cutoff=b-d,record=r["best_record"],observed_epoch=int(time.time()),eligible=b-d>=1500,official_protocol=compatibility["official_protocol"],protocol_config_commit=compatibility["config_commit"])
 
 def source(mode):
     # Single-word elements; calldata validation and all five Keccak absorptions
