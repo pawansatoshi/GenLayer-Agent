@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -11,6 +12,8 @@ from pathlib import Path
 
 from research.ethpq import outcome_jobs as jobs
 from .sources import get_json, SourceError
+from . import cli_observer, supervisor
+from .coordination import CoordinationError, Coordinator
 
 PIN = "2721681181c33ead8a4f251b5c167d7055a16a0c"
 # The previous official revision has the same ratchet tree and runtime image.
@@ -133,10 +136,7 @@ def ready_qualification(report, target, frontier):
     return "review_ready"
 
 
-def run_job(root,name,target,frontier,baseline):
-    jobdir=root/name
-    jobdir.mkdir(mode=0o755,exist_ok=True)
-    count=jobs.candidate_selfcheck(name)
+def candidate_config(name,target,baseline):
     hypothesis,optimize=jobs.candidate_source(name)
     if target==jobs.COSET:
         raw=baseline.read_bytes()
@@ -152,6 +152,15 @@ def run_job(root,name,target,frontier,baseline):
     else:
         source=hypothesis
         compiler={"language":"Yul","optimize":optimize,"optimize_runs":200,"via_ir":False}
+    return source,compiler
+
+
+def run_job(root,name,target,frontier,baseline):
+    jobdir=root/name
+    jobdir.mkdir(mode=0o755,exist_ok=True)
+    jobdir.chmod(0o755)  # The isolated non-root checker must traverse the bind mount.
+    count=jobs.candidate_selfcheck(name)
+    source,compiler=candidate_config(name,target,baseline)
     source_sha=hashlib.sha256(source.encode()).hexdigest()
     compiler_sha=hashlib.sha256(json.dumps(compiler,sort_keys=True).encode()).hexdigest()
     request={"target":target,"source":source,"compiler":compiler,"frontier":frontier,"source_sha256":source_sha}
@@ -167,10 +176,12 @@ def run_job(root,name,target,frontier,baseline):
     failure=None
     started=time.monotonic()
     try:
-        result=subprocess.run(command,check=False,capture_output=True,text=True,timeout=155)
-        if result.returncode:
-            failure="runner_killed" if result.returncode==137 else "runner_failed"
-        report=json.loads(result.stdout) if result.returncode==0 else {}
+        result=cli_observer.run(command,timeout=155,
+                                env={key:value for key,value in os.environ.items()
+                                     if key in {"PATH","LANG","DOCKER_HOST","DOCKER_CONTEXT","DOCKER_CONFIG","XDG_RUNTIME_DIR"}})
+        if result.exit_code:
+            failure="runner_killed" if result.exit_code==137 else "runner_failed"
+        report=json.loads(result.output) if result.exit_code==0 else {}
     except subprocess.TimeoutExpired:
         failure,report="runner_timeout",{}
     except (ValueError,OSError):
@@ -287,13 +298,72 @@ def read_frontiers():
     return result,closed,active,diagnostics
 
 
+def hourly_cycle(db, args, frontiers):
+    coordinator = Coordinator()
+    def alive():
+        try:
+            return coordinator.request("research-check", hour=args.hour).get("state") == "leased"
+        except CoordinationError:
+            return False
+
+    if not alive():
+        return {"state":"admission_unavailable","executed":[],"jobs":{},"new_glp":None,
+                "hourly":{"state":"blocked","reason":"lease_or_halt"}}
+    supervisor.initialize(db)
+    now = int(time.time())
+    owner = os.environ["GITHUB_RUN_ID"]
+    recovered = supervisor.recover(db, now)
+    observations = supervisor.poll_due(db, owner, now) if alive() else []
+    family = None
+    if args.plan and args.plan.is_file():
+        record = json.loads(args.plan.read_text())
+        if isinstance(record, dict) and record.get("family") in supervisor.VERIFY["families"]:
+            family = record["family"]
+    frontier = frontiers.get(supervisor.v2_decoder.TARGET)
+    supervisor.register_experiments(db, frontier, now, family)
+    legacy = db.execute("SELECT job,target FROM outcome_jobs WHERE state='queued' AND attempts=0").fetchall()
+    for name,target in legacy:
+        if name in supervisor.v2_decoder.JOBS or jobs.JOBS.get(name) != target or not eligible_frontier(frontiers.get(target),target):
+            continue
+        source,compiler=candidate_config(name,target,args.baseline)
+        supervisor.register_candidate(db,name,target,name,source,compiler,frontiers[target],now,priority=5)
+    def check(name,target,current):
+        status,report=run_job(args.output,name,target,current,args.baseline)
+        with db:
+            db.execute("UPDATE outcome_jobs SET state=?,report=?,checked_at=?,attempts=attempts+1 WHERE job=?",
+                       (status,json.dumps(report,sort_keys=True),int(time.time()),name))
+        return status,report
+    def intent(source):
+        try:
+            return coordinator.request("research-intent", hour=args.hour, job=source).get("state")
+        except CoordinationError:
+            return None
+
+    completed = supervisor.execute_ready(db,frontiers,owner,now,check,alive,
+                                         deadline=args.lease_until - 15,reserve_intent=intent)
+    planned = db.execute("SELECT count(*) FROM v2_jobs WHERE kind='experiment' AND state IN ('DISCOVERED','READY','LEASED','RUNNING','RETRY_AT')").fetchone()[0]
+    next_poll = db.execute("SELECT min(next_poll_at) FROM v2_jobs WHERE state IN ('WAITING_EXTERNAL','RETRY_AT')").fetchone()[0]
+    state = "checkpointed" if planned or completed else "reviewed_hypotheses_exhausted"
+    hourly = {"state":"completed" if completed else "idle","recovered":recovered,"external_reads":observations,
+              "next_poll_at":next_poll,"models_used_for_ordering":bool(family),
+              "reason":None if completed else "no_fresh_frontier" if not frontiers else "halt_budget_or_exhausted"}
+    jobs = {row[0]: "queued" if row[1] in {"DISCOVERED","READY","LEASED","RUNNING","RETRY_AT"} else row[1].lower()
+            for row in db.execute("SELECT json_extract(spec,'$.tool'),state FROM v2_jobs WHERE kind='experiment'")}
+    return {"state":state,"executed":completed,"jobs":jobs,"hourly":hourly,"new_glp":None}
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--db",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--baseline",type=Path,required=True)
     p.add_argument("--daily",action="store_true")
+    p.add_argument("--hour",type=int)
+    p.add_argument("--lease-until",type=int)
+    p.add_argument("--plan",type=Path)
     args=p.parse_args()
+    if args.hour is not None and (args.lease_until is None or args.daily):
+        p.error("Hourly execution requires a shared lease and replaces the daily admission gate")
     args.output.mkdir(mode=0o755,parents=True,exist_ok=True)
     with sqlite3.connect(args.db) as db:
         initialize(db)
@@ -302,8 +372,11 @@ def main():
             apply_catalog(db,closed,active)
         except (SourceError,ValueError,TypeError,KeyError,RuntimeError,OSError):
             frontiers,diagnostics={},{"catalog":"unavailable"}
-        result=cycle(db,frontiers,lambda name,target,frontier:run_job(args.output,name,target,frontier,args.baseline),
-                     daily=args.daily)
+        if args.hour is not None:
+            result=hourly_cycle(db,args,frontiers)
+        else:
+            result=cycle(db,frontiers,lambda name,target,frontier:run_job(args.output,name,target,frontier,args.baseline),
+                         daily=args.daily)
         ready_dir=args.output/"verified-candidates"
         ready_dir.mkdir(exist_ok=True)
         candidates={}
@@ -315,6 +388,23 @@ def main():
             candidates[name]=qualification
             if qualification=="review_ready":
                 (ready_dir/(name+".json")).write_text(json.dumps(report,sort_keys=True))
+        if args.hour is not None:
+            for spec_json in db.execute("SELECT spec FROM v2_jobs WHERE state='VERIFIED'"):
+                spec=json.loads(spec_json[0])
+                name=spec["tool"]
+                path=args.output/name/"verified-candidate.json"
+                stored=db.execute("SELECT report FROM outcome_jobs WHERE job=?", (name,)).fetchone()
+                if stored and stored[0]:
+                    report=json.loads(stored[0])
+                elif path.is_file() and (path.parent/"report.json").is_file():
+                    report=json.loads((path.parent/"report.json").read_text())
+                else:
+                    candidates[name]="artifact_unavailable"
+                    continue
+                qualification=ready_qualification(report,spec["target"],frontiers.get(spec["target"]))
+                candidates[name]=qualification
+                if qualification=="review_ready":
+                    (ready_dir/(name+".json")).write_text(json.dumps(report,sort_keys=True))
     result["candidate_qualification"]=candidates
     result["frontier_diagnostics"]=diagnostics
     result["frontiers"]=frontiers

@@ -9,6 +9,8 @@ const MODELS = {local:'Qwen2.5 0.5B Instruct (local CPU)', or0:'Gemma 4 26B (Ope
   or1:'LFM 3 1.7B (OpenRouter free)', det:'Deterministic ranking', none:null};
 const LABEL = /^intelligence-v([12])\.(local|or0|or1|det|none)\.(verified|failed|exhausted|duplicate|deferred)\.(r4-bottom|r4-middle|r5|r6|r7|none)\.(8192|0)\.([0-5])\.([0-4])\.([0-6])\.(disabled|available|no_route|unavailable|unprobed)\.(\d{1,6})\.(\d{1,6})\.(passed|timed_out|failed|screened_out|frontier_unavailable|unmeasured)(?:\.(\d{1,6})\.(\d{1,6})\.(\d{1,6})\.([0-5])\.(none|fewer_products|carry_margin|wider_coverage|baseline_comparison))?$/;
 const OUTCOME = /^outcomes-v1\.(checkpointed|proof_ready_for_review|reviewed_hypotheses_exhausted|daily_complete_or_in_progress|frontier_unavailable)\.(\d{1,3})\.([0-4])\.(\d{1,3})$/;
+const ROUTER = /^research-router-v2\.([a-z][a-z0-9_]{0,54})\.([a-z][a-z0-9_]{0,54})\.([0-2])\.([0-3x])\.([0-3x])$/;
+const HOUR = /^research-hour-(\d{4}-\d{2}-\d{2}T\d{2})Z$/;
 const EXECUTION_INDEX = 'outcome-execution-v1';
 const RESEARCH_WORKFLOW = 447895372;
 // The first measured run predates the separate artifact index.
@@ -69,6 +71,29 @@ function readOutcome(run, artifacts) {
   return rows.length === 1 ? rows[0] : null;
 }
 
+function readRuntime(run, artifacts) {
+  if (run.workflow_id !== RESEARCH_WORKFLOW || run.head_repository?.full_name !== REPOSITORY ||
+      run.conclusion !== 'success' || run.head_branch !== 'main' || !EVENTS.has(run.event) ||
+      !/^[0-9a-f]{40}$/.test(run.head_sha || '') || !timestamp(run.created_at) || !Array.isArray(artifacts)) return {};
+  const routes = [], hours = [];
+  for (const row of artifacts) {
+    if (row.expired !== false || row.workflow_run?.id !== run.id ||
+        row.workflow_run?.head_branch !== 'main' || row.workflow_run?.head_sha !== run.head_sha ||
+        typeof row.name !== 'string') continue;
+    const score = value => value === 'x' ? null : Number(value);
+    const route = ROUTER.exec(row.name);
+    if (route) routes.push({cloud:route[1],local:route[2],attempts:Number(route[3]),
+      cloud_score:score(route[4]),local_score:score(route[5]),run_id:run.id,at:timestamp(run.created_at)});
+    const hour = HOUR.exec(row.name);
+    const start = hour && timestamp(hour[1]+':00:00Z');
+    if (start && Date.parse(start) <= Date.parse(run.created_at) &&
+        Date.parse(run.created_at) - Date.parse(start) < 90*60000) {
+      hours.push({at:start,event:run.event,native:run.event==='schedule',run_id:run.id});
+    }
+  }
+  return {router:routes.length===1 ? routes[0] : null, hour:hours.length===1 ? hours[0] : null};
+}
+
 async function previousExecution(read) {
   const index = await read(`artifacts?name=${EXECUTION_INDEX}&per_page=12`).catch(()=>null);
   const ids = (Array.isArray(index?.artifacts) ? index.artifacts : [])
@@ -100,14 +125,17 @@ async function researchEvidence(read=official) {
     && Number.isSafeInteger(row.id) && row.id > 0);
   const observations = await Promise.allSettled(runs.map(async run=>{
     const {artifacts} = await read(`runs/${run.id}/artifacts?per_page=10`);
-    return {marker:readMarker(run,artifacts),outcome:readOutcome(run,artifacts)};
+    return {marker:readMarker(run,artifacts),outcome:readOutcome(run,artifacts), runtime:readRuntime(run,artifacts)};
   }));
   const observed = observations.flatMap(row=>row.status==='fulfilled' ? [row.value] : []);
   const evidence = observed.flatMap(row=>row.marker ? [row.marker] : []);
-  if (runs.length && !evidence.length) throw Error('Research evidence is missing');
+  if (runs.length && !evidence.length && !observed.some(row=>row.runtime.hour)) throw Error('Research evidence is missing');
   const outcomes = observed.flatMap(row=>row.outcome ? [row.outcome] : []);
   return {latest:evidence[0] ?? null, last_verified:evidence.find(row=>row.monomials===8192) ?? null,
     daily:outcomes[0] ?? null,
+    router:observed.find(row=>row.runtime.router)?.runtime.router ?? null,
+    last_research_hour:observed.find(row=>row.runtime.hour)?.runtime.hour ?? null,
+    last_native_research_hour:observed.find(row=>row.runtime.hour?.native)?.runtime.hour ?? null,
     last_daily_execution:outcomes.find(row=>row.executed > 0) ?? await previousExecution(read)};
 }
 
@@ -119,4 +147,4 @@ async function snapshot() {
   return {agent:698,intelligence,schedule};
 }
 
-module.exports = {snapshot,readMarker,readOutcome,researchEvidence,missions};
+module.exports = {snapshot,readMarker,readOutcome,readRuntime,researchEvidence,missions};

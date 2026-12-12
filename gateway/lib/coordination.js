@@ -1,5 +1,6 @@
 'use strict';
 
+const researchControl = require('./research-control');
 const {createHash, createPublicKey, verify} = require('node:crypto');
 const REPO = 'pawansatoshi/GenLayer-Agent';
 const ISSUER = 'https://token.actions.githubusercontent.com';
@@ -17,6 +18,7 @@ const POLICIES = Object.freeze({
   'partner-credit-check.yml':['push',0],
   'genlayer.yml':['push',0],
   'mission-monitor.yml':['schedule workflow_dispatch',0],
+  'intelligence.yml':['schedule push workflow_dispatch',null],
   'coordination-check.yml':['workflow_dispatch',-1],
 });
 const NETWORKS = Object.freeze({61999:'https://studio.genlayer.com/api',61997:'https://studio-dev.genlayer.com/api'});
@@ -191,6 +193,9 @@ async function acknowledged(row, portal) {
 
 async function command(identity, input, store, read=studio, portal) {
   requireInput(input && typeof input === 'object' && !Array.isArray(input));
+  if (identity.workflow === 'intelligence.yml') {
+    return researchControl.run(identity,input,store,{deny:requireInput,mode:operationMode,profile:portal});
+  }
   const verb = input.action;
   const run = (action,id='',value='') => store('EVAL',UPDATE,1,namespace(identity.chain),action,id,identity.owner,
     identity.workflow,String(identity.chain ?? 0),String(value),new Date().toISOString());

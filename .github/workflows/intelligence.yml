@@ -1,8 +1,9 @@
 name: Agent 698 independent research
+run-name: Agent 698 research • ${{ github.event.schedule || github.event_name }}
 on:
   schedule:
-    - cron: '29 3 * * *'
-    - cron: '53 3 * * *'
+    - cron: '29 * * * *'
+    - cron: '53 * * * *'
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -11,6 +12,12 @@ on:
       - 'scripts/agent698/outcome_worker.py'
       - 'research/ethpq/outcome_*.py'
       - 'tests/test_outcome_worker.py'
+      - 'scripts/agent698/supervisor.py'
+      - 'scripts/agent698/research_router.py'
+      - 'scripts/agent698/cli_observer.py'
+      - 'scripts/agent698/research_capabilities.json'
+      - 'scripts/agent698/research-evidence-marker.jq'
+      - 'research/ethpq/v2_decoder.py'
   push:
     branches: [main]
     paths:
@@ -26,6 +33,12 @@ on:
       - 'scripts/agent698/outcome_worker.py'
       - 'research/ethpq/outcome_*.py'
       - 'tests/test_outcome_worker.py'
+      - 'scripts/agent698/supervisor.py'
+      - 'scripts/agent698/research_router.py'
+      - 'scripts/agent698/cli_observer.py'
+      - 'scripts/agent698/research_capabilities.json'
+      - 'scripts/agent698/research-evidence-marker.jq'
+      - 'research/ethpq/v2_decoder.py'
 permissions:
   contents: read
   actions: read
@@ -33,10 +46,55 @@ concurrency:
   group: agent698-independent-research
   cancel-in-progress: false
 jobs:
-  research:
+  admission:
     if: github.ref == 'refs/heads/main' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 3
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    outputs:
+      leased: ${{ steps.gate.outputs.leased }}
+      hour: ${{ steps.gate.outputs.hour }}
+      trigger: ${{ steps.gate.outputs.trigger }}
+      expires: ${{ steps.gate.outputs.expires }}
+      recovered: ${{ steps.gate.outputs.recovered }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - id: gate
+        name: Verify identity, owner mode and shared hourly lease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESEARCH_CRON: ${{ github.event.schedule }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/research-admission"
+          created_at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --jq 'select(.head_branch == "main") | .created_at')
+          response="$RUNNER_TEMP/research-admission/admission.json"
+          for wait_seconds in 0 8 16; do
+            sleep "$wait_seconds"
+            python3 -B -m scripts.agent698.supervisor admit --created "$created_at" --cron "$RESEARCH_CRON" > "$response"
+            if [[ $(jq -r '.state' "$response") != coordinator_unavailable ]]; then break; fi
+          done
+          jq -c '{state,hour,trigger,recovered,reason}' "$response"
+          jq -r '"leased=\(.state == "leased")", "hour=\(.hour // "")", "trigger=\(.trigger // "")", "expires=\(.lease_until // "")", "recovered=\(.recovered // false)"' "$response" >> "$GITHUB_OUTPUT"
+      - name: Preserve the admission outcome
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: research-admission
+          path: ${{ runner.temp }}/research-admission/admission.json
+          if-no-files-found: error
+          retention-days: 7
+
+  research:
+    needs: admission
+    if: needs.admission.outputs.leased == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -53,19 +111,9 @@ jobs:
         id: work
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          HOURLY_SLOT: ${{ needs.admission.outputs.hour }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            stamp=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-              --jq 'select(.event == "schedule" and .head_branch == "main") | .created_at')
-            [[ "$stamp" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]
-            slot="day:${stamp:0:10}"
-            slot=${slot,,}
-          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            slot="push:$GITHUB_SHA"
-          else
-            slot="manual:$GITHUB_RUN_ID"
-          fi
+          slot="hour:$HOURLY_SLOT"
           echo "slot=$slot" >> "$GITHUB_OUTPUT"
           model=$(python3 -B -m scripts.agent698.research_brain needs-model --db "$RUNNER_TEMP/research-state/research.sqlite3")
           echo "model=$model" >> "$GITHUB_OUTPUT"
@@ -113,7 +161,6 @@ jobs:
         shell: bash
         env:
           RESEARCH_SLOT: ${{ steps.work.outputs.slot }}
-          OPENROUTER_FREE_KEY: ${{ secrets.OPENROUTER_FREE_KEY }}
         run: |
           python3 -B -m scripts.agent698.research_brain run \
             --db "$RUNNER_TEMP/research-state/research.sqlite3" --slot "$RESEARCH_SLOT" \
@@ -163,9 +210,14 @@ jobs:
           retention-days: 30
 
   outcomes:
-    if: github.run_attempt == 1 && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'research/agent698-outcome-driven' || github.head_ref == 'research/agent698-active-target-recovery')))
+    needs: [admission, research]
+    if: needs.admission.outputs.leased == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 18
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -220,16 +272,95 @@ jobs:
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 25 'https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/5356e45316584321031c8200816c1b1807dfbd34/research/artifacts/r-gf128-202612081527.json' --output "$RUNNER_TEMP/outcome-baseline.json"
           printf '%s  %s\n' 743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2 "$RUNNER_TEMP/outcome-baseline.json" | sha256sum --check
           timeout 120s docker pull 'ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
+      - name: Check whether a model sample is due
+        id: model
+        env:
+          RESEARCH_HOUR: ${{ needs.admission.outputs.hour }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/outcome-evidence"
+          needed=$(python3 -B -m scripts.agent698.research_router needed \
+            --hour "$RESEARCH_HOUR" --db "$RUNNER_TEMP/outcome-state/outcomes.sqlite3")
+          printf 'needed=%s\n' "$needed" >> "$GITHUB_OUTPUT"
+      - name: Attempt bounded zero-price reasoning
+        id: cloud
+        if: steps.model.outputs.needed == 'yes'
+        continue-on-error: true
+        env:
+          RESEARCH_HOUR: ${{ needs.admission.outputs.hour }}
+          OPENROUTER_FREE_KEY: ${{ secrets.OPENROUTER_FREE_KEY }}
+          OPENROUTER_SHARED_ONLY: ${{ vars.OPENROUTER_SHARED_ONLY }}
+        run: |
+          timeout 100s python3 -B -m scripts.agent698.research_router cloud \
+            --hour "$RESEARCH_HOUR" --db "$RUNNER_TEMP/outcome-state/outcomes.sqlite3" \
+            > "$RUNNER_TEMP/outcome-evidence/cloud.json"
+          jq -c '{provider,state,free_quota,attempts,score,checks}' "$RUNNER_TEMP/outcome-evidence/cloud.json"
+          jq -r '"fallback=\(.family == null)"' "$RUNNER_TEMP/outcome-evidence/cloud.json" >> "$GITHUB_OUTPUT"
+      - name: Restore pinned CPU fallback
+        if: steps.model.outputs.needed == 'yes' && (steps.cloud.outputs.fallback == 'true' || steps.cloud.outcome == 'failure')
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ${{ runner.temp }}/agent698-model-cache
+          key: agent698-llama-b13098-qwen25-05b-74a4da8c
+      - name: Measure pinned local Qwen fallback
+        if: steps.model.outputs.needed == 'yes' && (steps.cloud.outputs.fallback == 'true' || steps.cloud.outcome == 'failure')
+        continue-on-error: true
+        env:
+          RESEARCH_HOUR: ${{ needs.admission.outputs.hour }}
+        run: |
+          bash scripts/agent698/install-local-model.sh
+          cloud="$RUNNER_TEMP/outcome-evidence/cloud.json"
+          args=()
+          if [[ -s "$cloud" ]]; then args+=(--cloud-report "$cloud"); fi
+          timeout 70s python3 -B -m scripts.agent698.research_router local \
+            --hour "$RESEARCH_HOUR" --db "$RUNNER_TEMP/outcome-state/outcomes.sqlite3" \
+            --assets "$RUNNER_TEMP/agent698-model" "${args[@]}" > "$RUNNER_TEMP/outcome-evidence/local.json"
+          jq -c '{provider,state,model,score,checks}' "$RUNNER_TEMP/outcome-evidence/local.json"
+      - name: Publish the verified routing sample
+        if: steps.model.outputs.needed == 'yes'
+        id: routing
+        run: |
+          evidence="$RUNNER_TEMP/outcome-evidence"
+          for engine in cloud local; do
+            if ! jq -es 'length == 1 and (.[0] | type == "object")' "$evidence/$engine.json" >/dev/null 2>&1; then
+              printf '{}\n' > "$evidence/$engine.json"
+            fi
+          done
+          jq -nr --slurpfile cloud "$evidence/cloud.json" --slurpfile local "$evidence/local.json" \
+            -f scripts/agent698/research-evidence-marker.jq > "$RUNNER_TEMP/router-marker"
+          echo "marker=$(cat "$RUNNER_TEMP/router-marker")" >> "$GITHUB_OUTPUT"
+      - name: Index sanitized routing evidence
+        if: steps.routing.outputs.marker != ''
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ steps.routing.outputs.marker }}
+          path: ${{ runner.temp }}/router-marker
+          if-no-files-found: error
+          retention-days: 7
       - name: Automatically select and execute next outcome jobs
         id: outcome
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESEARCH_HOUR: ${{ needs.admission.outputs.hour }}
+          LEASE_UNTIL: ${{ needs.admission.outputs.expires }}
+          RESEARCH_TRIGGER: ${{ needs.admission.outputs.trigger }}
+          LEASE_RECOVERED: ${{ needs.admission.outputs.recovered }}
         run: |
-          flags=()
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            flags+=(--daily)
-          fi
+          evidence="$RUNNER_TEMP/outcome-evidence"
+          args=()
+          for candidate in "$evidence/local.json" "$evidence/cloud.json"; do
+            if jq -e '(.family | type) == "string"' "$candidate" >/dev/null 2>&1; then args+=(--plan "$candidate"); break; fi
+          done
           "$RUNNER_TEMP/outcome-sdk/bin/python" -B -m scripts.agent698.outcome_worker \
-            --db "$RUNNER_TEMP/outcome-state/outcomes.sqlite3" --output "$RUNNER_TEMP/outcome-evidence" \
-            --baseline "$RUNNER_TEMP/outcome-baseline.json" "${flags[@]}"
+            --db "$RUNNER_TEMP/outcome-state/outcomes.sqlite3" --output "$evidence" \
+            --baseline "$RUNNER_TEMP/outcome-baseline.json" --hour "$RESEARCH_HOUR" \
+            --lease-until "$LEASE_UNTIL" "${args[@]}"
+          if jq -e '.hourly.state == "completed" or .hourly.state == "idle"' "$evidence/decision.json" >/dev/null; then
+            stamp=$(date -u -d "@$((RESEARCH_HOUR*3600))" +'%Y-%m-%dT%HZ')
+            jq -n --arg hour "$stamp" --arg trigger "$RESEARCH_TRIGGER" --arg run "$GITHUB_RUN_ID" \
+              --arg recovered "$LEASE_RECOVERED" \
+              '{hour:$hour,trigger:$trigger,run:$run,recovered:($recovered=="true")}' > "$evidence/hour.json"
+            printf 'verified_hour=%s\n' "$stamp" >> "$GITHUB_OUTPUT"
+          fi
           marker=$(jq -er '
             (if .blocker then "frontier_unavailable" else .state end) as $state |
             "outcomes-v1.\($state).\([.jobs[] | select(. == "queued" or . == "infra_failed" or . == "running")] | length).\(.executed | length).\([.candidate_qualification[] | select(. == "review_ready")] | length)"
@@ -238,12 +369,13 @@ jobs:
           measured=$(jq -r '(.executed | length) > 0' "$RUNNER_TEMP/outcome-evidence/decision.json")
           printf 'measured=%s\n' "$measured" >> "$GITHUB_OUTPUT"
       - name: Preserve outcome checkpoint
-        if: always()
+        id: checkpoint
+        if: ${{ !cancelled() && (steps.outcome.outcome == 'success' || steps.outcome.outcome == 'failure') }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: outcome-checkpoint
           path: ${{ runner.temp }}/outcome-state/outcomes.sqlite3
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 90
       - name: Preserve actual research outcome
         if: always()
@@ -269,3 +401,18 @@ jobs:
           path: ${{ runner.temp }}/outcome-evidence/decision.json
           if-no-files-found: error
           retention-days: 30
+      - name: Complete the persisted hourly lease
+        id: finish
+        if: steps.checkpoint.outcome == 'success' && steps.outcome.outputs.verified_hour != ''
+        env:
+          RESEARCH_HOUR: ${{ needs.admission.outputs.hour }}
+        run: |
+          python3 -B -m scripts.agent698.supervisor finish --hour "$RESEARCH_HOUR" | jq -e '.state == "completed"'
+      - name: Publish hourly execution evidence
+        if: steps.finish.outcome == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: research-hour-${{ steps.outcome.outputs.verified_hour }}
+          path: ${{ runner.temp }}/outcome-evidence/hour.json
+          if-no-files-found: error
+          retention-days: 3
