@@ -2,7 +2,7 @@
 import hashlib,json,sys,time
 from pathlib import Path
 from types import SimpleNamespace
-PIN="7d22da03d1a449ffd68c9040ed3092f13fc2ae0b"
+PIN="f13f1c82d24ef4ceb6341560ac9beb3039ae5742"
 TARGET="ethfalcon-normalize512-evm"
 HASH="847d3ffd86ed75d97e296ae9e07f98e3f611011be45c1f78236214d215c6c51b"
 REF_HASH="ee5bf43e8be8b0cb35d748a9b9d5fe4d48fdf477afb30b81e9d52209a3d945ef"
@@ -17,6 +17,7 @@ def prepare(path):
     from research.ethpq.falcon_sparse_square_screen import candidate
     root="https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/main/.open-math/"
     policy=get_json(root+"open.json");intake=get_json(root+"wallet-intake.json")
+    emit(stage="protocol_check",expected=PIN,configured=policy["protocol"]["commit"],intake=intake["clientCommit"])
     assert policy["protocol"]["commit"]==intake["clientCommit"]==PIN
     assert policy["policy"]["sha256"]==intake["config"]["policy"]==POLICY
     assert intake["config"]["ledger"]==LEDGER and intake["chainId"]==studionet.id==61999
