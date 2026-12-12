@@ -235,6 +235,8 @@ jobs:
             "outcomes-v1.\($state).\([.jobs[] | select(. == "queued" or . == "infra_failed" or . == "running")] | length).\(.executed | length).\([.candidate_qualification[] | select(. == "review_ready")] | length)"
           ' "$RUNNER_TEMP/outcome-evidence/decision.json")
           printf 'marker=%s\n' "$marker" >> "$GITHUB_OUTPUT"
+          measured=$(jq -r '(.executed | length) > 0' "$RUNNER_TEMP/outcome-evidence/decision.json")
+          printf 'measured=%s\n' "$measured" >> "$GITHUB_OUTPUT"
       - name: Preserve outcome checkpoint
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -256,6 +258,14 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: ${{ steps.outcome.outputs.marker }}
+          path: ${{ runner.temp }}/outcome-evidence/decision.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Index measured outcome runs for historical display
+        if: steps.outcome.outputs.measured == 'true' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: outcome-execution-v1
           path: ${{ runner.temp }}/outcome-evidence/decision.json
           if-no-files-found: error
           retention-days: 30
