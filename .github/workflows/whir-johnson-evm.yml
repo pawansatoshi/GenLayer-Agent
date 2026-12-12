@@ -1,4 +1,4 @@
-name: WHIR Johnson Kronecker quotient encoding
+name: WHIR Johnson amortized SWAR Kronecker
 on:
   push:
     branches: [research/agent698-whir-johnson-packed]
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   screen:
-    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '738a081b2184647e4aaeb6b066949feffd866b99'
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '9d583dc26b3e6daf9b1ae2c2f92db0e80bb2b8e8'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -39,7 +39,7 @@ jobs:
           node research/ethpq/whir_johnson_packed_product.mjs | tee "$RUNNER_TEMP/whir-output/model.json"
           python3 -m venv "$RUNNER_TEMP/whir-sdk"
           timeout 90s "$RUNNER_TEMP/whir-sdk/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
-          timeout 90s "$RUNNER_TEMP/whir-sdk/bin/python" -B -m research.ethpq.whir_johnson_kronecker prepare "$RUNNER_TEMP/whir-input/request.json" | tee "$RUNNER_TEMP/whir-output/frontier.jsonl"
+          timeout 90s "$RUNNER_TEMP/whir-sdk/bin/python" -B -m research.ethpq.whir_johnson_kronecker_swar prepare "$RUNNER_TEMP/whir-input/request.json" | tee "$RUNNER_TEMP/whir-output/frontier.jsonl"
           artifact=".accepted-control/research/artifacts/whir-johnson128-coset8-overlapping-packed-3811.json"
           test "$(git hash-object "$artifact")" = "5cc4f43a513d80cf89d692a0157697a9dc85a444"
           cp "$artifact" "$RUNNER_TEMP/whir-input/control.json"
@@ -49,7 +49,7 @@ jobs:
           set -euo pipefail
           image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
           timeout 120s docker pull "$image"
-          timeout 570s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_screen.py:/whir_johnson_screen.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_bilinear.py:/whir_johnson_bilinear.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_kronecker.py:/screen.py:ro" --volume "$RUNNER_TEMP/whir-input:/input:ro" --volume "$RUNNER_TEMP/whir-output:/output:rw" "$image" python3 -u -B /screen.py screen /input/request.json /input/control.json /output | tee "$RUNNER_TEMP/whir-output/screen.jsonl"
+          timeout 570s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_screen.py:/whir_johnson_screen.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_bilinear.py:/whir_johnson_bilinear.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_kronecker.py:/whir_johnson_kronecker.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_kronecker_swar.py:/screen.py:ro" --volume "$RUNNER_TEMP/whir-input:/input:ro" --volume "$RUNNER_TEMP/whir-output:/output:rw" "$image" python3 -u -B /screen.py screen /input/request.json /input/control.json /output | tee "$RUNNER_TEMP/whir-output/screen.jsonl"
       - name: Preserve actual research evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
