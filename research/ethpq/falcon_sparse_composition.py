@@ -32,6 +32,12 @@ def lemmas():
         result=solver.check()
         if result!=z3.unsat:raise ValueError(label+": "+str(result))
         emit(stage="lemma",name=label,result="unsat")
+    a,b=z3.BitVecs("cmp_a cmp_b",256)
+    prove("unsigned_gt_lt_operand_reversal",[],z3.UGT(a,b),z3.ULT(b,a))
+    prove("strict_bound_equality_rejected",[],z3.UGT(a,a),z3.BoolVal(False))
+    dd=DAG();u,v=dd.node("u"),dd.node("v")
+    assert dd.op("gt",u,v)==dd.op("lt",v,u)
+    assert dd.op("gt",u,v)!=dd.op("lt",u,v)
     prove("raw_range",[],((x|((x&l)+20479))&g)!=0,z3.UGE(x,q))
     d=(h|g)-s
     got=(d+z3.LShR((~d)&g,15)*q)&l
@@ -67,6 +73,9 @@ class DAG:
     def val(self,i):
         a=self.nodes[i];return a[1] if a[0]=="c" else None
     def op(self,name,*args):
+        # EVM GT(a,b) and LT(b,a) are identical unsigned predicates.
+        # Preserve strict inequality, operand order and full 256-bit width.
+        if name=="gt":name,args="lt",(args[1],args[0])
         vals=[self.val(a) for a in args]
         if all(v is not None for v in vals):
             a=vals[0];b=vals[1] if len(vals)>1 else None
