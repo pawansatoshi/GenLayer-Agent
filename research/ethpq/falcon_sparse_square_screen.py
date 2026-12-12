@@ -117,7 +117,7 @@ def prepare(path):
                   "language":"Yul","optimize":opt,"optimize_runs":200,"via_ir":False}})
     path.write_text(json.dumps({"target":TARGET,"frontier":live[TARGET],"variants":variants},sort_keys=True))
 
-def screen(path):
+def screen(path,prefer_exact=False):
     from ratchet import evm_miter as V,evm_gas
     req=json.loads(path.read_text())
     if req["target"]!=TARGET:raise ValueError("Wrong target")
@@ -139,7 +139,11 @@ def screen(path):
             emit(stage="screen",variant=name,gas=gas,reference_gas=ref,cutoff=cutoff,runtime_bytes=len(code),
                  corpus_cases=len(cfg["valid"])+len(cfg["behavior"]),
                  sha256=hashlib.sha256(code).hexdigest(),qualifies=gas<=cutoff,official_equivalence=False)
-            if gas<=cutoff and (best is None or gas<best[0]):best=(gas,variant,code)
+            if gas<=cutoff:
+                # Favor structurally identical scalar expressions for the
+                # proof-oriented experiment, rather than raw gas alone.
+                rank=lambda g,v: (0 if not prefer_exact or "_exact_scalar" in v["name"] else 1,g)
+                if best is None or rank(gas,variant)<rank(best[0],best[1]):best=(gas,variant,code)
         except (ValueError,RuntimeError,KeyError,AssertionError,OSError) as err:
             emit(stage="screen_rejected",variant=name,reason=str(err)[:600])
     if best:
