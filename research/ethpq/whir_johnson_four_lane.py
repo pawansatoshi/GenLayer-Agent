@@ -94,11 +94,11 @@ def generator(unroll):
         "    batch(width,state)",
         "  }",tail,
         f"  function center(x) -> y {{ y := sub(mod(add(x,{H}),{P}),{H}) }}",
-        "  function batch(n,state) {"]
+        "  function batch(n,challengeWord) {"]
     # Store signed centered challenge coefficients separately, all scratch
     # addresses >=512, disjoint from hash/return and 128..383-byte input.
     for i in range(5):
-        lines.append(f"    mstore({512+32*i},center(and(shr({48*i},state),0xffffffffffff)))")
+        lines.append(f"    mstore({512+32*i},center(and(shr({48*i},challengeWord),0xffffffffffff)))")
     for j in range(5):
         lines.append(f"    mstore({672+32*j},0) mstore({832+32*j},0)")
     lines.append("    let bias := 0")
