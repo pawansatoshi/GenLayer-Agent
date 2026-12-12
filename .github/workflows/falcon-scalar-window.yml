@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   screen:
-    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '7e35b00cdd121d6037886f83636115025c8a65f0'
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == 'ac471dc945e13514dfe40c56fa9fa693f16637e8'
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     steps:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: MuncleUscles/pnp.fun
-          ref: 7d22da03d1a449ffd68c9040ed3092f13fc2ae0b
+          ref: f13f1c82d24ef4ceb6341560ac9beb3039ae5742
           path: .proof-tools
           sparse-checkout: ratchet
           persist-credentials: false
