@@ -9,6 +9,10 @@ const MODELS = {local:'Qwen2.5 0.5B Instruct (local CPU)', or0:'Gemma 4 26B (Ope
   or1:'LFM 3 1.7B (OpenRouter free)', det:'Deterministic ranking', none:null};
 const LABEL = /^intelligence-v([12])\.(local|or0|or1|det|none)\.(verified|failed|exhausted|duplicate|deferred)\.(r4-bottom|r4-middle|r5|r6|r7|none)\.(8192|0)\.([0-5])\.([0-4])\.([0-6])\.(disabled|available|no_route|unavailable|unprobed)\.(\d{1,6})\.(\d{1,6})\.(passed|timed_out|failed|screened_out|frontier_unavailable|unmeasured)(?:\.(\d{1,6})\.(\d{1,6})\.(\d{1,6})\.([0-5])\.(none|fewer_products|carry_margin|wider_coverage|baseline_comparison))?$/;
 const OUTCOME = /^outcomes-v1\.(checkpointed|proof_ready_for_review|reviewed_hypotheses_exhausted|daily_complete_or_in_progress|frontier_unavailable)\.(\d{1,3})\.([0-4])\.(\d{1,3})$/;
+const EXECUTION_INDEX = 'outcome-execution-v1';
+const RESEARCH_WORKFLOW = 447895372;
+// The first measured run predates the separate artifact index.
+const FIRST_EXECUTION = 48932026750;
 const EVENTS = new Set(['schedule','push','workflow_dispatch']);
 
 async function official(path) {
@@ -65,6 +69,30 @@ function readOutcome(run, artifacts) {
   return rows.length === 1 ? rows[0] : null;
 }
 
+async function previousExecution(read) {
+  const index = await read(`artifacts?name=${EXECUTION_INDEX}&per_page=12`).catch(()=>null);
+  const ids = (Array.isArray(index?.artifacts) ? index.artifacts : [])
+    .filter(row=>row.name===EXECUTION_INDEX && row.expired===false &&
+      row.workflow_run?.head_branch==='main' && Number.isSafeInteger(row.workflow_run.id) && row.workflow_run.id>0 &&
+      timestamp(row.created_at))
+    .sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))
+    .map(row=>row.workflow_run.id);
+  const candidates = [...new Set(ids)].slice(0,3);
+  candidates.push(FIRST_EXECUTION);
+  for (const id of candidates) {
+    try {
+      const run = await read(`runs/${id}`);
+      if (run.id!==id || run.workflow_id!==RESEARCH_WORKFLOW || run.head_repository?.full_name!==REPOSITORY) continue;
+      const {artifacts}=await read(`runs/${id}/artifacts?per_page=10`);
+      const execution=readOutcome(run,artifacts);
+      if (execution?.executed>0) return execution;
+    } catch {
+      // Continue to another retained, independently attributed run.
+    }
+  }
+  return null;
+}
+
 async function researchEvidence(read=official) {
   const result = await read('workflows/intelligence.yml/runs?branch=main&status=success&per_page=4');
   if (!Array.isArray(result.workflow_runs)) throw Error('Invalid research workflow results');
@@ -77,8 +105,10 @@ async function researchEvidence(read=official) {
   const observed = observations.flatMap(row=>row.status==='fulfilled' ? [row.value] : []);
   const evidence = observed.flatMap(row=>row.marker ? [row.marker] : []);
   if (runs.length && !evidence.length) throw Error('Research evidence is missing');
+  const outcomes = observed.flatMap(row=>row.outcome ? [row.outcome] : []);
   return {latest:evidence[0] ?? null, last_verified:evidence.find(row=>row.monomials===8192) ?? null,
-    daily:observed.find(row=>row.outcome)?.outcome ?? null};
+    daily:outcomes[0] ?? null,
+    last_daily_execution:outcomes.find(row=>row.executed > 0) ?? await previousExecution(read)};
 }
 
 const research = readCache(researchEvidence,{ttl:5*60000,stale:30*60000});
