@@ -16,3 +16,17 @@ test('research preflight is bound to the verified revision and GitHub Actions ch
   pull.head.sha = 'b'.repeat(40);
   assert.deepEqual(await review(revision,read),{pr:107,title:'leanPCS',status:'revision_changed'});
 });
+
+test('tracked open experiments and upstream PRs do not trust mismatched repository evidence',async()=>{
+  const {trackedResearch}=require('../lib/research-status');
+  const scan=await trackedResearch(async (path,repo)=>{
+    if (path.startsWith('/pulls/')) return {number:Number(path.split('/').at(-1)),merged:path.endsWith('284'),state:'open'};
+    const branch=new URL(repo+path).searchParams.get('branch');
+    const workflow_id=Number(path.split('/')[3]);
+    return {workflow_runs:[{id:698,workflow_id,head_branch:branch,head_sha:'a'.repeat(40),created_at:'2026-12-12T03:29:00Z',
+      head_repository:{full_name:branch.endsWith('repair') ? 'other/foreign' : 'pawansatoshi/GenLayer-Agent'},
+      status:'completed',conclusion:'success'}]};
+  });
+  assert.deepEqual(scan.experiments.map(x=>x.status),['success','unavailable','success']);
+  assert.deepEqual(scan.upstream,[{pr:280,status:'open'},{pr:284,status:'merged'}]);
+});

@@ -8,6 +8,7 @@ const GITHUB = 'https://api.github.com/repos/' + REPOSITORY + '/actions/';
 const MODELS = {local:'Qwen2.5 0.5B Instruct (local CPU)', or0:'Gemma 4 26B (OpenRouter free)',
   or1:'LFM 3 1.7B (OpenRouter free)', det:'Deterministic ranking', none:null};
 const LABEL = /^intelligence-v([12])\.(local|or0|or1|det|none)\.(verified|failed|exhausted|duplicate|deferred)\.(r4-bottom|r4-middle|r5|r6|r7|none)\.(8192|0)\.([0-5])\.([0-4])\.([0-6])\.(disabled|available|no_route|unavailable|unprobed)\.(\d{1,6})\.(\d{1,6})\.(passed|timed_out|failed|screened_out|frontier_unavailable|unmeasured)(?:\.(\d{1,6})\.(\d{1,6})\.(\d{1,6})\.([0-5])\.(none|fewer_products|carry_margin|wider_coverage|baseline_comparison))?$/;
+const OUTCOME = /^outcomes-v1\.(checkpointed|proof_ready_for_review|reviewed_hypotheses_exhausted|daily_complete_or_in_progress|frontier_unavailable)\.(\d{1,3})\.([0-4])\.(\d{1,3})$/;
 const EVENTS = new Set(['schedule','push','workflow_dispatch']);
 
 async function official(path) {
@@ -47,16 +48,37 @@ function readMarker(run, artifacts) {
   return valid.length === 1 ? valid[0] : null;
 }
 
+function readOutcome(run, artifacts) {
+  if (run.conclusion !== 'success' || run.head_branch !== 'main' || !EVENTS.has(run.event) ||
+      !/^[0-9a-f]{40}$/.test(run.head_sha || '') || !timestamp(run.created_at) || !Array.isArray(artifacts)) return null;
+  const rows = [];
+  for (const artifact of artifacts) {
+    if (artifact.expired !== false || artifact.workflow_run?.id !== run.id ||
+        artifact.workflow_run?.head_branch !== 'main' || artifact.workflow_run?.head_sha !== run.head_sha) continue;
+    const marker = typeof artifact.name === 'string' && OUTCOME.exec(artifact.name);
+    if (marker) {
+      const [,state,queued,executed,ready] = marker;
+      rows.push({state,queued:Number(queued),executed:Number(executed),ready:Number(ready),
+        at:timestamp(run.created_at),run_id:run.id,trigger:run.event});
+    }
+  }
+  return rows.length === 1 ? rows[0] : null;
+}
+
 async function researchEvidence(read=official) {
   const result = await read('workflows/intelligence.yml/runs?branch=main&status=success&per_page=4');
   if (!Array.isArray(result.workflow_runs)) throw Error('Invalid research workflow results');
   const runs = result.workflow_runs.filter(row=>row.head_branch==='main' && EVENTS.has(row.event)
     && Number.isSafeInteger(row.id) && row.id > 0);
-  const observations = await Promise.allSettled(runs.map(async run=>readMarker(run,
-    (await read(`runs/${run.id}/artifacts?per_page=10`)).artifacts)));
-  const evidence = observations.flatMap(row=>row.status==='fulfilled' && row.value?[row.value]:[]);
+  const observations = await Promise.allSettled(runs.map(async run=>{
+    const {artifacts} = await read(`runs/${run.id}/artifacts?per_page=10`);
+    return {marker:readMarker(run,artifacts),outcome:readOutcome(run,artifacts)};
+  }));
+  const observed = observations.flatMap(row=>row.status==='fulfilled' ? [row.value] : []);
+  const evidence = observed.flatMap(row=>row.marker ? [row.marker] : []);
   if (runs.length && !evidence.length) throw Error('Research evidence is missing');
-  return {latest:evidence[0] ?? null, last_verified:evidence.find(row=>row.monomials===8192) ?? null};
+  return {latest:evidence[0] ?? null, last_verified:evidence.find(row=>row.monomials===8192) ?? null,
+    daily:observed.find(row=>row.outcome)?.outcome ?? null};
 }
 
 const research = readCache(researchEvidence,{ttl:5*60000,stale:30*60000});
@@ -67,4 +89,4 @@ async function snapshot() {
   return {agent:698,intelligence,schedule};
 }
 
-module.exports = {snapshot,readMarker,researchEvidence,missions};
+module.exports = {snapshot,readMarker,readOutcome,researchEvidence,missions};

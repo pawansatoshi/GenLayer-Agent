@@ -69,7 +69,7 @@ class JournalGuardTests(unittest.TestCase):
 class PlanningTests(unittest.TestCase):
     def test_real_wizard_history_prevents_repeating_stewardship(self):
         metrics=planner.history_metrics()
-        self.assertEqual(metrics["kept_attempts"],5)
+        self.assertEqual(metrics["kept_attempts"],9)
         self.assertEqual(metrics["repeated_failed_family_attempts"],1)
         self.assertEqual(metrics["verified_primary_spend_wei"],"317796000003292")
         self.assertEqual(metrics["fee_records"],4)

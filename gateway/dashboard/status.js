@@ -17,6 +17,67 @@ const meaning = {success:'good', credited:'good', pending_verification:'warn', s
   rejected:'bad', failed:'bad', in_progress:'warn', stale:'warn', historical:'good'};
 const runLink = id => `${github}/actions/runs/${id}`;
 let activity = [], activeRequest, isSigningOut = false;
+let operationMode = null, updatingMode = false, controlVersion = 0;
+const modeButtons = [...document.querySelectorAll('[data-operation-mode]')];
+
+function showMode(value) {
+  operationMode = ['running','paused','halted'].includes(value) ? value : null;
+  $('owner-controls').hidden = operationMode === null;
+  $('control-mode').textContent = operationMode ? human(operationMode) : '';
+  for (const button of modeButtons) button.disabled = updatingMode || !operationMode ||
+    button.dataset.operationMode === operationMode || (operationMode === 'halted' && button.dataset.operationMode === 'paused');
+}
+
+async function loadMode(signal) {
+  const version = controlVersion;
+  try {
+    const response = await fetch('/dashboard/control',{cache:'no-store',signal});
+    if (response.ok) {
+      const status = await response.json();
+      if (!signal.aborted && !isSigningOut && !updatingMode && version === controlVersion) {
+        showMode(status.mode);
+        if (operationMode) {
+          $('logout').hidden=false;
+          $('login').hidden=true;
+        }
+      }
+    }
+  } catch {}
+}
+
+for (const button of modeButtons) button.addEventListener('click',async()=>{
+  if (updatingMode || !operationMode || isSigningOut) return;
+  const mode = button.dataset.operationMode;
+  const version = ++controlVersion;
+  updatingMode = true;
+  showMode(operationMode);
+  try {
+    const response = await fetch('/dashboard/control',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({mode,expected:operationMode})});
+    if (isSigningOut || version !== controlVersion) return;
+    if (response.status===401) return signedOut();
+    if (response.status===409) {
+      $('control-message').textContent='Mode changed in another session. Refresh before trying again.';
+      showMode(null);
+      updatingMode = false;
+      await load();
+      return;
+    }
+    if (!response.ok) throw Error('Mode update rejected');
+    const status = await response.json();
+    if (isSigningOut || version !== controlVersion) return;
+    showMode(status.mode);
+    $('control-message').textContent = status.mode === 'halted' ?
+      'New write authorizations are blocked. Already sent work can still settle.' :
+      status.mode === 'paused' ? 'New reservations are stopped. Previously authorized work can finish.' :
+      'Reviewed workflows can request authorization under their existing rules.';
+  } catch {
+    if (!isSigningOut && version === controlVersion) $('control-message').textContent='Mode update was not confirmed. Refresh to check the current mode.';
+  } finally {
+    updatingMode = false;
+    showMode(operationMode);
+  }
+});
 
 function el(tag, text, klass) {
   const node = document.createElement(tag);
@@ -128,7 +189,8 @@ function missions(snapshot) {
     let url=portal, details='';
     if (key==='wizard' && wizard) {
       state=wizard.bounty_won ? 'bounty won' : wizard.active ? 'bounty open' : 'inactive';
-      text=`${wizard.attempts_left} remaining · ${entry?.done ? 'Participation complete' : 'Participation status unconfirmed'}`;
+      text=`${wizard.attempts_left} remaining · ${wizard.contract_review_required ? 'Portal reported a contract change. Review needed before play.' :
+        entry?.done ? 'Participation complete' : 'Participation status unconfirmed'}`;
       url=portal+'/wizard';
       details='The participation reward and the separate bounty have independent evidence.';
     }
@@ -211,10 +273,20 @@ function render(snapshot) {
   list('research-board',(board?.rows || []).map((row,index)=>({title:`${index+1}. @${row.login}`,
     text:`${row.accepted}/${row.decided} credits (${Math.round(row.accepted/row.decided*100)}%) · ${number(row.research_points)} native research points`,
     url:`https://github.com/${row.login}`})),'No matched records.');
-  const learn=snapshot.learning;
-  list('learning',learn ? [{title:'Wizard learning history',text:`${learn.kept} kept · ${learn.given} given · ${learn.repeated_failures} repeated failures`,
+  const learn=snapshot.learning, daily=snapshot.research_runtime?.data?.daily;
+  const decisions=[];
+  if (daily) decisions.push({title:'Daily research',state:daily.state,
+    text:`${daily.queued} queued · ${daily.executed} tested in this run · ${daily.ready} current candidates ready for review`,
+    at:daily.at,url:runLink(daily.run_id)});
+  for (const row of snapshot.tracked_research?.data?.experiments || []) decisions.push({
+    title:row.branch,state:row.status,text:row.commit ? `Latest CI · ${row.commit.slice(0,7)}` : 'GitHub Actions evidence unavailable.',
+    at:row.at,url:row.run_id ? runLink(row.run_id) : undefined});
+  for (const row of snapshot.tracked_research?.data?.upstream || []) decisions.push({
+    title:`ETHPQ upstream #${row.pr}`,state:row.status,url:`${upstream}/pull/${row.pr}`});
+  if (learn) decisions.push({title:'Wizard learning history',text:`${learn.kept} kept · ${learn.given} given · ${learn.repeated_failures} repeated failures`,
     details:learn.fee_records ? `Settled primary fees ${tokenAmount(learn.verified_primary_spend_wei,18)} GEN across ${learn.fee_records} receipts.` : 'Settled fee evidence unavailable.',
-    url:github+'/blob/main/learning/wizard-strategy-review.md'}] : [],'Learning evidence unavailable.');
+    url:github+'/blob/main/learning/wizard-strategy-review.md'});
+  list('learning',decisions,'Learning evidence unavailable.');
   const workers=snapshot.worker_opportunities;
   $('workers-observed').textContent=workers ? `Last evidence check · ${ist(workers.observed_at)}` : 'Source unavailable';
   list('workers',(workers?.candidates || []).filter(row=>Date.parse(row.deadline)>Date.now()).map(row=>({title:row.reference,
@@ -233,6 +305,8 @@ function render(snapshot) {
   $('message').textContent=`Portal profile checked ${ist(snapshot.observed_at)}`;
 }
 function signedOut() {
+  ++controlVersion;
+  showMode(null);
   $('data').hidden=$('navigation').hidden=$('logout').hidden=$('refresh').hidden=$('side-foot').hidden=true;
   for (const node of $('data').querySelectorAll('dl,ul,ol,.metrics')) node.replaceChildren();
   for (const id of ['health','coverage-count','workers-observed','board-caption']) $(id).textContent='';
@@ -245,6 +319,7 @@ async function load() {
   activeRequest?.abort();
   const request=new AbortController();
   activeRequest=request;
+  const modeRequest=loadMode(request.signal);
   $('refresh').disabled=true;
   try {
     const response=await fetch('/dashboard/data',{cache:'no-store',signal:request.signal});
@@ -256,8 +331,9 @@ async function load() {
   } catch {
     if (activeRequest!==request || isSigningOut) return;
     $('message').textContent=$('data').hidden ? 'Portal profile is currently unavailable. Sign in or retry shortly.' : 'Refresh failed. The last verified snapshot is still displayed.';
-    if ($('data').hidden) $('login').hidden=false;
+    if ($('data').hidden && !operationMode) $('login').hidden=false;
   } finally {
+    await modeRequest;
     if (activeRequest===request) $('refresh').disabled=false;
   }
 }

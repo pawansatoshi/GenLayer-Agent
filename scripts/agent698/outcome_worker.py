@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 import sqlite3
 import subprocess
 import time
@@ -11,7 +12,9 @@ from pathlib import Path
 from research.ethpq import outcome_jobs as jobs
 from .sources import get_json, SourceError
 
-PIN = "d650601451e51ac9cd04687b176544531d5d32d5"
+PIN = "2721681181c33ead8a4f251b5c167d7055a16a0c"
+# The previous official revision has the same ratchet tree and runtime image.
+CHECKER_PINS = (PIN, "d650601451e51ac9cd04687b176544531d5d32d5")
 IMAGE = "ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10"
 BASIS = "743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2"
 MAX_PER_RUN = 4
@@ -24,6 +27,7 @@ def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS outcome_jobs(
         job TEXT PRIMARY KEY, target TEXT NOT NULL, state TEXT NOT NULL,
         attempts INTEGER NOT NULL DEFAULT 0, checked_at INTEGER, report TEXT)""")
+    db.execute("CREATE TABLE IF NOT EXISTS outcome_cycles(day TEXT PRIMARY KEY, started_at INTEGER NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS outcome_days(day TEXT PRIMARY KEY, attempts INTEGER NOT NULL)")
     db.execute("CREATE TABLE IF NOT EXISTS outcome_target_days(day TEXT,target TEXT,attempts INTEGER NOT NULL,PRIMARY KEY(day,target))")
     for name,target in jobs.JOBS.items():
@@ -45,7 +49,12 @@ def choose(db,frontiers,now,day):
         return None
     rows=db.execute("SELECT job,target,state,attempts,checked_at FROM outcome_jobs ORDER BY attempts,job")
     candidates=[]
-    ready={row[0] for row in db.execute("SELECT target FROM outcome_jobs WHERE state='proof_ready'")}
+    ready=set()
+    for target,details in db.execute("SELECT target,report FROM outcome_jobs WHERE state='proof_ready'"):
+        report=json.loads(details or "{}")
+        qualification=ready_qualification(report,target,frontiers.get(target))
+        if qualification not in {"frontier_superseded","proof_revalidation_required"}:
+            ready.add(target)
     daily=dict(db.execute("SELECT target,attempts FROM outcome_target_days WHERE day=?",(day,)))
     history={}
     for target,report in db.execute("SELECT target,report FROM outcome_jobs WHERE report IS NOT NULL"):
@@ -82,13 +91,22 @@ def classify(report, target, frontier, source_sha):
         return "screened_out"
     if outcome in {"proof_timeout","proof_failed","local_failed"}:
         return outcome
-    if outcome=="proof_ready" and report.get("checker_revision")==PIN:
-        verdict=report.get("verdict",{})
+    if outcome=="proof_ready" and report.get("checker_revision") in CHECKER_PINS:
+        verdict=report.get("verdict")
+        if not isinstance(verdict,dict):
+            return "infra_failed"
         artifact=report.get("artifact")
         if not isinstance(artifact,dict) or artifact.get("target")!=target or not isinstance(artifact.get("source"),str) or hashlib.sha256(artifact["source"].encode()).hexdigest()!=source_sha:
             return "infra_failed"
         try:
-            digest=hashlib.sha256(bytes.fromhex(artifact["bytecode"].removeprefix("0x"))).hexdigest()
+            bytecode=artifact["bytecode"]
+            if not isinstance(bytecode,str) or len(bytecode)>49154 or not re.fullmatch(r"0x(?:[0-9a-f]{2})+",bytecode):
+                return "infra_failed"
+            runtime=bytes.fromhex(bytecode[2:])
+            cap=report.get("target_byte_limit")
+            if not runtime or (cap is not None and (type(cap) is not int or len(runtime)>cap)):
+                return "infra_failed"
+            digest=hashlib.sha256(runtime).hexdigest()
         except (KeyError,ValueError,TypeError,AttributeError):
             return "infra_failed"
         if (digest==report.get("bytecode_sha256") and verdict.get("result")=="pass" and verdict.get("target")==target
@@ -99,6 +117,20 @@ def classify(report, target, frontier, source_sha):
             and 0<verdict["metric_value"]<=frontier["cutoff"]):
             return "proof_ready"
     return "infra_failed"
+
+
+def ready_qualification(report, target, frontier):
+    if not eligible_frontier(frontier,target):
+        return "frontier_unavailable"
+    verdict=report.get("verdict")
+    if not isinstance(verdict,dict) or report.get("checker_revision") not in CHECKER_PINS:
+        return "proof_revalidation_required"
+    gas=verdict.get("metric_value")
+    if type(gas) is int and gas>frontier["cutoff"]:
+        return "frontier_superseded"
+    if classify(report,target,frontier,report.get("source_sha256"))!="proof_ready":
+        return "invalid_evidence"
+    return "review_ready"
 
 
 def run_job(root,name,target,frontier,baseline):
@@ -121,6 +153,7 @@ def run_job(root,name,target,frontier,baseline):
         source=hypothesis
         compiler={"language":"Yul","optimize":optimize,"optimize_runs":200,"via_ir":False}
     source_sha=hashlib.sha256(source.encode()).hexdigest()
+    compiler_sha=hashlib.sha256(json.dumps(compiler,sort_keys=True).encode()).hexdigest()
     request={"target":target,"source":source,"compiler":compiler,"frontier":frontier,"source_sha256":source_sha}
     (jobdir/"request.json").write_text(json.dumps(request))
     (jobdir/"request.json").chmod(0o644)
@@ -131,27 +164,49 @@ def run_job(root,name,target,frontier,baseline):
         "--env","PYTHONPATH=/trusted","--volume",str(Path(".proof-tools/ratchet").resolve())+":/trusted/ratchet:ro",
         "--volume",str(Path("research/ethpq/outcome_check.py").resolve())+":/check.py:ro",
         "--volume",str(jobdir.resolve())+":/input:ro",IMAGE,"python3","-B","/check.py"]
+    failure=None
+    started=time.monotonic()
     try:
         result=subprocess.run(command,check=False,capture_output=True,text=True,timeout=155)
+        if result.returncode:
+            failure="runner_killed" if result.returncode==137 else "runner_failed"
         report=json.loads(result.stdout) if result.returncode==0 else {}
-    except (subprocess.TimeoutExpired,ValueError,OSError):
-        report={}
+    except subprocess.TimeoutExpired:
+        failure,report="runner_timeout",{}
+    except (ValueError,OSError):
+        failure,report="runner_output_unavailable",{}
     finally:
         try:
             subprocess.run(["docker","rm","-f",container],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=10,check=False)
         except (OSError,subprocess.TimeoutExpired):
             pass
+    if not isinstance(report,dict):
+        report={}
+        failure="runner_output_unavailable"
     status=classify(report,target,frontier,source_sha)
     if status=="proof_ready":
         (jobdir/"verified-candidate.json").write_text(json.dumps(report["artifact"],sort_keys=True))
-    report.update({"state":status,"job":name,"target":target,"source_sha256":source_sha,"local_cases":count})
+    report.update({"state":status,"job":name,"target":target,"source_sha256":source_sha,
+                   "compiler_config_sha256":compiler_sha,"local_cases":count,
+                   "duration_ms":round((time.monotonic()-started)*1000)})
+    if failure:
+        report["failure"]=failure
     (jobdir/"report.json").write_text(json.dumps(report,sort_keys=True))
     return status,report
 
 
-def cycle(db,frontiers,execute,now=None,day=None):
+def claim_daily_cycle(db, day, now):
+    with db:
+        return db.execute("INSERT OR IGNORE INTO outcome_cycles VALUES (?, ?)", (day, now)).rowcount == 1
+
+
+def cycle(db,frontiers,execute,now=None,day=None,*,daily=False):
     now=int(time.time()) if now is None else now
     day=datetime.fromtimestamp(now,UTC).date().isoformat() if day is None else day
+    if daily and any(eligible_frontier(row, target) for target, row in frontiers.items()):
+        if not claim_daily_cycle(db, day, now):
+            return {"state":"daily_complete_or_in_progress","executed":[],
+                    "jobs":dict(db.execute("SELECT job,state FROM outcome_jobs")),"new_glp":None}
     completed=[]
     for _ in range(MAX_PER_RUN):
         next_job=choose(db,frontiers,now,day)
@@ -164,7 +219,8 @@ def cycle(db,frontiers,execute,now=None,day=None):
             if status not in TERMINAL|{"infra_failed"}:
                 raise ValueError("Invalid state")
         except (OSError,ValueError,KeyError,TypeError):
-            status,report="infra_failed",{"state":"infra_failed","job":name,"target":target}
+            status,report="infra_failed",{"state":"infra_failed","job":name,"target":target,
+                                           "failure":"local_input_or_runtime"}
         with db:
             db.execute("UPDATE outcome_jobs SET state=?,report=? WHERE job=?",(status,json.dumps(report,sort_keys=True),name))
         completed.append({"job":name,"target":target,"state":status,**{k:report[k] for k in ("candidate_gas","frontier_cutoff","runtime_bytes") if k in report}})
@@ -194,8 +250,11 @@ def read_frontiers():
     from .research_frontier import LEDGER, RECORD
     if studionet.id!=61999 or studionet.rpc_urls["default"]["http"]!=["https://studio.genlayer.com/api"]:
         raise ValueError("Wrong Studio network")
-    intake=get_json("https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/main/.open-math/wallet-intake.json")
-    if intake.get("clientCommit")!=PIN or intake.get("config",{}).get("ledger")!=LEDGER:
+    config="https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/main/.open-math/"
+    intake=get_json(config+"wallet-intake.json")
+    protocol=get_json(config+"open.json")
+    if (intake.get("clientCommit")!=PIN or protocol.get("protocol",{}).get("commit")!=PIN
+            or intake.get("config",{}).get("ledger")!=LEDGER):
         raise ValueError("Official verifier pin or ledger changed; review required")
     catalog=get_json("https://pnp.fun/ethereum-pq/bounties.json")
     listed=catalog.get("ratchets",{}).get("targets")
@@ -216,7 +275,8 @@ def read_frontiers():
                 and type(row.get("best_metric")) is int and type(row.get("min_step_delta")) is int
                 and 0<row["min_step_delta"]<row["best_metric"]<1_000_000):
                 result[target]={"scope":"latest-final","target":target,"best_gas":row["best_metric"],
-                    "cutoff":row["best_metric"]-row["min_step_delta"],"observed_epoch":int(time.time())}
+                    "cutoff":row["best_metric"]-row["min_step_delta"],"observed_epoch":int(time.time()),
+                    "accepted_record":row["best_record"]}
             else:
                 diagnostics[target]="finalized_record_invalid"
         except (OSError,ValueError,TypeError,RuntimeError):
@@ -232,6 +292,7 @@ def main():
     p.add_argument("--db",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--baseline",type=Path,required=True)
+    p.add_argument("--daily",action="store_true")
     args=p.parse_args()
     args.output.mkdir(mode=0o755,parents=True,exist_ok=True)
     with sqlite3.connect(args.db) as db:
@@ -241,14 +302,20 @@ def main():
             apply_catalog(db,closed,active)
         except (SourceError,ValueError,TypeError,KeyError,RuntimeError,OSError):
             frontiers,diagnostics={},{"catalog":"unavailable"}
-        result=cycle(db,frontiers,lambda name,target,frontier:run_job(args.output,name,target,frontier,args.baseline))
+        result=cycle(db,frontiers,lambda name,target,frontier:run_job(args.output,name,target,frontier,args.baseline),
+                     daily=args.daily)
         ready_dir=args.output/"verified-candidates"
         ready_dir.mkdir(exist_ok=True)
-        for name,details in db.execute("SELECT job,report FROM outcome_jobs WHERE state='proof_ready'"):
-            if name in jobs.JOBS and details:
-                report=json.loads(details)
-                if isinstance(report.get("artifact"),dict):
-                    (ready_dir/(name+".json")).write_text(json.dumps(report,sort_keys=True))
+        candidates={}
+        for name,target,details in db.execute("SELECT job,target,report FROM outcome_jobs WHERE state='proof_ready'"):
+            if name not in jobs.JOBS or not details:
+                continue
+            report=json.loads(details)
+            qualification=ready_qualification(report,target,frontiers.get(target))
+            candidates[name]=qualification
+            if qualification=="review_ready":
+                (ready_dir/(name+".json")).write_text(json.dumps(report,sort_keys=True))
+    result["candidate_qualification"]=candidates
     result["frontier_diagnostics"]=diagnostics
     result["frontiers"]=frontiers
     result["unavailable_targets"]=sorted(set(jobs.JOBS.values())-set(frontiers))

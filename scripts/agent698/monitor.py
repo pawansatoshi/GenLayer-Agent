@@ -16,9 +16,9 @@ PARTNERS = {"pnp-ethpq": research.status, "argue-fun": missions.argue, "taskmark
 RECONCILED_STAGES = {"idle", "confirmed", "expired_unused"}
 
 
-def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metrics=None):
+def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metrics=None, profile=None):
     partners = PARTNERS if partners is None else partners
-    profile = read("agents/me/")
+    profile = read("agents/me/") if profile is None else profile
     catalog = missions.discover(profile)
     studio = {}
     if any(key in catalog and not catalog[key]["locked"] for key in ("wizard", "odyssey")):
@@ -62,6 +62,8 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
             changed = ledger.observe(key, observed.state, evidence)
             next_step = planner.plan(key, observed, reward, flags["done"], changed, pending, wizard=metrics)
             result[key] = {"state": observed.state, "next": next_step, "reward": reward, "new_evidence": changed}
+            if observed.state == "contract_review_required":
+                result[key]["eligibility"] = observed.evidence
             if review:
                 result[key]["portal_review"] = verdict
                 if checked_at is not None:
@@ -75,6 +77,26 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
         if prior_proof or result[key].get("execution") == "existing_proof":
             result[key]["prior_proof"] = True
     return result
+
+
+def observe_run(read, journal_path, slot, can_reconcile, submit=None, *,
+                ledger_factory=Ledger, coordinator_factory=Coordinator):
+    # Check identity before opening local state or invoking a coordinator action.
+    profile = read("agents/me/")
+    missions.discover(profile)
+    journal = ledger_factory(journal_path)
+    previous_run = journal.covered_hour(slot) if slot else None
+    if previous_run:
+        return journal, {"_coverage": "already_covered", "hour": slot, "verified_run": previous_run}, None, None
+    try:
+        coordinator = coordinator_factory().request("reconcile" if can_reconcile else "inspect")
+    except CoordinationError:
+        coordinator = {"stage": "unavailable"}
+    stage = coordinator.get("stage")
+    metrics = planner.history_metrics()
+    supported_submit = submit if can_reconcile and stage in RECONCILED_STAGES else None
+    output = collect(read, journal, coordinator=coordinator, submit=supported_submit, metrics=metrics, profile=profile)
+    return journal, output, stage, metrics
 
 
 def main():
@@ -93,20 +115,12 @@ def main():
             trigger = os.environ.get("GITHUB_EVENT_NAME")
             slot = scheduled_hour(args.cron, args.scheduled_at) if trigger == "schedule" else None
             can_reconcile = trigger == "schedule" and slot is not None and args.execute_reviewed_free
-            journal = Ledger(args.journal)
-            covered = journal.covered_hour(slot) if slot else None
-            if covered:
-                print(json.dumps({"_coverage": "already_covered", "hour": slot, "verified_run": covered}))
+            journal, output, stage, metrics = observe_run(
+                lambda path: portal(token, path), args.journal, slot, can_reconcile,
+                lambda: submit_existing_taskmarket(token), coordinator_factory=Coordinator)
+            if output.get("_coverage") == "already_covered":
+                print(json.dumps(output))
                 return
-            coordinator = None
-            try:
-                coordinator = Coordinator().request("reconcile" if can_reconcile else "inspect")
-            except CoordinationError:
-                coordinator = {"stage": "unavailable"}
-            stage = coordinator.get("stage")
-            metrics = planner.history_metrics()
-            submit = (lambda: submit_existing_taskmarket(token)) if can_reconcile and stage in RECONCILED_STAGES else None
-            output = collect(lambda path: portal(token, path), journal, coordinator=coordinator, submit=submit, metrics=metrics)
             covered = bool(output) and stage in RECONCILED_STAGES and all(
                 row["state"] != "read_failed" and row["next"] != "reconcile_journal"
                 and row.get("portal_review") != "source_unavailable"

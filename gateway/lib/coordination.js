@@ -82,6 +82,11 @@ if verb == 'inspect' then
   if not active then return '{}' end
   return redis.call('HGET',key,active)
 end
+local mode = redis.call('HGET',key,'mode') or 'running'
+if (verb == 'reserve' and mode ~= 'running') or
+   ((verb == 'intent' or verb == 'broadcast') and mode ~= 'running' and mode ~= 'paused') then
+  return 'operations_disabled'
+end
 local raw = redis.call('HGET',key,id)
 if verb == 'reserve' then
   if raw then return 'duplicate' end
@@ -222,7 +227,7 @@ async function command(identity, input, store, read=studio, portal) {
     value = input.evidence;
   } else requireInput(verb === 'reserve' || verb === 'intent');
   const result = await run(verb,id,value);
-  if (['busy','duplicate','conflict','capacity'].includes(result)) return {ok:false,error:result};
+  if (['busy','duplicate','conflict','capacity','operations_disabled'].includes(result)) return {ok:false,error:result};
   return {ok:true,...safeStatus(JSON.parse(result))};
 }
 
@@ -231,4 +236,23 @@ async function inspect(store) {
   return safeStatus(JSON.parse(row));
 }
 
-module.exports = {authenticate, command, inspect, Denied, _test:{AUDIENCE,ISSUER,UPDATE,authorize,finalized,namespace}};
+const MODES = new Set(['running','paused','halted']);
+const CONTROL = `
+local current = redis.call('HGET',KEYS[1],'mode') or 'running'
+if ARGV[1] ~= current or (current == 'halted' and ARGV[2] == 'paused') then return 'conflict' end
+redis.call('HSET',KEYS[1],'mode',ARGV[2])
+return ARGV[2]
+`;
+
+async function operationMode(store, change) {
+  const key = namespace(null);
+  if (change) {
+    requireInput(MODES.has(change.expected) && MODES.has(change.mode));
+    return store('EVAL', CONTROL, 1, key, change.expected, change.mode);
+  }
+  const mode = (await store('HGET',key,'mode')) ?? 'running';
+  if (!MODES.has(mode)) throw Error('operations_mode_unavailable');
+  return mode;
+}
+
+module.exports = {authenticate, command, inspect, operationMode, Denied, _test:{AUDIENCE,ISSUER,UPDATE,authorize,finalized,namespace}};

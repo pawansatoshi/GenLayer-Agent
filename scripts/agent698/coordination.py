@@ -29,7 +29,7 @@ def _json_request(request):
             try:
                 result = json.loads(error.read(1000))
                 reason = result.get("error")
-                if reason in {"busy", "duplicate", "conflict", "capacity", "nonce_conflict"}:
+                if reason in {"busy", "duplicate", "conflict", "capacity", "nonce_conflict", "operations_disabled"}:
                     raise CoordinationError(reason) from None
             except (ValueError, AttributeError):
                 pass

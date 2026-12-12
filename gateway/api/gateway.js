@@ -172,6 +172,35 @@ function dashboardCookie(token, ttl) {
   return `${DASHBOARD_COOKIE}=${token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${ttl}`;
 }
 
+async function dashboardControl(c, req, res) {
+  if (!['GET','POST'].includes(req.method)) return bad(res,'method_not_allowed',405);
+  if (req.method === 'POST' && req.headers.origin !== c.origin) return bad(res,'origin_not_allowed',403);
+  const token = dashboardToken(req);
+  const session = token ? await get(c,'dashboard',token) : null;
+  if (!session || !eq(session.ownerVersion,digest(c.owner))) return bad(res,'authentication_required',401);
+  const store = (...args)=>redis(c,...args);
+  if (req.method === 'GET') return send(res,200,{mode:await coordination.operationMode(store)});
+  if (String(req.headers['content-type']).split(';')[0].trim().toLowerCase() !== 'application/json') {
+    return bad(res,'unsupported_media_type',415);
+  }
+  if (!await rate(c,'dashboard-control',12,60)) return bad(res,'rate_limited',429);
+  let change;
+  try { change = body(req); } catch { return bad(res,'invalid_control',400); }
+  if (!change || !['running','paused','halted'].includes(change.mode) ||
+      !['running','paused','halted'].includes(change.expected)) return bad(res,'invalid_control',400);
+  // Resuming requires the same linked Portal profile; a safety stop must work during a Portal outage.
+  if (change.mode === 'running') {
+    const profile = await portal(c,'agents/me/');
+    const wallet = profile.agent?.address || profile.agent?.wallet_address;
+    if (String(profile.agent?.id) !== '698' || typeof wallet !== 'string' ||
+        wallet.toLowerCase() !== '0x804d703372a070525a8a8c633e98a87e2b52e3b4') {
+      return bad(res,'agent_identity_mismatch',502);
+    }
+  }
+  const mode = await coordination.operationMode(store,change);
+  return mode === 'conflict' ? bad(res,'operation_mode_changed',409) : send(res,200,{mode});
+}
+
 async function dashboard(c, req, res, route) {
   if (route === 'dashboard-session') {
     if (!['POST', 'DELETE'].includes(req.method)) return bad(res, 'method_not_allowed', 405);
@@ -205,7 +234,8 @@ async function dashboard(c, req, res, route) {
   const profileCheckedAt = new Date().toISOString();
   const states = await Promise.allSettled([portal(c, 'wizard/'), portal(c, 'trials/'), latestMonitor(),
     coordination.inspect((...args)=>redis(c,...args)), wizardLearning(), scheduledMonitor(), require('../lib/research-status').current(),
-    ...evidence.partnerKeys.map(task=>portal(c,`agents/tasks/${task}/`)), require('../lib/public-intelligence').snapshot()]);
+    ...evidence.partnerKeys.map(task=>portal(c,`agents/tasks/${task}/`)), require('../lib/public-intelligence').snapshot(),
+    require('../lib/research-status').tracked()]);
   const studio = states.slice(0, 2).map(result => {
     if (result.status !== 'fulfilled' || result.value.chain?.chain_id !== 61999 ||
         result.value.chain.rpc_url !== 'https://studio.genlayer.com/api') return null;
@@ -213,7 +243,10 @@ async function dashboard(c, req, res, route) {
     if (!u || !Object.hasOwn(u, 'current_attempt') || !Number.isSafeInteger(u.attempts_left_today) ||
         u.attempts_left_today < 0 || typeof result.value.is_active !== 'boolean') return null;
     return {attempts_left: u.attempts_left_today, in_flight: u.current_attempt !== null, bounty_won:bool(u.bounty_won),
-      active: bool(result.value.is_active), completed: Array.isArray(u.completed) ? u.completed.filter(x => ['ask', 'bench', 'court'].includes(x)) : undefined,
+      active: bool(result.value.is_active),
+      contract_review_required: result === states[0] &&
+        String(result.value.chain.contract_address || '').toLowerCase() !== '0xc5e91cd8c589e4003466bf2929f37d7be571e8e7',
+      completed: Array.isArray(u.completed) ? u.completed.filter(x => ['ask', 'bench', 'court'].includes(x)) : undefined,
       earned_glp:u.reward?.earned === true && u.reward.pending === false ? numeric(u.reward.amount_glp) : undefined};
   });
   const missions = [];
@@ -232,7 +265,7 @@ async function dashboard(c, req, res, route) {
     wizard: studio[0], odyssey: studio[1],
     reconciliation_run: states[2].value?.data || null, operation:states[3].value || null,learning:states[4].value?.data || null,
     schedule:states[5].value?.data || null, research:states[6].value || [],
-    research_runtime:states.at(-1).value?.intelligence || null,
+    research_runtime:states.at(-2).value?.intelligence || null, tracked_research:states.at(-1).value || null,
     freshness:{portal:profileCheckedAt, automation:states[5].value?.state || 'unavailable',
       automation_checked_at:states[5].value?.checked_at || null},
     ethpq_board:require('../lib/ethpq-board.json'),
@@ -354,6 +387,7 @@ async function handler(req,res) {
         throw error;
       }
     }
+    if (route === 'dashboard-control') return await dashboardControl(c, req, res);
     if (route === 'dashboard-session' || route === 'dashboard-data') return await dashboard(c, req, res, route);
     if(route==='resource'&&req.method==='GET') return send(res,200,{resource:c.resource,authorization_servers:[c.origin],scopes_supported:[SCOPE],bearer_methods_supported:['header']});
     if(route==='metadata'&&req.method==='GET') return send(res,200,{issuer:c.origin,authorization_endpoint:c.origin+'/authorize',token_endpoint:c.origin+'/token',

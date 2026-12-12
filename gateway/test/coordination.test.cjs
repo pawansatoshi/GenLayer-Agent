@@ -105,3 +105,25 @@ test('only an expired unused reservation can be cleared without external evidenc
     assert.equal((await coordinator.command(probe,{action:'reserve',operation:op},redis)).error,'duplicate');
     await redis('DEL',key);
   });
+
+test('emergency halt is atomic with write gates and still permits reconciliation',
+  {skip:!process.env.COORDINATION_REDIS_TEST_PORT},async()=>{
+    const key = coordinator._test.namespace(61999);
+    await redis('DEL',key);
+    try {
+      const identity=authorize(verified,now);
+      const read=async (_chain,method)=>method==='eth_chainId'?'0xf22f':'0x5';
+      const command=(action,fields={})=>coordinator.command(identity,{action,operation:op,...fields},redis,read);
+      assert.equal(await coordinator.operationMode(redis),'running');
+      assert.equal((await command('reserve',{nonce:5})).stage,'reserved');
+      assert.equal(await coordinator.operationMode(redis,{expected:'running',mode:'paused'}),'paused');
+      assert.equal((await command('reserve',{nonce:5})).error,'operations_disabled');
+      assert.equal((await command('intent')).stage,'intent');
+      assert.equal(await coordinator.operationMode(redis,{expected:'paused',mode:'halted'}),'halted');
+      assert.equal((await command('broadcast',{tx:h})).error,'operations_disabled');
+      assert.equal((await command('reconcile')).stage,'intent');
+      assert.equal(await coordinator.operationMode(redis,{expected:'paused',mode:'running'}),'conflict');
+      assert.equal(await coordinator.operationMode(redis,{expected:'halted',mode:'paused'}),'conflict');
+      assert.equal(await coordinator.operationMode(redis,{expected:'halted',mode:'running'}),'running');
+    } finally { await redis('DEL',key); }
+  });
