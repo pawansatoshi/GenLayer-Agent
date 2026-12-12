@@ -216,6 +216,15 @@ def main(path):
         emit(stage="dag_mismatch",actual_paths=len(actual),expected_paths=len(want),
              actual_summary=[(len(p),ok,n,v) for p,ok,n,v in actual],
              expected_summary=[(len(p),ok,n,v) for p,ok,n,v in want])
+        def describe(i,depth=2):
+            if i is None:return None
+            k=d.nodes[i]
+            if k[0] in ("c","calldata","callvalue","calldatasize"):return [i,*k]
+            if depth==0:return [i,k[0],len(k)-1]
+            return [i,k[0],*[describe(j,depth-1) for j in k[1:8]],"arity="+str(len(k)-1)]
+        for label,paths in (("actual",actual),("expected",want)):
+            for p,ok,n,v in paths:
+                emit(stage="dag_detail",side=label,ok=ok,path=[(describe(i,2),flag) for i,flag in sorted(p)],ret=describe(v,4))
         raise ValueError("compiled symbolic DAG differs from mathematical model")
     emit(stage="final",compiled_candidate_paths=len(actual),symbolic_steps=steps,dag_nodes=len(d.nodes),
          compiled_candidate_matches_model=True,reference_source_composition=True,
