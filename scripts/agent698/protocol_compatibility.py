@@ -45,6 +45,11 @@ def root(read,repo,commit):
     obj=read(API+repo+"/git/commits/"+sha(commit))
     require(isinstance(obj,dict) and obj.get("sha")==commit,"unresolved pinned commit")
     return tree(read,repo,sha(obj.get("tree",{}).get("sha")))
+def regular(rows,name):
+    mode=rows.get(name,{}).get("mode")
+    require(mode in ("100644","100755"),"nonregular protected file: "+name)
+    return [mode,entry(rows,name,"blob",mode)]
+
 def fingerprint(read,revision):
     rows=root(read,PROTOCOL,revision)
     github=tree(read,PROTOCOL,entry(rows,"github","tree","040000"))
@@ -52,9 +57,9 @@ def fingerprint(read,revision):
     # Protect the entire ratchet implementation, every target/reference,
     # container definition, build script and verifier entry point.
     return {"ratchet_tree":entry(rows,"ratchet","tree","040000"),
-            "dockerfile":entry(github,"RatchetV1.Dockerfile","blob","100644"),
-            "builder":entry(github,"build-ratchet-v1.sh","blob",github.get("build-ratchet-v1.sh",{}).get("mode") if github.get("build-ratchet-v1.sh",{}).get("mode") in ("100644","100755") else "100755"),
-            "verifier":entry(scripts,"verify_ratchet.py","blob",scripts.get("verify_ratchet.py",{}).get("mode") if scripts.get("verify_ratchet.py",{}).get("mode") in ("100644","100755") else "100755")}
+            "dockerfile":regular(github,"RatchetV1.Dockerfile"),
+            "builder":regular(github,"build-ratchet-v1.sh"),
+            "verifier":regular(scripts,"verify_ratchet.py")}
 
 def resolve(read=get_json):
     # Fetch one immutable configuration snapshot; avoid mixed main revisions.
