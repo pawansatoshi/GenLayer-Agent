@@ -7,7 +7,10 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-from falcon_sparse_square_screen import screen, TARGET, emit
+try:
+    from .falcon_sparse_square_screen import screen, TARGET, emit
+except ImportError:
+    from falcon_sparse_square_screen import screen, TARGET, emit
 
 Q=12289
 BOUND=34034726
@@ -87,4 +90,4 @@ if __name__=="__main__":
     a=p.parse_args()
     if a.self_test:emit(scalar_cases=selfcheck())
     elif a.prepare:prepare(a.prepare)
-    else:screen(a.screen)
+    else:screen(a.screen,prefer_exact=True)
