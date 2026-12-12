@@ -1,0 +1,31 @@
+name: Mission 10 finalized portfolio audit
+on:
+  push:
+    branches: [research/agent698-whir-johnson-packed]
+    paths: ['.github/workflows/mission10-portfolio.yml']
+permissions:
+  contents: read
+concurrency:
+  group: agent698-mission10-portfolio
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '60bc99b3ab1a291f00483a1891218de5d5000e39'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Read-only finalized qualification audit
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/portfolio"
+          timeout 90s "$RUNNER_TEMP/portfolio/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
+          timeout 90s "$RUNNER_TEMP/portfolio/bin/python" -B -m research.ethpq.mission10_portfolio | tee "$RUNNER_TEMP/mission10-portfolio.jsonl"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: mission10-portfolio
+          path: ${{ runner.temp }}/mission10-portfolio.jsonl
+          retention-days: 30
