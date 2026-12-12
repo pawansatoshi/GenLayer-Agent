@@ -77,8 +77,9 @@ async function researchEvidence(read=official) {
   const observed = observations.flatMap(row=>row.status==='fulfilled' ? [row.value] : []);
   const evidence = observed.flatMap(row=>row.marker ? [row.marker] : []);
   if (runs.length && !evidence.length) throw Error('Research evidence is missing');
+  const outcomes = observed.flatMap(row=>row.outcome ? [row.outcome] : []);
   return {latest:evidence[0] ?? null, last_verified:evidence.find(row=>row.monomials===8192) ?? null,
-    daily:observed.find(row=>row.outcome)?.outcome ?? null};
+    daily:outcomes[0] ?? null, last_daily_execution:outcomes.find(row=>row.executed > 0) ?? null};
 }
 
 const research = readCache(researchEvidence,{ttl:5*60000,stale:30*60000});

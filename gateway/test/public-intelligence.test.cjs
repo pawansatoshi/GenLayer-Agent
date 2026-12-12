@@ -59,3 +59,23 @@ test('daily outcomes require one matching main-branch artifact on the exact succ
   assert.equal(readOutcome(run,[{...artifact,name:'outcomes-v1.checkpointed.13.5.0'}]),null);
   assert.equal(readOutcome({...run,conclusion:'failure'},[artifact]),null);
 });
+
+test('a same-day replay preserves the most recent actual daily execution',async()=>{
+  const head_sha='a'.repeat(40);
+  const run={head_sha,head_branch:'main',conclusion:'success',created_at:'2026-12-12T04:41:00Z'};
+  const runs=[{...run,id:26,event:'workflow_dispatch'},{...run,id:25,event:'push'}];
+  const result=await researchEvidence(async path=>{
+    if (path.startsWith('workflows/')) return {workflow_runs:runs};
+    const row=path.startsWith('runs/26/') ? runs[0] : runs[1];
+    const workflow_run={id:row.id,head_branch:'main',head_sha};
+    return {artifacts:[
+      {expired:false,name:'intelligence-v2.none.exhausted.none.0.5.4.0.disabled.0.0.unmeasured.0.0.0.0.none',workflow_run},
+      {expired:false,name:row.id===25 ? 'outcomes-v1.checkpointed.2.4.0' :
+        'outcomes-v1.daily_complete_or_in_progress.2.0.0',workflow_run},
+    ]};
+  });
+  assert.equal(result.daily.run_id,26);
+  assert.equal(result.daily.executed,0);
+  assert.equal(result.last_daily_execution.run_id,25);
+  assert.equal(result.last_daily_execution.executed,4);
+});

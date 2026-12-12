@@ -273,11 +273,14 @@ function render(snapshot) {
   list('research-board',(board?.rows || []).map((row,index)=>({title:`${index+1}. @${row.login}`,
     text:`${row.accepted}/${row.decided} credits (${Math.round(row.accepted/row.decided*100)}%) · ${number(row.research_points)} native research points`,
     url:`https://github.com/${row.login}`})),'No matched records.');
-  const learn=snapshot.learning, daily=snapshot.research_runtime?.data?.daily;
+  const learn=snapshot.learning, outcome=snapshot.research_runtime?.data;
+  const daily=outcome?.daily, execution=outcome?.last_daily_execution;
   const decisions=[];
   if (daily) decisions.push({title:'Daily research',state:daily.state,
-    text:`${daily.queued} queued · ${daily.executed} tested in this run · ${daily.ready} current candidates ready for review`,
+    text:`${human(daily.trigger)} · ${daily.queued} queued · ${daily.executed} tested in this run · ${daily.ready} current candidates ready for review`,
     at:daily.at,url:runLink(daily.run_id)});
+  if (execution && execution.run_id !== daily?.run_id) decisions.push({title:'Last daily run with experiments',
+    text:`${human(execution.trigger)} · ${execution.executed} tested`,at:execution.at,url:runLink(execution.run_id)});
   for (const row of snapshot.tracked_research?.data?.experiments || []) decisions.push({
     title:row.branch,state:row.status,text:row.commit ? `Latest CI · ${row.commit.slice(0,7)}` : 'GitHub Actions evidence unavailable.',
     at:row.at,url:row.run_id ? runLink(row.run_id) : undefined});
