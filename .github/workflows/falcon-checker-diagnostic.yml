@@ -1,0 +1,57 @@
+name: Falcon stock checker resource diagnosis
+on:
+  push:
+    branches: [research/agent698-falcon-sparse-square]
+    paths: ['.github/workflows/falcon-checker-diagnostic.yml']
+permissions:
+  contents: read
+concurrency:
+  group: falcon-checker-diagnostic
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '45c2af2118c185346f63af098513bba841d93f7d'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: MuncleUscles/pnp.fun
+          ref: 7d22da03d1a449ffd68c9040ed3092f13fc2ae0b
+          path: .proof-tools
+          sparse-checkout: ratchet
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: pawansatoshi/pq-ratchets
+          ref: 59f54dbf3fd4eff0b449f3db9de8861a16e370c5
+          path: .candidate
+          sparse-checkout: research/artifacts/agent698-falcon-sparse-square-47650.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Diagnose unchanged official verifier
+        run: |
+          set -euo pipefail
+          image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
+          timeout 120s docker pull "$image"
+          cid=$(docker create --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_checker_diagnostic.py:/diagnose.py:ro" --volume "$GITHUB_WORKSPACE/.candidate/research/artifacts/agent698-falcon-sparse-square-47650.json:/candidate.json:ro" "$image" python3 -u -B /diagnose.py /candidate.json)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          set +e
+          timeout 420s docker start -a "$cid" 2>&1 | tee "$RUNNER_TEMP/falcon-checker-trace.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -eq 124 ]; then docker stop -t 1 "$cid" >/dev/null || true; fi
+          docker inspect --format '{{json .State}}' "$cid" | tee "$RUNNER_TEMP/falcon-checker-state.json"
+          echo "diagnostic_exit=$status (not an official proof verdict)" | tee -a "$RUNNER_TEMP/falcon-checker-trace.log"
+          test -s "$RUNNER_TEMP/falcon-checker-state.json"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: falcon-checker-diagnostic
+          path: |
+            ${{ runner.temp }}/falcon-checker-trace.log
+            ${{ runner.temp }}/falcon-checker-state.json
+          retention-days: 30
