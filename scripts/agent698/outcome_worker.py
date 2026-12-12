@@ -250,12 +250,10 @@ def read_frontiers():
     from .research_frontier import LEDGER, RECORD
     if studionet.id!=61999 or studionet.rpc_urls["default"]["http"]!=["https://studio.genlayer.com/api"]:
         raise ValueError("Wrong Studio network")
-    config="https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/main/.open-math/"
-    intake=get_json(config+"wallet-intake.json")
-    protocol=get_json(config+"open.json")
-    if (intake.get("clientCommit")!=PIN or protocol.get("protocol",{}).get("commit")!=PIN
-            or intake.get("config",{}).get("ledger")!=LEDGER):
-        raise ValueError("Official verifier pin or ledger changed; review required")
+    from .protocol_compatibility import resolve
+    compatibility=resolve(get_json)
+    if compatibility["executed_checker"]!=PIN or compatibility["image"]!=IMAGE:
+        raise ValueError("Research runner checker or image differs from reviewed anchor")
     catalog=get_json("https://pnp.fun/ethereum-pq/bounties.json")
     listed=catalog.get("ratchets",{}).get("targets")
     if not isinstance(listed,list):
@@ -276,7 +274,7 @@ def read_frontiers():
                 and 0<row["min_step_delta"]<row["best_metric"]<1_000_000):
                 result[target]={"scope":"latest-final","target":target,"best_gas":row["best_metric"],
                     "cutoff":row["best_metric"]-row["min_step_delta"],"observed_epoch":int(time.time()),
-                    "accepted_record":row["best_record"]}
+                    "accepted_record":row["best_record"],"protocol_compatibility":compatibility}
             else:
                 diagnostics[target]="finalized_record_invalid"
         except (OSError,ValueError,TypeError,RuntimeError):
