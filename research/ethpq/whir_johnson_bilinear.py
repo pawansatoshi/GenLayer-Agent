@@ -7,6 +7,7 @@ an explicitly bounded positive field-zero bias precedes reduction.
 """
 import hashlib,json,math,random,sys
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 try:
     from .whir_johnson_screen import P,frontier,source,screen,emit
@@ -23,6 +24,7 @@ R=[reduction([int(i==k) for i in range(9)]) for k in range(9)]
 pairs=[(i,j) for i in range(5) for j in range(i+1,5)]
 nodes=list(range(-4,5))
 
+@lru_cache(maxsize=1)
 def rank15():
     # v_i=a_i*b_i; v_ij=(a_i+a_j)*(b_i+b_j).
     # Cross terms are v_ij-v_i-v_j. Fuse reduction into each row.
@@ -39,6 +41,7 @@ def poly_mul(a,b):
         for j,y in enumerate(b):t[i+j]+=x*y
     return t
 
+@lru_cache(maxsize=1)
 def rank9():
     # Lagrange basis, interpolated over Q then reduced modulo X^5+X^2-1.
     # Every denominator is coprime to p; use one modular inverse per output.
