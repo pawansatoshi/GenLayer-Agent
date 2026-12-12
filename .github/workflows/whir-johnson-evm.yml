@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   screen:
-    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '5e9f3f49823dfb60813f7996324aab4ad7c0ab69'
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '9558b0700f1512c9fce49868949f95090cdeb9ca'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
