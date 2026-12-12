@@ -40,7 +40,7 @@ def constants(group):
 def square_group(word,group):
     a,b,c,shift=constants(group)
     x=(word>>(16*group[0]))&a
-    return ((((x*x)&b)*c)&MASK)>>shift
+    return (((((x*x)&b)*c)&MASK)>>shift)&0xffffffff
 
 def selfcheck():
     # Validate all 16 independent lanes, maximum possible contributions
@@ -80,7 +80,7 @@ def candidate(method):
         body.append("    for { let i := 0 } lt(i,4) { i := add(i,1) } {")
         for j in (0,1):
             x=f"and(shr({16*j},v),{a:#x})" if j else f"and(v,{a:#x})"
-            body.append(f"      {{ let x := {x} out := add(out,shr({s},mul(and(mul(x,x),{b:#x}),{c:#x}))) }}")
+            body.append(f"      {{ let x := {x} out := add(out,and(shr({s},mul(and(mul(x,x),{b:#x}),{c:#x})),0xffffffff)) }}")
         body.extend(("      v := shr(64,v)","    }"))
     else:
         for g in groups:
@@ -97,7 +97,7 @@ def candidate(method):
                     body.append(f"      out := add(out,{term})")
                 body.append("    }")
             else:
-                body.append(f"    {{ let x := {x} out := add(out,shr({s},mul(and(mul(x,x),{b:#x}),{c:#x}))) }}")
+                body.append(f"    {{ let x := {x} out := add(out,and(shr({s},mul(and(mul(x,x),{b:#x}),{c:#x})),0xffffffff)) }}")
     return src.replace(old,"\n".join(body)).replace("FalconGuardedNorm","FalconSparseSquare")
 
 def emit(**fields):print(json.dumps(fields,sort_keys=True),flush=True)
