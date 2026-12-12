@@ -1,0 +1,18 @@
+name: WHIR Johnson packed arithmetic research
+on:
+  push:
+    branches: [research/agent698-whir-johnson-packed]
+    paths: ['.github/workflows/whir-johnson-packed.yml']
+permissions:
+  contents: read
+jobs:
+  model:
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '3fdeed630ea37bcb376bd44dc52d29b28f07a4bc'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check bounded product and three-round fold model
+        run: node research/ethpq/whir_johnson_packed_product.mjs
