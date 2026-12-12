@@ -1,4 +1,4 @@
-name: WHIR Johnson accepted architecture stack screen
+name: WHIR Johnson bilinear fused interpolation
 on:
   push:
     branches: [research/agent698-whir-johnson-packed]
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   screen:
-    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '6e105fe7f3ed0e21766dd3153209f50935a88665'
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == '3db7c2bc03cd583ae6e0a8c521f81404a314b4e2'
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
@@ -31,21 +31,25 @@ jobs:
           path: .accepted-control
           sparse-checkout: research/artifacts
           persist-credentials: false
-      - name: Stage immutable accepted artifact
+      - name: Reproduce arithmetic and read latest-final frontier
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/whir-input" "$RUNNER_TEMP/whir-output"
           chmod 777 "$RUNNER_TEMP/whir-output"
+          node research/ethpq/whir_johnson_packed_product.mjs | tee "$RUNNER_TEMP/whir-output/model.json"
+          python3 -m venv "$RUNNER_TEMP/whir-sdk"
+          timeout 90s "$RUNNER_TEMP/whir-sdk/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
+          timeout 90s "$RUNNER_TEMP/whir-sdk/bin/python" -B -m research.ethpq.whir_johnson_bilinear prepare "$RUNNER_TEMP/whir-input/request.json" | tee "$RUNNER_TEMP/whir-output/frontier.jsonl"
           artifact=".accepted-control/research/artifacts/whir-johnson128-coset8-overlapping-packed-3811.json"
           test "$(git hash-object "$artifact")" = "5cc4f43a513d80cf89d692a0157697a9dc85a444"
           cp "$artifact" "$RUNNER_TEMP/whir-input/control.json"
-          chmod 644 "$RUNNER_TEMP/whir-input/control.json"
-      - name: Exact stack rewrite and stock equivalence diagnostic
+          chmod 644 "$RUNNER_TEMP/whir-input/"*.json
+      - name: Exact compiler rebuild, reference differential checks and stock proof
         run: |
           set -euo pipefail
           image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
           timeout 120s docker pull "$image"
-          timeout 540s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_screen.py:/whir_johnson_screen.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_stack_screen.py:/screen.py:ro" --volume "$RUNNER_TEMP/whir-input:/input:ro" --volume "$RUNNER_TEMP/whir-output:/output:rw" "$image" python3 -u -B /screen.py /input/control.json /output | tee "$RUNNER_TEMP/whir-output/screen.jsonl"
+          timeout 570s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_screen.py:/whir_johnson_screen.py:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/whir_johnson_bilinear.py:/screen.py:ro" --volume "$RUNNER_TEMP/whir-input:/input:ro" --volume "$RUNNER_TEMP/whir-output:/output:rw" "$image" python3 -u -B /screen.py screen /input/request.json /input/control.json /output | tee "$RUNNER_TEMP/whir-output/screen.jsonl"
       - name: Preserve actual research evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
