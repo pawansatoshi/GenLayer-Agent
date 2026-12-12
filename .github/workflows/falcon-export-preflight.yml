@@ -1,0 +1,47 @@
+name: Falcon exact unsigned preflight package
+on:
+  push:
+    branches: [research/agent698-falcon-sparse-square]
+    paths: ['.github/workflows/falcon-export-preflight.yml']
+permissions:
+  contents: read
+concurrency:
+  group: agent698-falcon-export-preflight
+  cancel-in-progress: false
+jobs:
+  export:
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == 'f353ef461702e01a71fa8554b81c14f9852fa0a3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: MuncleUscles/pnp.fun
+          ref: 7d22da03d1a449ffd68c9040ed3092f13fc2ae0b
+          path: .proof-tools
+          sparse-checkout: ratchet
+          persist-credentials: false
+      - name: Confirm latest protocol and finalized target threshold
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/falcon-input" "$RUNNER_TEMP/falcon-output"
+          chmod 777 "$RUNNER_TEMP/falcon-output"
+          python3 -m venv "$RUNNER_TEMP/falcon-sdk"
+          timeout 90s "$RUNNER_TEMP/falcon-sdk/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
+          timeout 90s "$RUNNER_TEMP/falcon-sdk/bin/python" -B -m research.ethpq.falcon_export_preflight prepare "$RUNNER_TEMP/falcon-input/request.json" | tee "$RUNNER_TEMP/falcon-output/frontier.jsonl"
+          chmod 644 "$RUNNER_TEMP/falcon-input/request.json"
+      - name: Rebuild exact bytecode and export public artifact
+        run: |
+          set -euo pipefail
+          image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
+          timeout 120s docker pull "$image"
+          timeout 180s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$GITHUB_WORKSPACE/research/ethpq/falcon_export_preflight.py:/export.py:ro" --volume "$RUNNER_TEMP/falcon-input:/input:ro" --volume "$RUNNER_TEMP/falcon-output:/output:rw" "$image" python3 -u -B /export.py export /input/request.json /output | tee "$RUNNER_TEMP/falcon-output/export.jsonl"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: falcon-unsigned-preflight-package
+          path: ${{ runner.temp }}/falcon-output/
+          retention-days: 30
