@@ -14,7 +14,9 @@ from .sources import get_json, SourceError
 # The wallet-intake client and mathematical checker have separate revisions.
 # Upstream comparison: no ratchet files changed between these commits.
 PIN = "d650601451e51ac9cd04687b176544531d5d32d5"
-CLIENT_PIN = "217b78330e896dec299e4ba996dc8e47f3790163"
+# Read-only intake pin reviewed against upstream open.json and wallet-intake.json.
+# 217b7833..27216811 contains no ratchet changes; policy and ledger unchanged.
+CLIENT_PIN = "2721681181c33ead8a4f251b5c167d7055a16a0c"
 INTAKE_POLICY = "8f4edd4e8703549f8a25c23c5c75227e9e5bfccd456765f7288f408e7987a078"
 IMAGE = "ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10"
 BASIS = "743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2"
