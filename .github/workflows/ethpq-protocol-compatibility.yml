@@ -1,0 +1,24 @@
+name: ETHPQ protocol compatibility validation
+on:
+  push:
+    branches: [fix/ethpq-protocol-compatibility-manager]
+    paths: ['.github/workflows/ethpq-protocol-compatibility.yml']
+  pull_request:
+    branches: [main]
+    paths: ['scripts/agent698/protocol_compatibility.py','tests/test_protocol_compatibility.py','scripts/agent698/outcome_worker.py']
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Offline compatibility regression tests
+        run: python3 -m unittest discover -s tests -p test_protocol_compatibility.py -v
+      - name: Live official immutable snapshot
+        run: |
+          set -euo pipefail
+          python3 -m scripts.agent698.protocol_compatibility
