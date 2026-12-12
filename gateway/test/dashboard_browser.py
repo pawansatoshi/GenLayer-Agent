@@ -27,7 +27,7 @@ FIXTURE = {"wallet":"0x"+"1"*40,"observed_at":"2026-12-09T03:00:00Z",
 
 def run_view(browser, width):
     page=browser.new_page(viewport={'width':width,'height':850}, reduced_motion='reduce')
-    state={'authorized':False,'offline':False}
+    state={'authorized':False,'offline':False,'mode':'running'}
     errors=[]
     page.on('pageerror', lambda fault: errors.append(str(fault)))
 
@@ -39,6 +39,15 @@ def run_view(browser, width):
         if path=='/dashboard/session':
             state['authorized']=request.request.method=='POST'
             return request.fulfill(status=204)
+        if path=='/dashboard/control':
+            if not state['authorized']:
+                return request.fulfill(status=401,json={})
+            if request.request.method=='POST':
+                change=request.request.post_data_json
+                if change['expected']!=state['mode']:
+                    return request.fulfill(status=409,json={})
+                state['mode']=change['mode']
+            return request.fulfill(status=200,json={'mode':state['mode']})
         if path=='/dashboard/data':
             code=503 if state['offline'] else 200 if state['authorized'] else 401
             return request.fulfill(status=code,json=FIXTURE if code==200 else {})
@@ -53,6 +62,19 @@ def run_view(browser, width):
     page.get_by_role('button',name='Open dashboard').click()
     expect(page.get_by_role('heading',name='Overview',exact=True)).to_be_visible()
     expect(page.locator('#overview-metrics')).to_contain_text('Unavailable')
+    expect(page.locator('#control-mode')).to_have_text('Running')
+    page.get_by_role('button',name='Stop new work').click()
+    expect(page.locator('#control-mode')).to_have_text('Paused')
+    page.get_by_role('button',name='Emergency halt').click()
+    expect(page.locator('#control-mode')).to_have_text('Halted')
+    expect(page.get_by_role('button',name='Stop new work')).to_be_disabled()
+    state['offline']=True
+    page.get_by_role('button',name='Refresh status').click()
+    expect(page.locator('#message')).to_contain_text('Refresh failed')
+    expect(page.get_by_role('button',name='Start',exact=True)).to_be_visible()
+    state['offline']=False
+    page.get_by_role('button',name='Start',exact=True).click()
+    expect(page.locator('#control-mode')).to_have_text('Running')
     for key in ('missions','research','rewards','automation','activity','settings','overview'):
         page.get_by_role('navigation').get_by_role('link',name=key,exact=False).press('Enter')
         expect(page.get_by_role('navigation').get_by_role('link',name=key,exact=False)).to_have_attribute('aria-current','page')
@@ -74,7 +96,7 @@ def run_view(browser, width):
     expect(page.locator('html')).to_have_attribute('data-theme','dark')
     state['offline']=True
     page.get_by_role('button',name='Refresh status').click()
-    expect(page.get_by_role('status')).to_have_text('Refresh failed. The last verified snapshot is still displayed.')
+    expect(page.locator('#message')).to_have_text('Refresh failed. The last verified snapshot is still displayed.')
     expect(page.locator('#overview-metrics')).to_contain_text('700 GLP')
     state['offline']=False
     capture=os.environ.get('DASHBOARD_SCREENSHOTS')
@@ -84,8 +106,9 @@ def run_view(browser, width):
     page.get_by_role('button',name='Sign out').click()
     expect(page.get_by_role('heading',name='Owner access')).to_be_visible()
     expect(page.locator('#overview-metrics')).to_be_empty()
+    expect(page.locator('#owner-controls')).to_be_hidden()
     assert not errors, errors
-    print(f'{width}px · keyboard, navigation, no overflow, theme persistence, stale state and logout passed')
+    print(f'{width}px · owner controls, keyboard, navigation, no overflow, stale state and logout passed')
     page.close()
 
 
