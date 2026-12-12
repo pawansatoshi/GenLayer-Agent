@@ -22,9 +22,16 @@ class DomainDAG(RefDAG):
         if op=="c":v=z3.BitVecVal(k[1],256)
         elif op=="calldatasize":v=self.length
         elif op=="selector_word":v=z3.Concat(self.selector,z3.BitVec("selector_tail",224))
+        elif op not in ("sub","add","shr","lt","slt","eq","iszero"):
+            # Unknown expression families (including calldata leaves with literal byte offsets)
+            # are intentionally not lowered by the ABI guard solver. Keep them symbolic.
+            self.cache[i]=None
+            return None
         else:
             a=[self.lower(j) for j in k[1:]]
-            if any(v is None for v in a):return None
+            if any(v is None for v in a):
+                self.cache[i]=None
+                return None
             if op=="sub":v=a[0]-a[1]
             elif op=="add":v=sum(a,z3.BitVecVal(0,256))
             elif op=="shr":v=z3.LShR(a[1],a[0])
@@ -78,6 +85,15 @@ def main():
     ref=V.load_target("ethfalcon-normalize512-evm")["reference"]
     assert hashlib.sha256(ref).hexdigest()==REF_HASH
     domains=[(0,3,None),(4,SIZE-1,False),(4,SIZE-1,True),(SIZE,(1<<32)-1,False),(SIZE,(1<<32)-1,True)]
+    # Regression: an input offset is a literal, not a DAG node identifier.
+    test=DomainDAG(SIZE,(1<<32)-1,True)
+    leaf=test.node("calldata",2052)
+    assert test.lower(leaf) is None
+    comparison=test.op("lt",leaf,test.c(Q))
+    assert test.val(comparison) is None and test.lower(comparison) is None
+    masked=test.op("and",leaf,test.c(65535))
+    assert test.lower(masked) is None and test.val(test.op("iszero",masked)) is None
+    emit(stage="regression",name="literal_calldata_offset_preserved",result="pass")
     count=0;steps=0
     for lo,hi,sel in domains:
         d=DomainDAG(lo,hi,sel);actual,n=execute(ref,d,(lo,hi))
