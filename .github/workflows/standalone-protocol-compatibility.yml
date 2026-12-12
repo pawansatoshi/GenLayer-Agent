@@ -1,0 +1,23 @@
+name: Standalone protocol compatibility checks
+on:
+  push:
+    branches: [research/agent698-radix16-carry]
+    paths: ['.github/workflows/standalone-protocol-compatibility.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify shared manager and Python syntax
+        run: |
+          set -euo pipefail
+          test "$(git hash-object scripts/agent698/protocol_compatibility.py)" = ad62c667317f800c1e34edad2c81a2b79408b0de
+          python3 -m unittest discover -s tests -p test_protocol_compatibility.py -v
+      - name: Check live and historical checker fingerprints
+        run: |
+          python3 -B -c 'import json; from scripts.agent698.protocol_compatibility import resolve, fingerprint, get_json; r=resolve(); assert all(fingerprint(get_json,p)==r["checker_fingerprint"] for p in ("d650601451e51ac9cd04687b176544531d5d32d5",)); print(json.dumps(r,sort_keys=True))'
