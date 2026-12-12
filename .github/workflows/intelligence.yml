@@ -1,8 +1,8 @@
 name: Agent 698 independent research
 on:
   schedule:
-    - cron: '29 * * * *'
-    - cron: '53 * * * *'
+    - cron: '29 3 * * *'
+    - cron: '53 3 * * *'
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -59,7 +59,7 @@ jobs:
             stamp=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
               --jq 'select(.event == "schedule" and .head_branch == "main") | .created_at')
             [[ "$stamp" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]
-            slot="hour:${stamp:0:13}"
+            slot="day:${stamp:0:10}"
             slot=${slot,,}
           elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
             slot="push:$GITHUB_SHA"
@@ -129,7 +129,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: MuncleUscles/pnp.fun
-          ref: d650601451e51ac9cd04687b176544531d5d32d5
+          ref: 2721681181c33ead8a4f251b5c167d7055a16a0c
           path: .proof-tools
           sparse-checkout: ratchet
           persist-credentials: false
@@ -207,7 +207,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: MuncleUscles/pnp.fun
-          ref: d650601451e51ac9cd04687b176544531d5d32d5
+          ref: 2721681181c33ead8a4f251b5c167d7055a16a0c
           path: .proof-tools
           sparse-checkout: ratchet
           persist-credentials: false
@@ -221,8 +221,20 @@ jobs:
           printf '%s  %s\n' 743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2 "$RUNNER_TEMP/outcome-baseline.json" | sha256sum --check
           timeout 120s docker pull 'ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
       - name: Automatically select and execute next outcome jobs
+        id: outcome
         run: |
-          "$RUNNER_TEMP/outcome-sdk/bin/python" -B -m scripts.agent698.outcome_worker --db "$RUNNER_TEMP/outcome-state/outcomes.sqlite3" --output "$RUNNER_TEMP/outcome-evidence" --baseline "$RUNNER_TEMP/outcome-baseline.json"
+          flags=()
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            flags+=(--daily)
+          fi
+          "$RUNNER_TEMP/outcome-sdk/bin/python" -B -m scripts.agent698.outcome_worker \
+            --db "$RUNNER_TEMP/outcome-state/outcomes.sqlite3" --output "$RUNNER_TEMP/outcome-evidence" \
+            --baseline "$RUNNER_TEMP/outcome-baseline.json" "${flags[@]}"
+          marker=$(jq -er '
+            (if .blocker then "frontier_unavailable" else .state end) as $state |
+            "outcomes-v1.\($state).\([.jobs[] | select(. == "queued" or . == "infra_failed" or . == "running")] | length).\(.executed | length).\([.candidate_qualification[] | select(. == "review_ready")] | length)"
+          ' "$RUNNER_TEMP/outcome-evidence/decision.json")
+          printf 'marker=%s\n' "$marker" >> "$GITHUB_OUTPUT"
       - name: Preserve outcome checkpoint
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -238,4 +250,12 @@ jobs:
           name: outcome-evidence
           path: ${{ runner.temp }}/outcome-evidence
           if-no-files-found: warn
+          retention-days: 30
+      - name: Publish bounded public outcome summary
+        if: steps.outcome.outputs.marker != '' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ steps.outcome.outputs.marker }}
+          path: ${{ runner.temp }}/outcome-evidence/decision.json
+          if-no-files-found: error
           retention-days: 30

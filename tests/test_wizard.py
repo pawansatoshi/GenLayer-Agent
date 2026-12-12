@@ -47,10 +47,15 @@ class WizardTests(unittest.TestCase):
     def previous_history(self):
         # Use the real pre-26152 records so the candidate gate can be exercised with mocked I/O.
         history = copy.deepcopy(self.history)
-        history["attempts"].pop()
+        history["attempts"] = [row for row in history["attempts"] if row["id"] <= wizard.REVIEWED_AFTER]
         history["excluded_strategy_families"].remove("stewardship")
         self.recorded.update(id=history["attempts"][-1]["id"], tx_hash=history["attempts"][-1]["tx"])
         self.client.get_transaction.return_value = self.transaction(self.recorded["tx_hash"])
+        return history
+
+    def round_fixture(self):
+        history=copy.deepcopy(self.history)
+        history["attempts"] = [row for row in history["attempts"] if row["id"] <= wizard.ROUND_START]
         return history
 
     def test_recorded_candidate_is_retired_and_status_only_uses_get(self):
@@ -143,11 +148,11 @@ class WizardTests(unittest.TestCase):
             return {"id":history["attempts"][-1]["id"]+1,"verdict":"kept","strategy":wizard.STRATEGY,"argument":wizard.ARGUMENT}
         pause=Mock()
         with patch.object(wizard,"require_coin"),patch.object(wizard,"run_reviewed",side_effect=move):
-            history=wizard.run_round(self.portal,self.history,client_factory=lambda:self.client,pause=pause)
+            history=wizard.run_round(self.portal,self.round_fixture(),client_factory=lambda:self.client,pause=pause)
         self.assertEqual(len(strategies),wizard.ROUND_MAX)
         self.assertEqual(len(set(strategies)),wizard.ROUND_MAX)
         self.assertEqual(pause.call_count,wizard.ROUND_MAX-1)
-        self.assertEqual(len(history["attempts"]),len(self.history["attempts"])+wizard.ROUND_MAX)
+        self.assertEqual(len(history["attempts"]),len(self.round_fixture()["attempts"])+wizard.ROUND_MAX)
 
     def test_round_stops_after_given_or_ambiguous_action(self):
         saved=(wizard.REVIEWED_AFTER,wizard.STRATEGY,wizard.ARGUMENT)
@@ -157,12 +162,12 @@ class WizardTests(unittest.TestCase):
         row={"id":26153,"verdict":"given","strategy":"debt cycle","argument":"test"}
         pause=Mock()
         with patch.object(wizard,"require_coin"),patch.object(wizard,"run_reviewed",return_value=row) as action:
-            wizard.run_round(self.portal,self.history,client_factory=lambda:self.client,pause=pause)
+            wizard.run_round(self.portal,self.round_fixture(),client_factory=lambda:self.client,pause=pause)
         action.assert_called_once()
         pause.assert_not_called()
         with patch.object(wizard,"require_coin"),patch.object(wizard,"run_reviewed",side_effect=wizard.WizardError("ambiguous")) as action:
             with self.assertRaises(wizard.WizardError):
-                wizard.run_round(self.portal,self.history,client_factory=lambda:self.client,pause=pause)
+                wizard.run_round(self.portal,self.round_fixture(),client_factory=lambda:self.client,pause=pause)
         action.assert_called_once()
 
     def test_pending_unknown_and_wrong_hash_are_not_success(self):

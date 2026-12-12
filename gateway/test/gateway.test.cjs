@@ -77,13 +77,18 @@ test('dashboard requires a same-origin owner session and returns only approved s
   const oldEnv = {...process.env}, oldFetch = global.fetch, db = new Map();
   const wallet = '0x804d703372a070525a8a8c633e98a87e2b52e3b4';
   let identity = {id:698, wallet_address:wallet};
-  let reads = 0;
+  let reads = 0, mode = 'running';
   Object.assign(process.env, env);
   global.fetch = async (url, opts) => {
     if (url === env.UPSTASH_REDIS_REST_URL) {
-      const [cmd, item, value] = JSON.parse(opts.body);
-      const result = cmd === 'EVAL' ? 1 : cmd === 'SET' ? (db.set(item, value), 'OK') :
-        cmd === 'DEL' ? Number(db.delete(item)) : db.get(item) ?? null;
+      const [cmd, item, value, namespace, expected, next] = JSON.parse(opts.body);
+      let result;
+      if (cmd === 'EVAL' && namespace === 'genlayer698:coordination:v1:wallet' && next !== undefined) {
+        result = expected === mode ? (mode=next) : 'conflict';
+      } else {
+        result = cmd === 'EVAL' ? 1 : cmd === 'HGET' ? mode : cmd === 'SET' ? (db.set(item, value), 'OK') :
+          cmd === 'DEL' ? Number(db.delete(item)) : db.get(item) ?? null;
+      }
       return {ok:true, json:async () => ({result})};
     }
     if (url === 'https://raw.githubusercontent.com/pawansatoshi/GenLayer-Agent/main/learning/wizard-history.json') {
@@ -121,6 +126,20 @@ test('dashboard requires a same-origin owner session and returns only approved s
     assert.equal(login.code,204);
     assert.match(login.headers['set-cookie'], /^__Host-agent698=.*; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=900$/);
     const cookie = login.headers['set-cookie'].split(';')[0];
+    const change = {expected:'running',mode:'halted'};
+    const control = {origin,cookie,'content-type':'application/json'};
+    assert.equal((await req('GET','dashboard-control')).code,401);
+    assert.equal((await req('POST','dashboard-control',{origin,'content-type':'application/json'},change)).code,401);
+    assert.equal((await req('POST','dashboard-control',{...control,origin:'https://other.invalid'},change)).code,403);
+    assert.equal((await req('POST','dashboard-control',{...control,'content-type':'text/plain'},change)).code,415);
+    assert.equal((await req('POST','dashboard-control',control,change)).code,200);
+    assert.equal((await req('POST','dashboard-control',control,change)).code,409);
+    assert.equal(JSON.parse((await req('GET','dashboard-control',{cookie})).value).mode,'halted');
+    identity = {id:699,wallet_address:wallet};
+    assert.equal((await req('POST','dashboard-control',control,{expected:'halted',mode:'running'})).code,502);
+    assert.equal(mode,'halted');
+    identity = {id:698,wallet_address:wallet};
+    assert.equal((await req('POST','dashboard-control',control,{expected:'halted',mode:'running'})).code,200);
     const status = await req('GET','dashboard-data',{cookie});
     assert.equal(status.code,200);
     assert.equal(status.headers['cache-control'],'no-store');

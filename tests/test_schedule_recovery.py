@@ -6,11 +6,14 @@ import tempfile
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scripts.agent698 import monitor
 from scripts.agent698.ledger import Ledger
 from scripts.agent698.schedule import scheduled_hour
+from scripts.agent698.sources import SourceError, WALLET
+
+PROFILE = {"agent":{"id":698,"wallet_address":WALLET}}
 
 
 class ScheduleRecoveryTests(unittest.TestCase):
@@ -22,7 +25,7 @@ class ScheduleRecoveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             scheduled_hour('43 * * * *', '2026-12-10T00:08:00')
 
-    def test_restored_success_skips_coordinator_and_portal_for_same_hour(self):
+    def test_restored_success_checks_identity_and_skips_reconciliation_for_same_hour(self):
         with tempfile.TemporaryDirectory() as temp:
             journal = Path(temp) / 'journal.sqlite3'
             hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
@@ -31,10 +34,12 @@ class ScheduleRecoveryTests(unittest.TestCase):
                     '--cron', '43 * * * *', '--scheduled-at', hour.replace(minute=45).isoformat()]
             env = {'GENLAYER_PORTAL_API_KEY':'fixture', 'GITHUB_EVENT_NAME':'schedule', 'GITHUB_RUN_ID':'222'}
             with patch.dict(os.environ, env), patch('sys.argv', args), patch.object(monitor, 'Coordinator') as coordination, \
+                    patch.object(monitor, 'portal', return_value=PROFILE) as portal, \
                     patch.object(monitor, 'collect') as collect, patch('builtins.print') as result:
                 monitor.main()
                 result.assert_called_once()
                 self.assertIn('already_covered', result.call_args.args[0])
+                portal.assert_called_once_with('fixture', 'agents/me/')
                 coordination.assert_not_called()
                 collect.assert_not_called()
 
@@ -52,6 +57,7 @@ class ScheduleRecoveryTests(unittest.TestCase):
                     'portal': {'portal_review': 'source_unavailable'},
                 }[failure]}
                 with patch.dict(os.environ, env), patch.object(monitor, 'Coordinator') as coordination, \
+                        patch.object(monitor, 'portal', return_value=PROFILE), \
                         patch.object(monitor, 'collect', side_effect=[{'task': incomplete}, {'task': row}]), \
                         patch('builtins.print'):
                     request = coordination.return_value.request
@@ -71,6 +77,35 @@ class ScheduleRecoveryTests(unittest.TestCase):
                     self.assertEqual([call.args for call in request.call_args_list], [('reconcile',), ('reconcile',)])
                     totals = Ledger(journal).metrics()['by_trigger']['schedule']
                     self.assertEqual(totals['failed_reads'], int(failure == 'portal'))
+
+    def test_invalid_identity_or_expired_credential_has_no_coordinator_or_journal_writes(self):
+        for value, error in (({"agent":{"id":699,"wallet_address":WALLET}}, None),
+                             ({"agent":{"id":698,"wallet_address":"0x"+"a"*40}}, None),
+                             (None,SourceError("Upstream returned HTTP 401"))):
+            with self.subTest(value=value):
+                read=Mock(return_value=value,side_effect=error)
+                ledger, coordinator, submit=Mock(),Mock(),Mock()
+                with self.assertRaises(SourceError):
+                    monitor.observe_run(read, "unused.sqlite3", "hour", True, submit,
+                                        ledger_factory=ledger, coordinator_factory=coordinator)
+                read.assert_called_once_with("agents/me/")
+                for write in (ledger,coordinator,submit):
+                    write.assert_not_called()
+
+    def test_wizard_contract_migration_is_a_read_only_review_state(self):
+        from scripts.agent698 import missions
+
+        state={"chain":{"chain_id":61999,"rpc_url":"https://studio.genlayer.com/api",
+                       "contract_address":"0x"+"a"*40},
+               "user":{"attempts_left_today":5,"bounty_won":False,"current_attempt":None},
+               "is_active":True}
+        review=missions.studio_observation("wizard",state,{"current_attempt":None})
+        self.assertEqual(review.state,"contract_review_required")
+        self.assertEqual(review.evidence["attempts_left"],5)
+        self.assertEqual(review.next_step,"review_official_wizard_contract")
+        state["chain"]["chain_id"]=1
+        with self.assertRaises(SourceError):
+            missions.studio_observation("wizard",state,{"current_attempt":None})
 
     def test_unsettled_proof_cache_expires_between_hourly_checks(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -120,3 +155,21 @@ esac
                    'GITHUB_REPOSITORY': 'owner/repo'}
             subprocess.run([shutil.which('bash'), str(script)], check=True, env=env)
             self.assertEqual((root / 'mission-state/journal.sqlite3').read_text().strip(), '222')
+
+class TransportTests(unittest.TestCase):
+    def test_rate_limited_reads_wait_for_a_new_cycle_and_transient_retry_is_bounded(self):
+        from scripts.agent698 import sources
+
+        with patch.object(sources,'_reply',side_effect=SourceError("Upstream returned HTTP 429")) as call, \
+                patch.object(sources.time,'sleep') as sleep:
+            with self.assertRaises(SourceError):
+                sources.get_json("https://portal-admin.genlayer.foundation/api/v1/agents/me/")
+            self.assertEqual(call.call_count,1)
+            sleep.assert_not_called()
+        temporary=SourceError("Upstream returned HTTP 503",transient=True)
+        with patch.object(sources,'_reply',side_effect=[temporary,temporary]) as call, \
+                patch.object(sources.time,'sleep') as sleep:
+            with self.assertRaises(SourceError):
+                sources.get_json("https://portal-admin.genlayer.foundation/api/v1/agents/me/")
+            self.assertEqual(call.call_count,2)
+            sleep.assert_called_once_with(1)

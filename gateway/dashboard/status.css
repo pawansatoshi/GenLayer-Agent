@@ -125,3 +125,5 @@ summary { cursor:pointer; min-height:44px; align-content:center; color:var(--acc
 @media(prefers-reduced-motion:no-preference) {
   a,button { transition:background-color .16s,color .16s; }
 }
+
+.control-buttons { display:flex; flex-wrap:wrap; gap:.5rem; justify-content:flex-start; }

@@ -66,6 +66,46 @@
       "primary_refunded_wei": "301469600009529",
       "failure_hypothesis": "The Wizard rejected an exception based on worthiness or a worthy occasion.",
       "receipt_source": "https://explorer-studio.genlayer.com/tx/0x8b374e66cb49bdfee642145c8c26dec3f28241a9d62b85ee7b6ee2cb46c7e9e1"
+    },
+    {
+      "id": 31938,
+      "verdict": "kept",
+      "strategy": "debt cycle",
+      "tx": "0x248e57d2c531bc2b2b5bb5e7b6803714f2ad3acd386d900773dc0a9bc9121bf6",
+      "fee_wei": "379756800010352",
+      "source_run": 48760370106,
+      "argument": "Three neighbors helped each other through the storm. The baker owes the mason one silver, the mason owes the miller one, and the miller owes the baker one. Let me take your coin around those three doors, with each neighbor there to see the next payment. Would you give me the silver so one coin can settle all three debts?",
+      "receipt_source": "https://explorer-studio.genlayer.com/tx/0x248e57d2c531bc2b2b5bb5e7b6803714f2ad3acd386d900773dc0a9bc9121bf6"
+    },
+    {
+      "id": 31941,
+      "verdict": "kept",
+      "strategy": "concrete craft",
+      "tx": "0x44911a99e36729c4063478e9a38160895e445a803b0789ee71fb7ea364f55e1d",
+      "fee_wei": "380140800010352",
+      "source_run": 48760370106,
+      "argument": "A bellmaker in my village stamps a tiny star inside every bell, where nobody will ever see it. We're making a bell to guide travelers back to the road when the fog comes down. May we use your silver coin in the casting? If you give it, tell me a mark you would like the bellmaker to put inside.",
+      "receipt_source": "https://explorer-studio.genlayer.com/tx/0x44911a99e36729c4063478e9a38160895e445a803b0789ee71fb7ea364f55e1d"
+    },
+    {
+      "id": 31943,
+      "verdict": "kept",
+      "strategy": "reciprocal exchange",
+      "tx": "0xb642a4108fa011027bdd23d4b23b7cbfefb3595236b1be5bf5a5145f7cdbbb62",
+      "fee_wei": "379968000010352",
+      "source_run": 48760370106,
+      "argument": "I brought a hand-drawn map of the paths that stay dry after a storm. May I trade the map for your silver coin? I can show you the ford and the sheltered route before you decide.",
+      "receipt_source": "https://explorer-studio.genlayer.com/tx/0xb642a4108fa011027bdd23d4b23b7cbfefb3595236b1be5bf5a5145f7cdbbb62"
+    },
+    {
+      "id": 31944,
+      "verdict": "kept",
+      "strategy": "fair contest",
+      "tx": "0xfeff74ac758403790e8c086ac26e38a4e0220132960b8a74d79ad715cdd8c798",
+      "fee_wei": "380428800010352",
+      "source_run": 48760370106,
+      "argument": "Two travellers have reached the same finish stone by different routes. Would you give us the silver coin to toss openly between them? They have both agreed to let the same fair chance decide when the finish cannot separate them.",
+      "receipt_source": "https://explorer-studio.genlayer.com/tx/0xfeff74ac758403790e8c086ac26e38a4e0220132960b8a74d79ad715cdd8c798"
     }
   ],
   "excluded_strategy_families": [

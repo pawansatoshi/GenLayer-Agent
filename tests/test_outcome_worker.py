@@ -1,5 +1,8 @@
 import hashlib
 import sqlite3
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 import time
 import unittest
 from unittest.mock import patch
@@ -21,6 +24,46 @@ class OutcomeTests(unittest.TestCase):
         self.frontiers={t:{"target":t,"scope":"latest-final","cutoff":10000,"best_gas":12000,
                            "observed_epoch":self.now} for t in (jobs.COSET,jobs.PACKED)}
 
+    def proof(self, target):
+        digest=hashlib.sha256(b"\x01").hexdigest()
+        return {"target":target,"source_sha256":hashlib.sha256(b"source").hexdigest(),
+                "bytecode_sha256":digest,"checker_revision":worker.PIN,"outcome":"proof_ready",
+                "artifact":{"target":target,"source":"source","bytecode":"0x01"},
+                "verdict":{"result":"pass","checker":"evm-equivalence-v1","metric":"exec_gas",
+                           "target":target,"bytecode_sha256":digest,"metric_value":9999}}
+
+    def test_daily_claim_is_atomic_and_survives_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"research.sqlite3"
+            with sqlite3.connect(path) as db:
+                worker.initialize(db)
+            def claim(now):
+                with sqlite3.connect(path) as db:
+                    return worker.claim_daily_cycle(db,"2026-12-12",now)
+            with ThreadPoolExecutor(max_workers=2) as threads:
+                self.assertEqual(sum(threads.map(claim,[self.now,self.now+1])),1)
+            self.assertFalse(claim(self.now+2))
+            with sqlite3.connect(path) as db:
+                self.assertTrue(worker.claim_daily_cycle(db,"2026-12-13",self.now+86400))
+
+    def test_no_daily_claim_without_a_fresh_frontier_and_no_second_cycle(self):
+        def execute(name,target,frontier):
+            return "proof_timeout",{"target":target}
+        self.assertFalse(worker.cycle(self.db,{},execute,daily=True,day="2026-12-12")["executed"])
+        self.assertTrue(worker.cycle(self.db,self.frontiers,execute,daily=True,day="2026-12-12")["executed"])
+        self.assertEqual(worker.cycle(self.db,self.frontiers,execute,daily=True,day="2026-12-12")["state"],
+                         "daily_complete_or_in_progress")
+
+    def test_new_cutoff_or_code_cap_cannot_export_preserved_proof(self):
+        target=jobs.COSET
+        report=self.proof(target)
+        frontier=self.frontiers[target]
+        self.assertEqual(worker.ready_qualification(report,target,frontier),"review_ready")
+        self.assertEqual(worker.ready_qualification(report,target,{**frontier,"cutoff":9998}),"frontier_superseded")
+        report["target_byte_limit"]=0
+        self.assertEqual(worker.ready_qualification(report,target,frontier),"invalid_evidence")
+        self.assertEqual(worker.ready_qualification(report,target,None),"frontier_unavailable")
+
     def test_independent_algorithms(self):
         self.assertEqual(jobs.selfcheck("coset-constant-broadcast-v1"),8707)
         self.assertEqual(jobs.selfcheck("packed-interleave-v1"),262808)
@@ -41,7 +84,7 @@ class OutcomeTests(unittest.TestCase):
         executed=[]
         def execute(name,target,frontier):
             executed.append(target)
-            return "proof_ready",{"target":target}
+            return "proof_ready",self.proof(target)
         result=worker.cycle(self.db,{jobs.COSET:self.frontiers[jobs.COSET]},execute,now=self.now)
         self.assertEqual(executed,[jobs.COSET])
         self.assertEqual(result["state"],"proof_ready_for_review")

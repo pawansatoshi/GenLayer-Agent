@@ -23,6 +23,7 @@ ARGUE_PROOFS = (
     ("0x83027f16083b91c306cc7829f58262c65ea815cbaccc6e729653a3be5336aee7", "0x65588911ef4fd16ec3bf69bb96850aed775049ca"),
     ("0xd0ce3c0c6ff655372f9ee84600f34e40487409358eaf2c6c29782ba93b033cd5", "0xa7cfeeaB8021c2795Fc7d856822dCFDA4ACcAB09".lower()),
 )
+REVIEWED_WIZARD_CONTRACT = "0xc5e91cd8c589e4003466bf2929f37d7be571e8e7"
 STOPS = ("ask", "bench", "court")
 SUPPORTED = {"wizard", "odyssey", "pnp-ethpq", "taskmarket-internet-court", "argue-fun"}
 
@@ -56,7 +57,7 @@ def studio_observation(key, state, other):
     chain, user = state.get("chain") or {}, state.get("user")
     contract = chain.get("contract_address", "")
     if (chain.get("chain_id") != 61999 or chain.get("rpc_url") != "https://studio.genlayer.com/api"
-            or (key == "wizard" and contract.lower() != "0xc5e91cd8c589e4003466bf2929f37d7be571e8e7")):
+            or (key == "wizard" and (not isinstance(contract, str) or not ADDRESS.fullmatch(contract)))):
         raise SourceError("Unexpected Studio configuration")
     if not isinstance(user, dict) or "current_attempt" not in user or "current_attempt" not in other:
         raise SourceError("Studio attempt status unavailable")
@@ -66,6 +67,11 @@ def studio_observation(key, state, other):
     if key == "wizard":
         if type(user.get("bounty_won")) is not bool:
             raise SourceError("Invalid Wizard bounty state")
+        if contract.lower() != REVIEWED_WIZARD_CONTRACT:
+            return Observation("contract_review_required", "review_official_wizard_contract", {
+                "contract": contract.lower(), "attempts_left": left, "active": state["is_active"],
+                "in_flight": user["current_attempt"] is not None, "bounty_won": user["bounty_won"],
+            })
         complete = user["bounty_won"]
         target = "review_wizard_candidate"
     else:

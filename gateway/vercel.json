@@ -13,6 +13,10 @@
       "destination": "/api/gateway?route=dashboard-data"
     },
     {
+      "source": "/dashboard/control",
+      "destination": "/api/gateway?route=dashboard-control"
+    },
+    {
       "source": "/dashboard/session",
       "destination": "/api/gateway?route=dashboard-session"
     },

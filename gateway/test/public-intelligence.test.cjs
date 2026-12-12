@@ -44,3 +44,18 @@ test('reports the finalized competitive cutoff and refuses malformed frontier ev
   assert.equal(readMarker(run,[{...version2,name:version2.name.replace('.1600.244','.15000.244')}]),null);
   assert.equal(readMarker(run,[{...version2,name:version2.name.replace('.11740.1600.244','.0.0.0')}]).frontier,null);
 });
+
+test('daily outcomes require one matching main-branch artifact on the exact successful revision',()=>{
+  const {readOutcome}=require('../lib/public-intelligence');
+  const head_sha='a'.repeat(40);
+  const run={head_sha,id:698,head_branch:'main',event:'schedule',conclusion:'success',
+    created_at:'2026-12-12T03:29:00Z'};
+  const artifact={name:'outcomes-v1.checkpointed.13.4.0',expired:false,
+    workflow_run:{id:run.id,head_branch:'main',head_sha}};
+  assert.equal(readOutcome(run,[artifact]).queued,13);
+  assert.equal(readOutcome(run,[artifact]).executed,4);
+  assert.equal(readOutcome(run,[artifact,artifact]),null);
+  assert.equal(readOutcome({...run,head_sha:'b'.repeat(40)},[artifact]),null);
+  assert.equal(readOutcome(run,[{...artifact,name:'outcomes-v1.checkpointed.13.5.0'}]),null);
+  assert.equal(readOutcome({...run,conclusion:'failure'},[artifact]),null);
+});
