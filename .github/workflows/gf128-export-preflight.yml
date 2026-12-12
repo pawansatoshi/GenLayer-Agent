@@ -1,0 +1,53 @@
+name: GF128 exact unsigned preflight export
+on:
+  push:
+    branches: [research/agent698-radix16-carry]
+    paths: ['.github/workflows/gf128-export-preflight.yml']
+permissions:
+  contents: read
+concurrency:
+  group: agent698-gf128-export
+  cancel-in-progress: false
+jobs:
+  export:
+    if: github.run_attempt == 1 && github.repository == 'pawansatoshi/GenLayer-Agent' && github.event.before == 'ca9dd4b42ebe48c583cad841aa6e0727a0e74634'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: MuncleUscles/pnp.fun
+          ref: 2721681181c33ead8a4f251b5c167d7055a16a0c
+          path: .proof-tools
+          sparse-checkout: ratchet
+          persist-credentials: false
+      - name: Resolve compatible protocol and read finalized frontier
+        run: |
+          set -euo pipefail
+          mkdir -m 755 "$RUNNER_TEMP/gf128-input" "$RUNNER_TEMP/gf128-output"
+          chmod 777 "$RUNNER_TEMP/gf128-output"
+          python3 -m venv "$RUNNER_TEMP/gf128-sdk"
+          timeout 90s "$RUNNER_TEMP/gf128-sdk/bin/pip" install --disable-pip-version-check -r scripts/wizard-requirements.txt
+          timeout 90s "$RUNNER_TEMP/gf128-sdk/bin/python" -B -m research.ethpq.gf128_export_preflight prepare "$RUNNER_TEMP/gf128-input/frontier.json" | tee "$RUNNER_TEMP/gf128-output/frontier.jsonl"
+      - name: Rebuild exact GF128 bytecode and replay official corpus
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/gf128-input"
+          output="$RUNNER_TEMP/gf128-output"
+          image='ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10'
+          python3 -B research/ethpq/coset_residue_karatsuba.py --sparse-correction --yul "$package/sparse.yul" | tee "$output/kernel.json"
+          install -m 644 research/ethpq/coset_evm_polynomial_link.py research/ethpq/coset_composed_equivalence.py research/ethpq/gf128_export_preflight.py "$package/"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 25 'https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/5356e45316584321031c8200816c1b1807dfbd34/research/artifacts/r-gf128-202612081527.json' --output "$package/baseline.json"
+          printf '%s  %s\n' 743ffbfb0589e4182625d4a95d8ec6323f52285b2fd8d414fd0d2a53244dc1a2 "$package/baseline.json" | sha256sum --check
+          chmod 644 "$package/"*
+          timeout 120s docker pull "$image"
+          timeout 180s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$package:/input:ro" --volume "$output:/output:rw" "$image" python3 -u -B /input/gf128_export_preflight.py export /input /output | tee "$output/export.jsonl"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: gf128-exact-unsigned-artifact
+          path: ${{ runner.temp }}/gf128-output/
+          retention-days: 30
