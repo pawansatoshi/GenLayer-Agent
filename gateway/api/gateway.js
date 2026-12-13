@@ -245,7 +245,7 @@ async function dashboard(c, req, res, route) {
     return {attempts_left: u.attempts_left_today, in_flight: u.current_attempt !== null, bounty_won:bool(u.bounty_won),
       active: bool(result.value.is_active),
       contract_review_required: result === states[0] &&
-        String(result.value.chain.contract_address || '').toLowerCase() !== '0xc5e91cd8c589e4003466bf2929f37d7be571e8e7',
+        String(result.value.chain.contract_address || '').toLowerCase() !== '0x03a8ed3ca9830263bb9da50fd83221b6b68a0b57',
       completed: Array.isArray(u.completed) ? u.completed.filter(x => ['ask', 'bench', 'court'].includes(x)) : undefined,
       earned_glp:u.reward?.earned === true && u.reward.pending === false ? numeric(u.reward.amount_glp) : undefined};
   });
