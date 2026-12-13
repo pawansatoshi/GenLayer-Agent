@@ -40,3 +40,24 @@ for addressing the return/return solver limitation? If the experiment
 passes, we can supply immutable source, candidate hash, complete obligation
 logs, and negative controls. Please advise whether an approved proof
 method exists; we will not substitute a local verdict for official acceptance.
+
+## Verified update: independent composition
+
+[Run 49083092960](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49083092960)
+certified both exact field multiplication routines against 50,997
+Boolean monomials with zero residual, rejected the candidate mutation,
+and discharged all 24 symbolic call-domain obligations. Fourteen of
+15 outcome-pair mismatch predicates were UNSAT; the remaining
+return/return pair exceeded the resource limit. Full equivalence remains
+unproved.
+
+## Staged follow-up
+
+[Staged composition source](./staged_composition.py) and
+[run 49084295863](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49084295863)
+split the joint success-path obligation into chronological hash-preimage
+and field-input equalities, guard path pairs and both ABI return words.
+Common symbolic results are justified only by sequentially discharged
+input obligations. A modified return-word negative control is included.
+The experiment is running; no additional result or acceptance is claimed.
+Maintainer request remains a draft pending evidence review.
