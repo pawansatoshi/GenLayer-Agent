@@ -1,0 +1,47 @@
+name: Wizard Agent 698 read-only eligibility audit
+on:
+  push:
+    branches: [research/wizard-698-readonly-dec13]
+    paths: [.github/workflows/wizard-dec13-readonly.yml]
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check existing Portal identity and Wizard status without writes
+        env:
+          GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          key=os.environ.get("GENLAYER_PORTAL_API_KEY")
+          if not key: raise SystemExit("Existing Portal credential unavailable")
+          def get(path):
+              req=urllib.request.Request("https://portal-admin.genlayer.foundation/api/v1/"+path,headers={"Authorization":"Bearer "+key,"Accept":"application/json"},method="GET")
+              try:
+                  with opener.open(req,timeout=20) as resp: return json.load(resp)
+              except urllib.error.HTTPError as e: raise SystemExit("Portal HTTP "+str(e.code))
+              except Exception as e: raise SystemExit("Portal read failed: "+type(e).__name__)
+          me=get("agents/me/")
+          agent=me.get("agent") or {}
+          if str(agent.get("id"))!="698": raise SystemExit("Agent identity not confirmed")
+          w=get("wizard/")
+          u=w.get("user") or {}
+          chain=w.get("chain") or {}
+          result={"agent_id":698,"active":w.get("is_active") is True,"attempts_left_today":u.get("attempts_left_today") if type(u.get("attempts_left_today")) is int else None,"bounty_won":u.get("bounty_won") if type(u.get("bounty_won")) is bool else None,"in_flight":bool(u.get("current_attempt")),"chain_id":chain.get("chain_id") if type(chain.get("chain_id")) is int else None,"expected_contract":str(chain.get("contract_address","")).lower()=="0xc5e91cd8c589e4003466bf2929f37d7be571e8e7"}
+          def numeric_fields(obj,depth=0):
+              if not isinstance(obj,dict) or depth>2:return {}
+              out={}
+              for k,v in obj.items():
+                  if type(v) in (int,bool) and any(x in k.lower() for x in ("winner","bounty","reward","limit","remaining","max_attempt","max_request")) and k.isidentifier():out[k]=v
+                  elif k in ("bounty","rewards","limits","stats","rules","challenge") and isinstance(v,dict):out[k]=numeric_fields(v,depth+1)
+              return out
+          result["public_numeric_rules"]=numeric_fields(w)
+          print("WIZARD_READ_ONLY",json.dumps(result,sort_keys=True))
+          if result["chain_id"]!=61999 or not result["expected_contract"]: raise SystemExit("Deployment changed; review required")
+          PY
