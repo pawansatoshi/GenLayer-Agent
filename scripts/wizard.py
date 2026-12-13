@@ -1,6 +1,7 @@
 """Agent 698 Wizard status, history reconciliation, and the existing reviewed push path."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -27,7 +28,12 @@ RPC_URL = "https://studio.genlayer.com/api"
 CHAIN_ID = 61999
 AGENT_ID = 698
 WALLET = "0x804d703372A070525A8a8c633E98A87e2B52e3B4"
-CONTRACT = "0xC5E91cD8c589E4003466bf2929F37d7bE571E8E7"
+LEGACY_CONTRACT = "0xC5E91cD8c589E4003466bf2929F37d7bE571E8E7"
+CONTRACT = "0x03A8ed3ca9830263Bb9da50fd83221B6b68A0B57"
+CONTRACT_SCHEMA_SHA256 = "3925f55d3233c3662a969984d18bcf91943f67c101442585e92da07784202a14"
+LEGACY_HISTORY_LAST = 31944
+# Do not extend the retired signing authorization through a deployment change.
+DEPLOYMENT_WRITE_REVIEWED = False
 HISTORY_PATH = Path(__file__).resolve().parents[1] / "learning/wizard-history.json"
 TX_HASH = re.compile(r"0x[0-9a-fA-F]{64}")
 PORTAL_ID = re.compile(r"[1-9][0-9]{0,19}")
@@ -64,6 +70,25 @@ def select_round_candidate(history):
             STRATEGY,ARGUMENT=strategy,argument
             return True
     return False
+
+
+def historical_contract(row):
+    recorded = row.get("contract")
+    if recorded is None and type(row.get("id")) is int and row["id"] <= LEGACY_HISTORY_LAST:
+        return LEGACY_CONTRACT
+    require(any(address_matches(recorded, known) for known in (LEGACY_CONTRACT, CONTRACT)),
+            "History deployment missing or not reviewed")
+    return recorded
+
+
+def verify_deployment(client):
+    response = client.provider.make_request("gen_getContractSchema", [CONTRACT])
+    require(isinstance(response, dict) and "error" not in response and "result" in response,
+            "Current deployment schema unavailable")
+    schema = response["result"]
+    digest = hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()
+    require(digest == CONTRACT_SCHEMA_SHA256, "Deployment schema changed; review required")
+    log("WIZARD_DEPLOYMENT_VERIFIED", contract=CONTRACT, schema_sha256=digest)
 
 
 def require_coin(client):
@@ -269,11 +294,11 @@ def verify_portal_hash(attempt, expected):
             require(tx_hash(attempt[field]) == expected, "Portal transaction hash mismatch")
 
 
-def verify_finality(transaction, expected):
+def verify_finality(transaction, expected, contract=CONTRACT):
     transaction = object_value(transaction, "Studio transaction")
     require(tx_hash(transaction.get("hash")) == expected
             and address_matches(transaction.get("from_address"), WALLET)
-            and address_matches(transaction.get("to_address"), CONTRACT), "Studio transaction identity mismatch")
+            and address_matches(transaction.get("to_address"), contract), "Studio transaction identity mismatch")
     lifecycle = object_value(transaction.get("lifecycle"), "Studio lifecycle")
     require(lifecycle.get("state") == "finalized" and lifecycle.get("outcome") == "accepted"
             and transaction.get("txExecutionResultName") == "FINISHED_WITH_RETURN",
@@ -302,7 +327,7 @@ def inspect(portal, client, history):
         digest = tx_hash(previous["tx"])
         verify_portal_hash(prior, digest)
         transaction = client.get_transaction(digest)
-        verify_finality(transaction, digest)
+        verify_finality(transaction, digest, historical_contract(previous))
         log("WIZARD_HISTORY_VERIFIED", id=previous["id"], verdict=previous["verdict"], tx=digest)
     else:
         log("WIZARD_HISTORY_HASH_MISSING", id=previous["id"])
@@ -339,6 +364,7 @@ def poll_verdict(portal, identifier, digest, *, checks=12, pause=time.sleep):
 def run_reviewed(portal, client, history, coordinator_factory=Coordinator):
     require((os.getenv("GITHUB_EVENT_NAME"), os.getenv("GITHUB_REF"), os.getenv("GITHUB_RUN_ATTEMPT"))
             == ("push", "refs/heads/main", "1"), "Reviewed execution requires a first-run push to main")
+    require(DEPLOYMENT_WRITE_REVIEWED, "New deployment requires separate signing review")
     expected_nonce = inspect(portal, client, history)
     if expected_nonce is None:
         return
@@ -403,7 +429,7 @@ def run_reviewed(portal, client, history, coordinator_factory=Coordinator):
         log("WIZARD_RECONCILE_REQUIRED", stage=stage, id=identifier, tx=digest)
         reason = str(error) if isinstance(error, WizardError) else type(error).__name__
         raise WizardError(f"Wizard {stage} interrupted ({reason}). Reconcile this run before any further submission.") from None
-    row={"id":int(identifier),"verdict":verdict,"strategy":STRATEGY,"tx":digest,"fee_wei":str(fee),"source_run":os.getenv("GITHUB_RUN_ID"),"argument":ARGUMENT}
+    row={"id":int(identifier),"contract":CONTRACT,"verdict":verdict,"strategy":STRATEGY,"tx":digest,"fee_wei":str(fee),"source_run":os.getenv("GITHUB_RUN_ID"),"argument":ARGUMENT}
     log("WIZARD_HISTORY_REVIEW",**row)
     log("WIZARD_AFTER", **portal_state(portal))
     return row
@@ -420,9 +446,15 @@ def main():
         if mode == "reviewed-push":
             run_round(portal,history)
         else:
-            eligible = history["attempts"][-1]["id"]==ROUND_START and select_round_candidate(history) and inspect(portal, client, history) is not None
-            if eligible:
+            # Status is always collected, even when all earlier drafts are retired.
+            verify_deployment(client)
+            inspect(portal, client, history)
+            state = portal_state(portal)
+            if state["active"] and not state["bounty_won"] and state["attempts_left_today"] > 0 and not state["wizard_in_flight"]:
                 require_coin(client)
+                log("WIZARD_COIN_AVAILABLE", contract=CONTRACT)
+            eligible = False
+            log("WIZARD_WRITE_GATE", eligible=eligible, reason="new deployment requires separate signing review")
             if output := os.getenv("GITHUB_OUTPUT"):
                 with open(output, "a", encoding="utf-8") as handle:
                     handle.write(f"eligible={str(eligible).lower()}\n")
