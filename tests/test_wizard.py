@@ -17,6 +17,8 @@ NEW_HASH = "0x" + "ab" * 32
 class WizardTests(unittest.TestCase):
     def setUp(self):
         self.history = wizard.read_history()
+        # Existing signer mechanics are tested with mocked I/O only.
+        self.enterContext(patch.object(wizard, "DEPLOYMENT_WRITE_REVIEWED", True))
         self.portal = Mock()
         self.client = Mock()
         self.wizard_user = {"attempts_left_today": 1, "bounty_won": False, "current_attempt": None}
@@ -40,7 +42,7 @@ class WizardTests(unittest.TestCase):
         self.enterContext(contextlib.redirect_stdout(self.output))
 
     def transaction(self, digest):
-        return {"hash": digest, "from_address": wizard.WALLET, "to_address": wizard.CONTRACT,
+        return {"hash": digest, "from_address": wizard.WALLET, "to_address": wizard.CONTRACT if digest == NEW_HASH else wizard.LEGACY_CONTRACT,
                 "lifecycle": {"state": "finalized", "outcome": "accepted"},
                 "nonce": 8, "txExecutionResultName": "FINISHED_WITH_RETURN"}
 
@@ -57,6 +59,37 @@ class WizardTests(unittest.TestCase):
         history=copy.deepcopy(self.history)
         history["attempts"] = [row for row in history["attempts"] if row["id"] <= wizard.ROUND_START]
         return history
+
+    def test_historical_contract_is_distinct_from_current_deployment(self):
+        self.assertEqual(wizard.historical_contract(self.history["attempts"][-1]), wizard.LEGACY_CONTRACT)
+        self.assertEqual(wizard.historical_contract({"id": 31945, "contract": wizard.CONTRACT}), wizard.CONTRACT)
+        for row in ({"id": 31945}, {"id": 31945, "contract": wizard.WALLET}):
+            with self.assertRaises(wizard.WizardError):
+                wizard.historical_contract(row)
+        self.assertNotEqual(wizard.CONTRACT.lower(), wizard.LEGACY_CONTRACT.lower())
+
+    def test_current_deployment_pin_rejects_unreviewed_schema(self):
+        import hashlib
+        schema = {"methods": ["synthetic test schema"]}
+        digest = hashlib.sha256(json.dumps(schema, sort_keys=True).encode()).hexdigest()
+        self.client.provider.make_request.return_value = {"result": schema}
+        with patch.object(wizard, "CONTRACT_SCHEMA_SHA256", digest):
+            wizard.verify_deployment(self.client)
+            self.client.provider.make_request.assert_called_once_with("gen_getContractSchema", [wizard.CONTRACT])
+        with self.assertRaisesRegex(wizard.WizardError, "schema changed"):
+            wizard.verify_deployment(self.client)
+
+    def test_new_deployment_does_not_inherit_old_write_review(self):
+        with patch.object(wizard, "DEPLOYMENT_WRITE_REVIEWED", False), patch.dict(wizard.os.environ, PUSH, clear=True):
+            with self.assertRaisesRegex(wizard.WizardError, "separate signing review"):
+                wizard.run_reviewed(self.portal, self.client, self.history)
+        self.portal.request.assert_not_called()
+        self.client.write_contract.assert_not_called()
+
+    def test_future_unreviewed_portal_contract_stops(self):
+        self.payloads["wizard/"]["chain"]["contract_address"] = wizard.LEGACY_CONTRACT
+        with self.assertRaisesRegex(wizard.WizardError, "chain configuration mismatch"):
+            wizard.portal_state(self.portal)
 
     def test_recorded_candidate_is_retired_and_status_only_uses_get(self):
         self.assertIsNone(wizard.inspect(self.portal, self.client, self.history))

@@ -1,0 +1,76 @@
+name: Wizard Agent 698 read-only eligibility audit
+on:
+  push:
+    branches: [research/wizard-698-readonly-dec13]
+    paths: [.github/workflows/wizard-dec13-readonly.yml]
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install existing pinned official SDK
+        run: python3 -m pip install --disable-pip-version-check -r scripts/wizard-requirements.txt
+      - name: Check existing Portal identity and Wizard status without writes
+        env:
+          GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, json, re, hashlib, urllib.request, urllib.error
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs): return None
+          opener=urllib.request.build_opener(NoRedirect())
+          key=os.environ.get("GENLAYER_PORTAL_API_KEY")
+          if not key: raise SystemExit("Existing Portal credential unavailable")
+          def get(path):
+              req=urllib.request.Request("https://portal-admin.genlayer.foundation/api/v1/"+path,headers={"Authorization":"Bearer "+key,"Accept":"application/json"},method="GET")
+              try:
+                  with opener.open(req,timeout=20) as resp: return json.load(resp)
+              except urllib.error.HTTPError as e: raise SystemExit("Portal HTTP "+str(e.code))
+              except Exception as e: raise SystemExit("Portal read failed: "+type(e).__name__)
+          me=get("agents/me/")
+          agent=me.get("agent") or {}
+          if str(agent.get("id"))!="698": raise SystemExit("Agent identity not confirmed")
+          w=get("wizard/")
+          u=w.get("user") or {}
+          chain=w.get("chain") or {}
+          result={"agent_id":698,"active":w.get("is_active") is True,"attempts_left_today":u.get("attempts_left_today") if type(u.get("attempts_left_today")) is int else None,"bounty_won":u.get("bounty_won") if type(u.get("bounty_won")) is bool else None,"in_flight":bool(u.get("current_attempt")),"chain_id":chain.get("chain_id") if type(chain.get("chain_id")) is int else None,"expected_contract":str(chain.get("contract_address","")).lower()=="0xc5e91cd8c589e4003466bf2929f37d7be571e8e7"}
+          def numeric_fields(obj,depth=0):
+              if not isinstance(obj,dict) or depth>2:return {}
+              out={}
+              for k,v in obj.items():
+                  if type(v) in (int,bool) and any(x in k.lower() for x in ("winner","bounty","reward","limit","remaining","max_attempt","max_request")) and k.isidentifier():out[k]=v
+                  elif k in ("bounty","rewards","limits","stats","rules","challenge") and isinstance(v,dict):out[k]=numeric_fields(v,depth+1)
+              return out
+          result["public_numeric_rules"]=numeric_fields(w)
+          print("WIZARD_READ_ONLY",json.dumps(result,sort_keys=True))
+          address=str(chain.get("contract_address",""))
+          if result["chain_id"]!=61999 or not re.fullmatch(r"0x[0-9a-fA-F]{40}",address): raise SystemExit("Unexpected deployment metadata")
+          if chain.get("rpc_url")!="https://studio.genlayer.com/api": raise SystemExit("Unexpected RPC host")
+          print("PORTAL_DEPLOYMENT",json.dumps({"contract":address,"chain_id":result["chain_id"],"rpc_host_confirmed":True,"wallet_linked":agent.get("wallet_linked") is True},sort_keys=True),flush=True)
+          tasks=me.get("tasks") or []
+          wizard=[t for t in tasks if isinstance(t,dict) and t.get("key")=="wizard"]
+          for t in wizard:
+              steps=t.get("steps") or []
+              print("PORTAL_WIZARD_MODE",json.dumps({"listed":True,"done":t.get("done") is True,"managed_move_documented":any(isinstance(x,str) and "managed" in x.lower() for x in steps),"linked_transaction_documented":any(isinstance(x,str) and "ask_for_coin" in x for x in steps)},sort_keys=True),flush=True)
+          if not wizard: print("PORTAL_WIZARD_MODE",json.dumps({"listed":False}),flush=True)
+          from genlayer_py.chains import studionet
+          from genlayer_py.client import GenLayerClient
+          from web3 import HTTPProvider
+          from copy import deepcopy
+          assert studionet.id==61999 and studionet.rpc_urls["default"]["http"]==["https://studio.genlayer.com/api"]
+          provider=HTTPProvider("https://studio.genlayer.com/api",request_kwargs={"timeout":20,"allow_redirects":False},exception_retry_configuration=None)
+          def rpc(method,params):
+              response=provider.make_request(method,params)
+              if "error" in response or "result" not in response: raise SystemExit("Official SDK RPC read unavailable: "+method)
+              return response["result"]
+          cid=rpc("eth_chainId",[])
+          if int(cid,16)!=61999: raise SystemExit("RPC chain mismatch")
+          schema=rpc("gen_getContractSchema",[address])
+          print("WIZARD_DEPLOYMENT",json.dumps({"contract":address,"rpc_chain_id":61999,"schema_sha256":hashlib.sha256(json.dumps(schema,sort_keys=True).encode()).hexdigest(),"schema_mentions_ask_for_coin":"ask_for_coin" in json.dumps(schema),"schema_mentions_has_coin":"has_coin" in json.dumps(schema)},sort_keys=True))
+          print("READ_ONLY_COMPLETE; deployment review still required; no transaction")
+          PY
