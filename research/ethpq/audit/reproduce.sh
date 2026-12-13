@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run from the repository root. This only fetches pinned public inputs.
 set -euo pipefail
-case "${1:-}" in gf|fal|paired|diagonals) name=$1 ;; *) echo "expected gf, paired, fal, or diagonals" >&2; exit 2 ;; esac
+case "${1:-}" in gf|fal|paired|control|diagonals) name=$1 ;; *) echo "expected gf, paired, control, fal, or diagonals" >&2; exit 2 ;; esac
 case "${2:-}" in ""|--export) ;; *) exit 2 ;; esac
 base="$(mktemp -d)"
 trap 'rm -rf -- "$base"' EXIT

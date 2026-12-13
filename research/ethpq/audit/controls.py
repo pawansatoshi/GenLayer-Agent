@@ -46,9 +46,22 @@ def controls(artifact, code, paired, limits):
         rejection(rows, "pending_xor", lambda: v.combine(v, False), "unprojected")
         rejection(rows, "overlap", lambda: x.combine(x, True), "overlapping")
         rejection(rows, "nonlinear", lambda: x.product(x), "non-bilinear")
-        rejection(rows, "lost_coefficient",
-                  lambda: certify(mutant(artifact, "and(a,8)" if paired else "and(a,15)",
-                                         "and(a,0)" if paired else "and(a,7)")), "bilinear map")
+        if "sar(255," in artifact["source"]:
+            before, after = "shl(255,a)", "shl(254,a)"
+            rejection(rows, "wrong_sign_mask",
+                      lambda: certify(mutant(artifact, "sar(255,shl(255,a))", "sar(254,shl(255,a))")),
+                      "unsupported SAR")
+        else:
+            before, after = ("and(a,8)", "and(a,0)") if paired else ("and(a,15)", "and(a,7)")
+        rejection(rows, "lost_coefficient", lambda: certify(mutant(artifact, before, after)),
+                  "bilinear map")
+        # Outer-code counterexamples must still fail even with a certified block.
+        from vectors import differential
+        for label, old, new in (("selector", "0xebfa1a74))", "0xebfa1a75))"),
+                                ("ignored_claim", "mstore(32, eq(", "mstore(32, xor(")):
+            m = mutant(artifact, old, new)
+            certify(m)
+            rejection(rows, label, lambda: differential(m, limits, GF), "scalar differential")
     else:
         rejection(rows, "collision", lambda: falcon.masks((0, 2, 4)), "collision")
         rejection(rows, "truncation", lambda: falcon.masks((0, 8)), "truncated")

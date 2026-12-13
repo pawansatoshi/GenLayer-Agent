@@ -43,6 +43,16 @@ class Form:
         need(not self.projected_only or not m & ~PARITY, "unsafe projection")
         return Form(self.kind, {k: v for k, v in self.bits.items() if m >> k & 1})
 
+    def sign_mask(self):
+        # SAR(255,x) repeats one sign bit. No other arithmetic shifts allowed.
+        sign = self.exact().bits.get(255, 0)
+        return Form(self.kind, {i: sign for i in range(256)} if sign else {})
+
+    def bit_and(self, other):
+        need({self.kind, other.kind} == {"a", "b"}, "AND mixes degrees")
+        a, b = self.exact().bits, other.exact().bits
+        return Form("ab", {i: v for i in a.keys() & b.keys() if (v := a[i] & b[i])})
+
     def combine(self, other, is_or):
         need(self.kind == other.kind, "mixed degrees")
         a, b = self.exact().bits, other.exact().bits
@@ -102,13 +112,20 @@ def evaluate(ins):
             need(st, "pop below frame")
             st.pop()
         else:
-            need(op in (2, 0x16, 0x17, 0x18, 0x1b, 0x1c), "unsupported instruction")
+            need(op in (2, 0x16, 0x17, 0x18, 0x1b, 0x1c, 0x1d), "unsupported instruction")
             need(len(st) >= 2, "operation below frame")
             x, y = st.pop(), st.pop()
             need(x is not RETURN and y is not RETURN, "return address used as data")
             if op in (0x1b, 0x1c):
                 need(type(x) is int and isinstance(y, Form), "unsupported shift")
                 v = y.shift(x if op == 0x1b else -x)
+            elif op == 0x1d:
+                need(type(x) is int and x == 255 and isinstance(y, Form), "unsupported SAR")
+                v = y.sign_mask()
+            elif op == 0x16 and isinstance(x, Form) and isinstance(y, Form):
+                v = x.bit_and(y)
+            elif op == 0x18 and type(y) is int and y == 0 and isinstance(x, Form):
+                v = x.exact()
             elif op == 0x16:
                 if type(y) is int:
                     x, y = y, x
@@ -134,6 +151,6 @@ def certify(code):
     need(dests, "missing kernel")
     entry = max(dests)
     block = [row for row in ins if row[0] >= entry]
-    need(len(block) <= 512, "kernel instruction budget")
+    need(len(block) <= 768, "kernel instruction budget")
     peak, products = evaluate(block)
     return entry, block, peak, products
