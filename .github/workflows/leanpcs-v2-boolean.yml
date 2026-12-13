@@ -1,0 +1,101 @@
+name: LeanPCS V2 Boolean tile experiment (research only)
+on:
+  push:
+    branches: ['research/agent698-leanpcs-sumcheck-v2']
+    paths: ['.github/workflows/leanpcs-v2-boolean.yml', 'research/ethpq/leanpcs-sumcheck-v2/boolean_tile.py']
+permissions:
+  contents: read
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify reviewed protocol and test fail-closed resolver
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_protocol_compatibility.py -v
+          python3 -m scripts.agent698.protocol_compatibility | tee "$RUNNER_TEMP/compatibility.json"
+          jq -e '.status == "compatible_local_research" and .executed_checker == "2721681181c33ead8a4f251b5c167d7055a16a0c" and .claim_authorized == false' "$RUNNER_TEMP/compatibility.json"
+      - name: Read latest-final public target
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check 'genlayer-py==0.19.0rc3'
+          python3 - <<'PY'
+          import json
+          from datetime import UTC, datetime
+          from types import SimpleNamespace
+          from genlayer_py.chains import studionet
+          from genlayer_py.client.genlayer_client import GenLayerClient
+          from genlayer_py.types import TransactionHashVariant
+          from scripts.agent698.sources import get_json
+          from scripts.agent698.research_frontier import LEDGER, RECORD
+          target = "leanpcs-privacy-piop-sumcheck-evm"
+          assert studionet.id == 61999
+          assert studionet.rpc_urls["default"]["http"] == ["https://studio.genlayer.com/api"]
+          catalog = get_json("https://pnp.fun/ethereum-pq/bounties.json")
+          targets = [x for x in catalog["ratchets"]["targets"] if x.get("id") == target]
+          assert len(targets) == 1 and targets[0]["checker"] == "evm-equivalence-v1"
+          assert targets[0].get("status") not in {"closed", "retired", "disabled", "paused"}
+          row = GenLayerClient(studionet).read_contract(LEDGER, "get_ratchet", args=[target], account=SimpleNamespace(address=LEDGER), transaction_hash_variant=TransactionHashVariant.LATEST_FINAL)
+          assert isinstance(row, dict) and row["id"] == target and row["direction"] == "minimize"
+          assert RECORD.fullmatch(row["best_record"])
+          best, step = row["best_metric"], row["min_step_delta"]
+          assert type(best) is int and type(step) is int and 0 < step < best < 1000000
+          assert step == 2750
+          report = {"scope":"latest-final","observed_at":datetime.now(UTC).isoformat(),"cutoff":best-step,"ledger_record":row,"catalog_target":targets[0]}
+          import os
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "frontier.json"), "w") as f:
+              json.dump(report, f, sort_keys=True)
+          print(json.dumps(report, sort_keys=True))
+          PY
+      - name: Retrieve immutable accepted control and reviewed verifier
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/control"
+          chmod 755 "$RUNNER_TEMP/control"
+          curl --fail --silent --show-error --proto '=https' --max-time 60 -o "$RUNNER_TEMP/control/artifact.json" https://raw.githubusercontent.com/MuncleUscles/pq-ratchets/3f0de3c1a6ea551cba2512073a74a497d43f890a/research/artifacts/leanpcs-piop-flipped-k2.json
+          test "$(git hash-object "$RUNNER_TEMP/control/artifact.json")" = 533c50749f75cd82633ab7aa9e381ad008a947d9
+          jq -e '.format == "evm-equivalence-v1" and .target == "leanpcs-privacy-piop-sumcheck-evm" and (.bytecode | length) == 4022' "$RUNNER_TEMP/control/artifact.json"
+          chmod 644 "$RUNNER_TEMP/control/artifact.json"
+          git clone --filter=blob:none --no-checkout https://github.com/MuncleUscles/pnp.fun.git "$RUNNER_TEMP/verifier"
+          git -C "$RUNNER_TEMP/verifier" checkout --detach 2721681181c33ead8a4f251b5c167d7055a16a0c
+          test "$(git -C "$RUNNER_TEMP/verifier" rev-parse HEAD)" = 2721681181c33ead8a4f251b5c167d7055a16a0c
+          docker pull ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10
+      - name: Run independent model and compile benchmark variants
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/boolean-output"
+          chmod 755 "$RUNNER_TEMP/boolean-output"
+          sudo chown 65534:65534 "$RUNNER_TEMP/boolean-output"
+          chmod 644 "$RUNNER_TEMP/frontier.json"
+          timeout 900s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 2g --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 \
+            -v "$RUNNER_TEMP/verifier/ratchet:/trusted/ratchet:ro" \
+            -v "$GITHUB_WORKSPACE/research/ethpq/leanpcs-sumcheck-v2:/input/research:ro" \
+            -v "$RUNNER_TEMP/frontier.json:/input/frontier.json:ro" \
+            -v "$RUNNER_TEMP/boolean-output:/output:rw" \
+            ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10 \
+            python3 -I -B /input/research/boolean_tile.py /output /input/frontier.json | tee "$RUNNER_TEMP/boolean-screen.jsonl"
+      - name: Prove best screened candidate using unchanged official checker
+        run: |
+          set -euo pipefail
+          timeout 1560s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 2g --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 \
+            -v "$RUNNER_TEMP/verifier/ratchet:/trusted/ratchet:ro" \
+            -v "$RUNNER_TEMP/boolean-output/best.json:/input.json:ro" \
+            ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10 \
+            python3 -I -B /trusted/ratchet/run.py evm-equivalence-v1 /input.json | tee "$RUNNER_TEMP/boolean-verdict.json"
+          jq -e --slurpfile f "$RUNNER_TEMP/frontier.json" '.result == "pass" and .reference_hash == $f[0].ledger_record.reference_hash and .metric_value >= 3500 and .metric_value <= $f[0].cutoff' "$RUNNER_TEMP/boolean-verdict.json"
+          echo "Local result only. Refresh finalized eligibility and review originality before any unsigned preflight."
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: leanpcs-v2-boolean-evidence
+          path: |
+            ${{ runner.temp }}/compatibility.json
+            ${{ runner.temp }}/frontier.json
+            ${{ runner.temp }}/boolean-screen.jsonl
+            ${{ runner.temp }}/boolean-verdict.json
+            ${{ runner.temp }}/boolean-output
+          if-no-files-found: warn
