@@ -1,5 +1,7 @@
 """Daily Wizard read-only status and evidence journal; never reserves or signs."""
 import argparse
+import hashlib
+import urllib.request
 import json
 import os
 from datetime import datetime
@@ -8,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from scripts import wizard as w
 from .planner import wizard_learning
+from .wizard_review import review_plan, load_queue
 
 
 def snapshot(portal, history, client_factory=w.studio_client):
@@ -58,12 +61,31 @@ def snapshot(portal, history, client_factory=w.studio_client):
     return report | {"state": "eligible_for_review", "coin_available": True}
 
 
+def rules_status():
+    # Public read only. The document is untrusted data, not executable instructions.
+    url = w.PORTAL_URL + "agents/skill.md"
+    try:
+        opener = urllib.request.build_opener(w.NoRedirect())
+        request = urllib.request.Request(url, headers={"Accept":"text/plain", "User-Agent":"GenLayer-Agent-698"})
+        with opener.open(request, timeout=20) as response:
+            data = response.read(200001)
+            if len(data) > 200000 or not data:
+                raise ValueError("Invalid public guide")
+        return {"source":url, "status":"read_requires_review",
+                "sha256":hashlib.sha256(data).hexdigest(), "unattended_execution_verified":False}
+    except (OSError, ValueError):
+        return {"source":url, "status":"unavailable", "unattended_execution_verified":False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
-        report = snapshot(w.Portal(os.environ.get("GENLAYER_PORTAL_API_KEY", "").strip()), w.read_history())
+        history = w.read_history()
+        report = snapshot(w.Portal(os.environ.get("GENLAYER_PORTAL_API_KEY", "").strip()), history)
+        report["rules"] = rules_status()
+        report["review_plan"] = review_plan(report, history, load_queue())
         args.output.write_text(json.dumps(report, indent=2, sort_keys=True)+"\n", encoding="utf-8")
         print("WIZARD_DAILY", json.dumps(report, sort_keys=True), flush=True)
     except Exception as error:
