@@ -1,0 +1,64 @@
+name: GF128 exact compositional proof and gas
+
+on:
+  push:
+    branches: [research/ethpq-preflight-review-20261213]
+    paths:
+      - '.github/workflows/gf128-exact-composition.yml'
+      - 'research/ethpq/gf128_exact_composition.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gf128-exact-composition-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  independent-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE: ghcr.io/muncleuscles/open-math-ratchet-v1@sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: MuncleUscles/pnp.fun
+          ref: 8030a9fa4fe3c80fbe6cd536bd959c28cb7e9596
+          path: .proof-tools
+          sparse-checkout: ratchet
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: 613e38242d2647e0bf2b3d43efa20e44259245a4
+          path: .historical-proof
+          sparse-checkout: research/ethpq
+          persist-credentials: false
+      - name: Prepare pinned artifact and proof source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gf128-compose-input" "$RUNNER_TEMP/gf128-compose-evidence"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 25 'https://raw.githubusercontent.com/pawansatoshi/pq-ratchets/fe8331b051dfc1b027136e5e1410af9c7b9e707c/research/artifacts/agent698-gf128-sparse-karatsuba-9687.json' -o "$RUNNER_TEMP/gf128-compose-input/artifact.json"
+          chmod 644 "$RUNNER_TEMP/gf128-compose-input/artifact.json"
+          install -m 644 research/ethpq/gf128_exact_composition.py .historical-proof/research/ethpq/coset_evm_polynomial_link.py "$RUNNER_TEMP/gf128-compose-input/"
+          node research/ethpq/gf128_exact_kernel_regression.mjs "$RUNNER_TEMP/gf128-compose-input/artifact.json" | tee "$RUNNER_TEMP/gf128-compose-evidence/kernel.json"
+          python3 -m py_compile "$RUNNER_TEMP/gf128-compose-input/"*.py
+      - name: Independent composition and unchanged stock gas checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "$IMAGE"
+          timeout --kill-after=10s 600s docker run --rm --pull=never --platform linux/amd64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 6g --memory-swap 6g --cpus 2 --pids-limit 128 --tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 --env HOME=/tmp --env PYTHONPATH=/trusted --volume "$GITHUB_WORKSPACE/.proof-tools/ratchet:/trusted/ratchet:ro" --volume "$RUNNER_TEMP/gf128-compose-input:/input:ro" "$IMAGE" python3 -B /input/gf128_exact_composition.py | tee "$RUNNER_TEMP/gf128-compose-evidence/proof.jsonl"
+      - name: Upload research evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: gf128-exact-composition
+          path: ${{ runner.temp }}/gf128-compose-evidence
+          if-no-files-found: error
+          retention-days: 14
