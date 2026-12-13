@@ -7,6 +7,7 @@ import json
 import random
 import sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paired_residue import M, M128, TARGET, DESCRIPTOR, RAW_HASH, oracle, emit, source, schedule_source
 
 L = (1<<80)-1
