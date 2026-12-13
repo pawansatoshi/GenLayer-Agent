@@ -1,0 +1,1041 @@
+{
+  "schema": "agent698-leanpcs-staged-evidence-v1",
+  "run": 49084295863,
+  "job": 150986078119,
+  "head_commit": "6c9a17df81710f73af711a1da8070dd9bca1e047",
+  "artifact": {
+    "id": 16663149326,
+    "name": "leanpcs-v2-staged-evidence",
+    "digest": "sha256:18ebddef5e753a614cf909aedf1fbe62a4c3e85280e09696c33556a058fe81c4"
+  },
+  "candidate_sha256": "02968e46083daa70037d6d22a4ac02d7446f2e6df41db2f72028cff46fa2f8dc",
+  "source": "staged_composition.py",
+  "official_equivalence": false,
+  "records": [
+    {
+      "catalog_target": {
+        "baseline": "276,027 gas",
+        "beneficiaries": [
+          "EF leanPCS / EIP-8288",
+          "Post-BN254 PQ Privacy Pools & RAILGUN",
+          "Binary-tower PIOP verifiers"
+        ],
+        "checker": "evm-equivalence-v1",
+        "epoch": 3,
+        "id": "leanpcs-privacy-piop-sumcheck-evm",
+        "maxCodesize": 2048,
+        "metric": "exec_gas",
+        "minStep": "2,750 gas",
+        "requireSource": true,
+        "upstream": {
+          "commit": "38432076ad4b8154f427f4e0eb851e8f799d8dc3",
+          "enforceSpdx": true,
+          "function": "verifyPrivacyPiop (4-round GF(2^128) R1CS degree-3 sumcheck + OOD eqEval)",
+          "license": "MIT",
+          "path": "eip-draft_leanPCS.md",
+          "repository": "leanEthereum/leanPCS"
+        },
+        "whyItMatters": "Establishes the worst-case plain-EVM gas floor for binary-tower GF(2^128) degree-3 R1CS sumcheck + multilinear OOD evaluation powering June I* post-BN254 post-quantum privacy proofs (RAILGUN / Privacy Pools without trusted setups)."
+      },
+      "cutoff": 22960,
+      "ledger_record": {
+        "baseline_value": 276027,
+        "best_metric": 25710,
+        "best_record": "pr-152-3f0de3c1a6ea-5794f2b0232f",
+        "checker": "evm-equivalence-v1",
+        "direction": "minimize",
+        "hard_bound": 3500,
+        "id": "leanpcs-privacy-piop-sumcheck-evm",
+        "improvements_count": 5,
+        "metric": "exec_gas",
+        "min_step_delta": 2750,
+        "reference_hash": "6fc040e9e322c592f4e71d55a16f92686e53928457d206bc8d471e603a4d87cd"
+      },
+      "observed_at": "2026-12-13T07:55:35.675519+00:00",
+      "scope": "latest-final"
+    },
+    {
+      "entry": 624,
+      "integer_products": [
+        [
+          454,
+          "carry_free",
+          1
+        ],
+        [
+          460,
+          "carry_free",
+          1
+        ],
+        [
+          468,
+          "carry_free",
+          1
+        ],
+        [
+          473,
+          "carry_free",
+          1
+        ],
+        [
+          533,
+          "radix16",
+          15
+        ],
+        [
+          541,
+          "radix16",
+          15
+        ],
+        [
+          544,
+          "radix16",
+          15
+        ],
+        [
+          555,
+          "radix16",
+          15
+        ],
+        [
+          558,
+          "radix16",
+          15
+        ],
+        [
+          562,
+          "radix16",
+          15
+        ],
+        [
+          570,
+          "radix16",
+          15
+        ],
+        [
+          573,
+          "radix16",
+          15
+        ],
+        [
+          579,
+          "radix16",
+          15
+        ],
+        [
+          581,
+          "radix16",
+          15
+        ],
+        [
+          591,
+          "radix16",
+          15
+        ],
+        [
+          594,
+          "radix16",
+          15
+        ],
+        [
+          597,
+          "radix16",
+          15
+        ],
+        [
+          606,
+          "radix16",
+          15
+        ],
+        [
+          608,
+          "radix16",
+          15
+        ],
+        [
+          616,
+          "radix16",
+          15
+        ],
+        [
+          454,
+          "carry_free",
+          1
+        ],
+        [
+          460,
+          "carry_free",
+          1
+        ],
+        [
+          468,
+          "carry_free",
+          1
+        ],
+        [
+          473,
+          "carry_free",
+          1
+        ],
+        [
+          533,
+          "radix16",
+          15
+        ],
+        [
+          541,
+          "radix16",
+          15
+        ],
+        [
+          544,
+          "radix16",
+          15
+        ],
+        [
+          555,
+          "radix16",
+          15
+        ],
+        [
+          558,
+          "radix16",
+          15
+        ],
+        [
+          562,
+          "radix16",
+          15
+        ],
+        [
+          570,
+          "radix16",
+          15
+        ],
+        [
+          573,
+          "radix16",
+          15
+        ],
+        [
+          579,
+          "radix16",
+          15
+        ],
+        [
+          581,
+          "radix16",
+          15
+        ],
+        [
+          591,
+          "radix16",
+          15
+        ],
+        [
+          594,
+          "radix16",
+          15
+        ],
+        [
+          597,
+          "radix16",
+          15
+        ],
+        [
+          606,
+          "radix16",
+          15
+        ],
+        [
+          608,
+          "radix16",
+          15
+        ],
+        [
+          616,
+          "radix16",
+          15
+        ]
+      ],
+      "layout": [
+        "ret",
+        "v3",
+        "v2",
+        "v1",
+        "v0",
+        "b"
+      ],
+      "monomials": 50997,
+      "negative_control": "rejected",
+      "official_equivalence": false,
+      "program": "candidate",
+      "residual_monomials": 0,
+      "stage": "exact_field_certificate",
+      "steps": 431,
+      "visited_instructions": 278
+    },
+    {
+      "entry": 151,
+      "integer_products": [],
+      "layout": [
+        "ret",
+        "a",
+        "b"
+      ],
+      "monomials": 50997,
+      "negative_control": "not_applicable",
+      "official_equivalence": false,
+      "program": "reference",
+      "residual_monomials": 0,
+      "stage": "exact_field_certificate",
+      "steps": 6953,
+      "visited_instructions": 227
+    },
+    {
+      "call": 1,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 2,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 3,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 4,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 5,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 6,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 7,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 8,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 9,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 10,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 11,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 12,
+      "program": "reference",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "branch_independence": true,
+      "domains": 12,
+      "events": 20,
+      "paths": 5,
+      "program": "reference",
+      "stage": "staged_inventory"
+    },
+    {
+      "call": 1,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 2,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 3,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 4,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 5,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 6,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 7,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 8,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 9,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 10,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 11,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "call": 12,
+      "program": "candidate",
+      "reason": null,
+      "result": "unsat",
+      "stage": "staged_domain"
+    },
+    {
+      "branch_independence": true,
+      "domains": 12,
+      "events": 20,
+      "paths": 3,
+      "program": "candidate",
+      "stage": "staged_inventory"
+    },
+    {
+      "reason": null,
+      "result": "sat",
+      "stage": "success_path_feasibility"
+    },
+    {
+      "candidate": 0,
+      "reason": null,
+      "reference": 0,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 1,
+      "reason": null,
+      "reference": 0,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 2,
+      "reason": null,
+      "reference": 0,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 0,
+      "reason": null,
+      "reference": 1,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 1,
+      "reason": null,
+      "reference": 1,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 0,
+      "reason": null,
+      "reference": 2,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 1,
+      "reason": null,
+      "reference": 2,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 2,
+      "reason": null,
+      "reference": 2,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 0,
+      "reason": null,
+      "reference": 3,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 1,
+      "reason": null,
+      "reference": 3,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 2,
+      "reason": null,
+      "reference": 3,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 0,
+      "reason": null,
+      "reference": 4,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 1,
+      "reason": null,
+      "reference": 4,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "candidate": 2,
+      "reason": null,
+      "reference": 4,
+      "result": "unsat",
+      "stage": "guard_path_pair"
+    },
+    {
+      "event": 0,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 0
+    },
+    {
+      "event": 0,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 1
+    },
+    {
+      "event": 0,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 2
+    },
+    {
+      "event": 0,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 3
+    },
+    {
+      "event": 0,
+      "operation": "hash",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 1,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 0
+    },
+    {
+      "event": 1,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 1
+    },
+    {
+      "event": 1,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 2
+    },
+    {
+      "event": 1,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 3
+    },
+    {
+      "event": 1,
+      "operation": "hash",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 2,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 2,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 3,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 3,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 4,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 0
+    },
+    {
+      "event": 4,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 1
+    },
+    {
+      "event": 4,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 2
+    },
+    {
+      "event": 4,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 3
+    },
+    {
+      "event": 4,
+      "operation": "hash",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 5,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 5,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 6,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 6,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 7,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 0
+    },
+    {
+      "event": 7,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 1
+    },
+    {
+      "event": 7,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 2
+    },
+    {
+      "event": 7,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 3
+    },
+    {
+      "event": 7,
+      "operation": "hash",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 8,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 8,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 9,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 9,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 10,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 0
+    },
+    {
+      "event": 10,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 1
+    },
+    {
+      "event": 10,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 2
+    },
+    {
+      "event": 10,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 3
+    },
+    {
+      "event": 10,
+      "operation": "hash",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 11,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 11,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 12,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 12,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 13,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 0
+    },
+    {
+      "event": 13,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 1
+    },
+    {
+      "event": 13,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 2
+    },
+    {
+      "event": 13,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 3
+    },
+    {
+      "event": 13,
+      "operation": "hash",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 14,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 14,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 15,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 15,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 16,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 0
+    },
+    {
+      "event": 16,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 1
+    },
+    {
+      "event": 16,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 2
+    },
+    {
+      "event": 16,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 3
+    },
+    {
+      "event": 16,
+      "operation": "hash",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 17,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 17,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 18,
+      "reason": null,
+      "result": "unsat",
+      "stage": "field_input_pair"
+    },
+    {
+      "event": 18,
+      "operation": "field",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "event": 19,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 0
+    },
+    {
+      "event": 19,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 1
+    },
+    {
+      "event": 19,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 2
+    },
+    {
+      "event": 19,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 3
+    },
+    {
+      "event": 19,
+      "reason": null,
+      "result": "unsat",
+      "stage": "transcript_word",
+      "word": 4
+    },
+    {
+      "event": 19,
+      "operation": "hash",
+      "result": "unsat",
+      "stage": "operation_induction"
+    },
+    {
+      "meaning": "pcs_claim",
+      "reason": null,
+      "result": "unsat",
+      "stage": "return_word",
+      "word": 0
+    },
+    {
+      "meaning": "ok",
+      "reason": null,
+      "result": "unsat",
+      "stage": "return_word",
+      "word": 1
+    },
+    {
+      "reason": null,
+      "result": "sat",
+      "stage": "negative_return_control"
+    },
+    {
+      "field_calls": 12,
+      "field_domains": 24,
+      "guard_pairs": 14,
+      "hash_calls": 8,
+      "independent_equivalence": "proved",
+      "official_equivalence": false,
+      "operation_pairs": 20,
+      "return_results": [
+        "unsat",
+        "unsat"
+      ],
+      "return_words": 2,
+      "scope": "conditional exact-kernel composition; observable return behavior; not gas or official acceptance",
+      "stage": "staged_final"
+    }
+  ]
+}
