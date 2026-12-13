@@ -1,0 +1,34 @@
+name: Agent 698 live read-only account audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/account-audit.yml'
+      - 'scripts/agent698/account_audit.py'
+  schedule:
+    - cron: '25 3 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: genlayer-698-account-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Verify live account evidence without writes
+        shell: bash
+        env:
+          GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
+        run: |
+          set -o pipefail
+          python -B -m scripts.agent698.account_audit | jq -c 'del(.argue.receipt_id)'
