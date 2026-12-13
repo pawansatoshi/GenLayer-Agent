@@ -115,3 +115,10 @@ The authenticated Agent 698 task listed all six tracks. The public directory and
 | 6 | Post-Quantum Cryptographic Theory | The active T1.1 intake is an exact QROM collision bound. It requires new proof work against the registered statement, external overlap review and the official Lean checker. No competitive proof obtained. |
 
 [Verified Ethereum #436](https://github.com/MuncleUscles/verified-ethereum/pull/436) · [Verified Ethereum #387](https://github.com/MuncleUscles/verified-ethereum/pull/387) · [Keccak #436](https://github.com/MuncleUscles/keccak-proving/pull/436) · [Keccak #465](https://github.com/MuncleUscles/keccak-proving/pull/465)
+
+
+## 13 December 2026 · GF128 and Falcon follow-up
+
+[Experiment ledger and proof audit](audit/README.md) · [Five independent jobs](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49063347059) · [Stock diagnostics](audit/evidence/stock.json) · [Finalized reads](audit/frontier/20261213.json)
+
+The new paired GF128 build reached 9,129 gas and the Falcon diagonal build reached 34,658, with exact source rebuilds, independently audited arithmetic, full-domain guard checks and stock revm witness confirmation. Both still lack an unmodified equivalence verdict. The shift-only control cost 25,389 gas and also timed out. Preserve the two live submission heads and review the block rule and Falcon guard composition with maintainers. Recompute both frontiers before any submission decision.

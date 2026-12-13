@@ -1,0 +1,555 @@
+[
+  {
+    "fixture": "gf",
+    "official_acceptance": false,
+    "peak_python_kib": 54764,
+    "ratchet_config": {
+      "baseline_value": 161193,
+      "checker": "evm-equivalence-v1",
+      "direction": "minimize",
+      "hard_bound": 3000,
+      "id": "leanpcs-gf128-mulfield-coset8-evm",
+      "metric": "exec_gas",
+      "min_step_delta": 1600,
+      "reference_hash": "3f4bcac282d3e15c1923d9ebf4ff39a1c634d3b379bebbcfbfd06653b8b5da53"
+    },
+    "reference_sha256": "57ab60769d92b10ccec9b1f154a64f8f4799da32e6e6489809b58109e5d52a86",
+    "runtime_bytes": 959,
+    "runtime_sha256": "8c50b8d36f30bd7d0ad1abff5917545d3e5e689e983a61aed01e216d308c757a",
+    "seconds": 0.021,
+    "source": {
+      "cli": [
+        "solc",
+        "--strict-assembly",
+        "--evm-version",
+        "prague",
+        "--bin"
+      ],
+      "language": "Yul",
+      "solc": "0.8.37+commit.f401782d",
+      "source_sha256": "a971d33d5ad5f168c6446c081d9e7e793607e55c099b4394582933601dbc8b84",
+      "spdx": "MIT"
+    },
+    "stage": "rebuild",
+    "z3": "5.5.0"
+  },
+  {
+    "official_acceptance": false,
+    "peak_python_kib": 55020,
+    "rejected": {
+      "carry_bit": "unsafe projection",
+      "fixed_destination": "wrong continuation or return stack",
+      "frame_escape": "read below frame",
+      "ignored_claim": "scalar differential",
+      "lost_coefficient": "incorrect bilinear map",
+      "memory_effect": "unsupported instruction",
+      "nonlinear": "non-bilinear product",
+      "overlap": "overlapping OR",
+      "pending_xor": "unprojected integer carry",
+      "return_in_data": "return address used as data",
+      "selector": "scalar differential",
+      "sixteen_contributors": "unproved carry bound",
+      "stack_overflow": "possible stack fault"
+    },
+    "seconds": 0.14,
+    "stage": "controls"
+  },
+  {
+    "official_acceptance": false,
+    "outcomes": {
+      "reverted": 33,
+      "success_false": 64,
+      "success_true": 64
+    },
+    "peak_python_kib": 55020,
+    "seconds": 0.621,
+    "stage": "differential"
+  },
+  {
+    "candidate_paths": 3,
+    "coverage": [
+      {
+        "check": "reference coverage",
+        "result": "unsat",
+        "seconds": 0.3036,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 123743920752,
+          "rlimit count": 353007262,
+          "sat conflicts": 6
+        }
+      },
+      {
+        "check": "candidate coverage",
+        "result": "unsat",
+        "seconds": 0.0059,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 124060290199,
+          "rlimit count": 353008256
+        }
+      }
+    ],
+    "domain_checks": [
+      {
+        "check": "domain 1",
+        "from_pc": 291,
+        "peak_stack": 35,
+        "result": "unsat",
+        "return_pc": 292,
+        "seconds": 0.0001,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 67615301833,
+          "rlimit count": 289410867
+        }
+      },
+      {
+        "check": "domain 2",
+        "from_pc": 303,
+        "peak_stack": 37,
+        "result": "unsat",
+        "return_pc": 304,
+        "seconds": 0.0001,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 67685189596,
+          "rlimit count": 289411097
+        }
+      },
+      {
+        "check": "domain 3",
+        "from_pc": 319,
+        "peak_stack": 33,
+        "result": "unsat",
+        "return_pc": 320,
+        "seconds": 0.0002,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 68468439305,
+          "rlimit count": 290034253
+        }
+      },
+      {
+        "check": "domain 4",
+        "from_pc": 291,
+        "peak_stack": 35,
+        "result": "unsat",
+        "return_pc": 292,
+        "seconds": 0.0002,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 76288047013,
+          "rlimit count": 299987141
+        }
+      },
+      {
+        "check": "domain 5",
+        "from_pc": 303,
+        "peak_stack": 37,
+        "result": "unsat",
+        "return_pc": 304,
+        "seconds": 0.0001,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 76372295195,
+          "rlimit count": 299987371
+        }
+      },
+      {
+        "check": "domain 6",
+        "from_pc": 319,
+        "peak_stack": 33,
+        "result": "unsat",
+        "return_pc": 320,
+        "seconds": 0.0002,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 77294147004,
+          "rlimit count": 300610947
+        }
+      },
+      {
+        "check": "domain 7",
+        "from_pc": 291,
+        "peak_stack": 31,
+        "result": "unsat",
+        "return_pc": 292,
+        "seconds": 0.0002,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 86135631280,
+          "rlimit count": 311126753
+        }
+      },
+      {
+        "check": "domain 8",
+        "from_pc": 303,
+        "peak_stack": 33,
+        "result": "unsat",
+        "return_pc": 304,
+        "seconds": 0.0002,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 86419110135,
+          "rlimit count": 311228865
+        }
+      },
+      {
+        "check": "domain 9",
+        "from_pc": 319,
+        "peak_stack": 29,
+        "result": "unsat",
+        "return_pc": 320,
+        "seconds": 0.0001,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 88057003325,
+          "rlimit count": 312479667
+        }
+      },
+      {
+        "check": "domain 10",
+        "from_pc": 580,
+        "peak_stack": 29,
+        "result": "unsat",
+        "return_pc": 581,
+        "seconds": 0.0002,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 105053516317,
+          "rlimit count": 332073521
+        }
+      },
+      {
+        "check": "domain 11",
+        "from_pc": 580,
+        "peak_stack": 31,
+        "result": "unsat",
+        "return_pc": 581,
+        "seconds": 0.0002,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 105494425741,
+          "rlimit count": 332427567
+        }
+      },
+      {
+        "check": "domain 12",
+        "from_pc": 580,
+        "peak_stack": 27,
+        "result": "unsat",
+        "return_pc": 581,
+        "seconds": 0.0001,
+        "stats": {
+          "max memory": 268.49,
+          "num allocs": 107563648424,
+          "rlimit count": 334579575
+        }
+      }
+    ],
+    "entry": 584,
+    "kernel_instructions": 196,
+    "kernel_peak_words": 18,
+    "official_acceptance": false,
+    "pairs": [
+      {
+        "check": "pair 0/0",
+        "result": "identical observable"
+      },
+      {
+        "check": "pair 0/1",
+        "result": "identical observable"
+      },
+      {
+        "check": "pair 0/2",
+        "result": "unsat",
+        "seconds": 0.0023,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 124964371704,
+          "rlimit count": 353011709
+        }
+      },
+      {
+        "check": "pair 1/0",
+        "result": "unsat",
+        "seconds": 0.0137,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 127391062844,
+          "rlimit count": 353017075
+        }
+      },
+      {
+        "check": "pair 1/1",
+        "result": "unsat",
+        "seconds": 0.012,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 129200637117,
+          "rlimit count": 353039934
+        }
+      },
+      {
+        "check": "pair 1/2",
+        "result": "unsat",
+        "seconds": 0.6458,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 133808169030,
+          "rlimit count": 353915839
+        }
+      },
+      {
+        "check": "pair 2/0",
+        "result": "identical observable"
+      },
+      {
+        "check": "pair 2/1",
+        "result": "identical observable"
+      },
+      {
+        "check": "pair 2/2",
+        "result": "unsat",
+        "seconds": 0.0118,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 135509618569,
+          "rlimit count": 353938798
+        }
+      },
+      {
+        "check": "pair 3/0",
+        "result": "identical observable"
+      },
+      {
+        "check": "pair 3/1",
+        "result": "identical observable"
+      },
+      {
+        "check": "pair 3/2",
+        "result": "unsat",
+        "seconds": 0.1657,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 137546953349,
+          "rlimit count": 353942970,
+          "sat conflicts": 5
+        }
+      },
+      {
+        "check": "pair 4/0",
+        "result": "identical observable"
+      },
+      {
+        "check": "pair 4/1",
+        "result": "identical observable"
+      },
+      {
+        "check": "pair 4/2",
+        "result": "unsat",
+        "seconds": 0.0115,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 138976615041,
+          "rlimit count": 353948307
+        }
+      }
+    ],
+    "peak_python_kib": 399116,
+    "product_bounds": [
+      [
+        810,
+        1
+      ],
+      [
+        816,
+        1
+      ],
+      [
+        824,
+        1
+      ],
+      [
+        829,
+        1
+      ],
+      [
+        836,
+        15
+      ],
+      [
+        841,
+        15
+      ],
+      [
+        850,
+        15
+      ],
+      [
+        869,
+        15
+      ],
+      [
+        874,
+        15
+      ],
+      [
+        883,
+        15
+      ],
+      [
+        906,
+        15
+      ],
+      [
+        916,
+        15
+      ],
+      [
+        928,
+        15
+      ]
+    ],
+    "reference_paths": 5,
+    "seconds": 39.643,
+    "stage": "independent_gf",
+    "summary_gas": [
+      9687
+    ]
+  },
+  {
+    "official_acceptance": false,
+    "path_counts": [
+      5,
+      3
+    ],
+    "path_steps": [
+      [
+        19,
+        49623,
+        538,
+        46,
+        28
+      ],
+      [
+        9,
+        61,
+        3095
+      ]
+    ],
+    "peak_python_kib": 399116,
+    "seconds": 73.366,
+    "stage": "stock_paths"
+  },
+  {
+    "checks": [
+      {
+        "check": "reference uncovered",
+        "result": "unsat",
+        "seconds": 0.0501,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 1257435759013,
+          "rlimit count": 542990560,
+          "sat conflicts": 8
+        }
+      },
+      {
+        "check": "reference wrong success set",
+        "result": "unsat",
+        "seconds": 0.0478,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 1260307143850,
+          "rlimit count": 543016020,
+          "sat conflicts": 5
+        }
+      },
+      {
+        "check": "reference reverted canonical input",
+        "result": "unsat",
+        "seconds": 0.0424,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 1262275903582,
+          "rlimit count": 543024564,
+          "sat conflicts": 4
+        }
+      },
+      {
+        "check": "candidate uncovered",
+        "result": "unsat",
+        "seconds": 0.0017,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 1262856918284,
+          "rlimit count": 543024828
+        }
+      },
+      {
+        "check": "candidate wrong success set",
+        "result": "unsat",
+        "seconds": 0.0437,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 1265084690510,
+          "rlimit count": 543044105,
+          "sat conflicts": 3
+        }
+      },
+      {
+        "check": "candidate reverted canonical input",
+        "result": "unsat",
+        "seconds": 0.0032,
+        "stats": {
+          "max memory": 314.02,
+          "num allocs": 1265730559958,
+          "rlimit count": 543046431
+        }
+      }
+    ],
+    "official_acceptance": false,
+    "peak_python_kib": 399116,
+    "seconds": 73.563,
+    "stage": "stock_path_guard_audit"
+  },
+  {
+    "anvil": "anvil Version: 1.7.1",
+    "candidate_corpus": 9687,
+    "corpus": 22,
+    "official_acceptance": false,
+    "peak_python_kib": 399116,
+    "reference_corpus": 161193,
+    "seconds": 79.539,
+    "stage": "stock_gas",
+    "witnesses": {
+      "candidate": {
+        "gas": 9687,
+        "revm_gas": 9687,
+        "successful_paths": 1,
+        "unreachable_skipped": 0,
+        "witness_calldata": "ebfa1a74000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "witness_sha256": "21f9dafd22592f4bbd2714c218e42870c63d084e1b2ab9ace5a526a04fbf0d4b"
+      },
+      "reference": {
+        "gas": 161193,
+        "revm_gas": 161193,
+        "successful_paths": 1,
+        "unreachable_skipped": 0,
+        "witness_calldata": "ebfa1a74000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "witness_sha256": "f0a7c135ff40d0cd7e7de174913185cf9f3b2ba880fe1ca40e61327a9514d9f5"
+      }
+    }
+  },
+  {
+    "fixture": "gf",
+    "independent_only": true,
+    "official_acceptance": false,
+    "peak_python_kib": 399116,
+    "seconds": 79.539,
+    "stage": "complete",
+    "submission_ready": false
+  }
+]

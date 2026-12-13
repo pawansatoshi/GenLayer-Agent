@@ -6,7 +6,7 @@
     {
       "cutoff": 10140,
       "max_bytes": 2048,
-      "observed_at": "2026-12-13T03:47:41.731819+00:00",
+      "observed_at": "2026-12-13T03:51:54.492272+00:00",
       "record": {
         "baseline_value": 161193,
         "best_metric": 11740,
@@ -24,7 +24,7 @@
     {
       "cutoff": 69404,
       "max_bytes": 989,
-      "observed_at": "2026-12-13T03:47:42.403560+00:00",
+      "observed_at": "2026-12-13T03:51:55.173613+00:00",
       "record": {
         "baseline_value": 301812,
         "best_metric": 72404,
