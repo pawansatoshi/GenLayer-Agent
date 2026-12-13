@@ -1,0 +1,25 @@
+name: Wizard migration verification (no signing)
+on:
+  push:
+    branches: [research/wizard-698-readonly-dec13]
+    paths: [.github/workflows/wizard-migration-verify.yml, scripts/wizard.py, tests/test_wizard.py]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r scripts/wizard-requirements.txt
+      - name: Run existing and migration tests
+        run: python -B -m unittest discover -s tests -p test_wizard.py -v
+      - name: Read current deployment, historic receipt and coin via pinned SDK
+        env:
+          GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
+        run: python -B -m scripts.wizard inspect
