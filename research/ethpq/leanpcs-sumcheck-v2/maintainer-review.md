@@ -61,3 +61,28 @@ Common symbolic results are justified only by sequentially discharged
 input obligations. A modified return-word negative control is included.
 The experiment is running; no additional result or acceptance is claimed.
 Maintainer request remains a draft pending evidence review.
+
+## Verified final staged result (13 December 2026)
+
+The independent staged run completed successfully, with both exact field
+certificates matching 50,997 monomials and zero residuals, 24/24 canonical
+call-domain checks, 14/14 guard-pair checks, 33/33 hash-preimage word
+checks (eight hashes), 12/12 field-operation input checks, and 2/2
+return-word mismatch checks UNSAT. The deliberate return mutation was
+SAT and the kernel mutation was rejected. The final independent verdict
+is `proved`, scoped to observable return behavior under the stated
+compositional proof model. It is **not an official checker verdict**.
+The official checker has not accepted the candidate, and 19,429 remains
+a corpus maximum rather than an officially established worst-case gas
+metric.
+
+- [Pinned implementation and workflow](https://github.com/pawansatoshi/GenLayer-Agent/tree/6c9a17df81710f73af711a1da8070dd9bca1e047/research/ethpq/leanpcs-sumcheck-v2)
+- [Successful staged run](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49084295863/job/150986078119)
+- [Preserved JSON evidence](https://github.com/pawansatoshi/GenLayer-Agent/blob/75f12fdcfa07342aec3d923804b1a20b259e497a/research/ethpq/leanpcs-sumcheck-v2/staged-proof-evidence-49084295863.json)
+- [Workflow artifact](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49084295863/artifacts/16663149326) (expires 2027-03-13; SHA-256 archive digest recorded in JSON).
+
+Request: review whether the proof decomposition can inform a sound,
+officially supported equivalence implementation. We seek technical
+guidance, not an exception, automatic acceptance, or reward based on
+the independent result. No signed claim, preflight or Studio transaction
+has been made for this candidate.
