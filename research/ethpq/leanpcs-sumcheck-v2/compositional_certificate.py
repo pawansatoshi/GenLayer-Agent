@@ -192,7 +192,7 @@ def certify(code,candidate,expected):
                 if candidate:
                     neg,*_=execute(ins,dests,entry,[exact[k] for k in layout],True)
                     if word(neg)==expected:raise ValueError("Negative control failed")
-                    if Counter(m[1] for m in muls)!={"radix16":16,"carry_free":4}:raise ValueError("Unexpected product geometry")
+                    if Counter(m[1] for m in muls)!={"radix16":32,"carry_free":8}:raise ValueError("Unexpected product geometry")
                 matches.append((entry,layout,muls,visited,steps))
             except (ValueError,KeyError,IndexError,TypeError,OverflowError):continue
     # Reference multiplication is symmetric, so swapping a/b may yield
