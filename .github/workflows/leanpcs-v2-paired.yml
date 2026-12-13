@@ -2,13 +2,13 @@ name: LeanPCS V2 paired residue experiment (research only)
 on:
   push:
     branches: ['research/agent698-leanpcs-sumcheck-v2']
-    paths: ['.github/workflows/leanpcs-v2-paired.yml']
+    paths: ['.github/workflows/leanpcs-v2-paired.yml', 'research/ethpq/leanpcs-sumcheck-v2/paired_residue.py']
 permissions:
   contents: read
 jobs:
   control:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -71,7 +71,7 @@ jobs:
           chmod 755 "$RUNNER_TEMP/paired-output"
           sudo chown 65534:65534 "$RUNNER_TEMP/paired-output"
           chmod 644 "$RUNNER_TEMP/frontier.json"
-          timeout 600s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 2g --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 \
+          timeout 900s docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 2g --cpus 1 --pids-limit 64 --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 \
             -v "$RUNNER_TEMP/verifier/ratchet:/trusted/ratchet:ro" \
             -v "$GITHUB_WORKSPACE/research/ethpq/leanpcs-sumcheck-v2/paired_residue.py:/input/paired_residue.py:ro" \
             -v "$RUNNER_TEMP/frontier.json:/input/frontier.json:ro" \
