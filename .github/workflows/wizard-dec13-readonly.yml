@@ -52,6 +52,13 @@ jobs:
               with opener.open(req,timeout=20) as resp: data=json.load(resp)
               if data.get("error") or "result" not in data: raise SystemExit("Public RPC read failed: "+method)
               return data["result"]
+          print("PORTAL_DEPLOYMENT",json.dumps({"contract":address,"chain_id":result["chain_id"],"rpc_host_confirmed":True,"wallet_linked":agent.get("wallet_linked") is True},sort_keys=True),flush=True)
+          tasks=me.get("tasks") or []
+          wizard=[t for t in tasks if isinstance(t,dict) and t.get("key")=="wizard"]
+          for t in wizard:
+              steps=t.get("steps") or []
+              print("PORTAL_WIZARD_MODE",json.dumps({"listed":True,"done":t.get("done") is True,"managed_move_documented":any(isinstance(x,str) and "managed" in x.lower() for x in steps),"linked_transaction_documented":any(isinstance(x,str) and "ask_for_coin" in x for x in steps)},sort_keys=True),flush=True)
+          if not wizard: print("PORTAL_WIZARD_MODE",json.dumps({"listed":False}),flush=True)
           cid=rpc("eth_chainId",[])
           if int(cid,16)!=61999: raise SystemExit("RPC chain mismatch")
           schema=rpc("gen_getContractSchema",[address])
