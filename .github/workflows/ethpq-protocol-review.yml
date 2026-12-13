@@ -5,19 +5,48 @@ on:
     paths:
       - '.github/workflows/ethpq-protocol-review.yml'
       - 'research/ethpq/protocol-review/*.patch'
+      - 'research/ethpq/protocol-review/controls/*'
       - 'research/ethpq/protocol-review/*.py'
       - 'research/ethpq/protocol-review/*.sh'
 permissions:
   contents: read
 jobs:
+  scope:
+    if: github.repository == 'pawansatoshi/GenLayer-Agent'
+    runs-on: ubuntu-24.04
+    outputs:
+      cases: ${{ steps.affected.outputs.cases }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: affected
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          all='["tests","controls","diagonals","fal","gf","paired"]'
+          cases=$all
+          dir=research/ethpq/protocol-review
+          if [[ "$(git rev-parse HEAD^ 2>/dev/null || true)" == "$BEFORE" ]] &&
+              git diff --quiet HEAD^ HEAD -- "$dir/check.py" "$dir/replay.sh" research/ethpq/audit; then
+            if git diff --quiet HEAD^ HEAD -- "$dir/gf128.patch" && ! git diff --quiet HEAD^ HEAD -- "$dir/falcon_sparse.patch"; then
+              cases='["tests","controls","diagonals","fal"]'
+            elif git diff --quiet HEAD^ HEAD -- "$dir/falcon_sparse.patch" && ! git diff --quiet HEAD^ HEAD -- "$dir/gf128.patch"; then
+              cases='["tests","controls","gf","paired"]'
+            fi
+          fi
+          echo "cases=$cases" >> "$GITHUB_OUTPUT"
   replay:
+    needs: scope
     if: github.repository == 'pawansatoshi/GenLayer-Agent'
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:
-        case: [tests, paired, gf, diagonals, fal]
+        case: ${{ fromJSON(needs.scope.outputs.cases) }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -25,6 +54,11 @@ jobs:
       - name: Test research patches in a disposable protocol checkout
         run: |
           set -euo pipefail
+          if [ "${{ matrix.case }}" = controls ]; then
+            bash research/ethpq/protocol-review/controls/run.sh | tee result.json
+            test "$(wc -l < result.json)" -eq 9
+            exit 0
+          fi
           bash research/ethpq/protocol-review/replay.sh ${{ matrix.case }} | tee result.json
           if [ "${{ matrix.case }}" != tests ]; then
             python3 - <<'PY'

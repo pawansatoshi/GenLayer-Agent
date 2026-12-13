@@ -1,21 +1,36 @@
 diff --git a/ratchet/evm_miter.py b/ratchet/evm_miter.py
-index 911fee8408668a78a5bacefd5f51f7ff9c563ea6..aeced63c78bb38e5e466d803f13784e39982ee24 100644
+index 911fee8408668a78a5bacefd5f51f7ff9c563ea6..d96723c34bb5382f26895e9503f1761cf9258947 100644
 --- a/ratchet/evm_miter.py
 +++ b/ratchet/evm_miter.py
-@@ -628,6 +628,13 @@ def prove_equivalent(ref_code, cand_code, anvil=None, limits=None, *, target_id=
-             if _slices_unsat(conds, [p[-1] for p in (r.path, c.path) if p], bool(axioms)):
+@@ -609,6 +609,11 @@ def prove_equivalent(ref_code, cand_code, anvil=None, limits=None, *, target_id=
+         from ratchet.partition_unpackz import prove_partitioned_outputs
+     else:
+         prove_partitioned_outputs = None
++    sparse_norm = False
++    if (target_id == 'ethfalcon-normalize512-evm' and not shared.sym_hashes
++            and sum(o.ok for o in ref) == sum(o.ok for o in cand) == 1):
++        from ratchet.partition_falcon_sparse import prove_sparse_norm
++        sparse_norm = prove_sparse_norm(ref, cand, shared.calldata)
+     for r in ref:
+         for c in cand:
+             mm = mismatch(r, c)
+@@ -619,6 +624,16 @@ def prove_equivalent(ref_code, cand_code, anvil=None, limits=None, *, target_id=
+                     and prove_partitioned_outputs(r, c)):
                  pairs['bv'] += 1
                  continue
-+            if (target_id == 'ethfalcon-normalize512-evm' and r.ok and c.ok
-+                    and not shared.sym_hashes
-+                    and sum(o.ok for o in ref) == sum(o.ok for o in cand) == 1):
-+                from ratchet.partition_falcon_sparse import prove_sparse_norm
-+                if prove_sparse_norm(ref, cand, shared.calldata):
++            if sparse_norm:
++                # checked_output proves both success sets equal G and both
++                # failure unions equal !G. Each mixed pair implies G & !G.
++                # Same-status failures already have mismatch() == None.
++                if r.ok != c.ok:
++                    pairs['sparse_domain'] = pairs.get('sparse_domain', 0) + 1
++                    continue
++                if r.ok and c.ok:
 +                    pairs['sparse_norm'] = 1
 +                    continue
-             # 1. cheap bit-vector attempt (most pairs are decided here); wide ADDMOD/MULMOD
-             #    arithmetic goes straight to the full decision, which lifts it first
-             if not S.wide_arith(formulas):
+             paths = axioms + list(r.path) + list(c.path)
+             formulas = paths + [mm]
+             # 0. a conjunct subset that is unsat proves the pair unsat: try the independence
 diff --git a/ratchet/partition_falcon_sparse.py b/ratchet/partition_falcon_sparse.py
 new file mode 100644
 index 0000000000000000000000000000000000000000..01178e21d0c077245330b8dcdeabbe00519cb09c
@@ -257,10 +272,10 @@ index 0000000000000000000000000000000000000000..01178e21d0c077245330b8dcdeabbe00
 +        return False
 diff --git a/tests/test_partition_falcon_sparse.py b/tests/test_partition_falcon_sparse.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..025ba5df0c9a25bc987324b7c99df3c8252dd2ee
+index 0000000000000000000000000000000000000000..ec0fdac7b56e83966d0e1d949c228d60ec1db472
 --- /dev/null
 +++ b/tests/test_partition_falcon_sparse.py
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,120 @@
 +"""Check inference boundaries independently of source layout and bytecode identity."""
 +import unittest
 +from unittest.mock import patch
@@ -361,6 +376,20 @@ index 0000000000000000000000000000000000000000..025ba5df0c9a25bc987324b7c99df3c8
 +        outcomes[0].ret.pop()
 +        with self.assertRaises(P.Unsupported):
 +            P.checked_output(outcomes, guard)
++
++    def test_failure_union_is_exact(self):
++        valid, split = z3.Bools("valid split")
++        ok, bad = outputs(valid, S.ONE)
++        bad.path.append(split)
++        with self.assertRaises(P.Unsupported):
++            P.checked_output([ok, bad], valid)
++        other = S.Outcome([z3.Not(valid), z3.Not(split)], False, [], 0, "revert", 1)
++        self.assertTrue(P.checked_output([ok, bad, other], valid).eq(S.ONE))
++        other.path = [z3.Not(split)]
++        with self.assertRaises(P.Unsupported):
++            P.checked_output([ok, bad, other], valid)
++        with self.assertRaises(P.Unsupported):
++            P.checked_output([ok, ok, bad, other], valid)
 +
 +    def test_fallback_replays_wrong_answer(self):
 +        with self.assertRaisesRegex(evm_miter.Counterexample, "replayed concretely"):
