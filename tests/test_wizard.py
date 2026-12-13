@@ -17,6 +17,9 @@ NEW_HASH = "0x" + "ab" * 32
 class WizardTests(unittest.TestCase):
     def setUp(self):
         self.history = wizard.read_history()
+        # Historical signer test fixtures are pinned to the pre-round checkpoint.
+        self.history["attempts"] = [row for row in self.history["attempts"] if row["id"] <= 31944]
+        self.history["excluded_strategy_families"] = [family for family in self.history["excluded_strategy_families"] if family not in {name for name, _ in wizard.DEC13_CANDIDATES}]
         # Existing signer mechanics are tested with mocked I/O only.
         self.enterContext(patch.object(wizard, "DEPLOYMENT_WRITE_REVIEWED", True))
         self.portal = Mock()
@@ -144,6 +147,14 @@ class WizardTests(unittest.TestCase):
             self.assertEqual(bounty.call_count,5)
             self.assertEqual(coin.call_count,5)
             self.assertEqual(pause.call_count,4)
+
+    def test_all_dec13_receipts_retire_candidate_bank(self):
+        history = wizard.read_history()
+        self.assertEqual(history["attempts"][-1]["id"], 39594)
+        self.assertEqual(len([row for row in history["attempts"] if row.get("source_run") == "49091105631"]), 5)
+        self.assertEqual(wizard.historical_contract(history["attempts"][-1]), wizard.CONTRACT)
+        for family, argument in wizard.DEC13_CANDIDATES:
+            self.assertTrue(wizard.candidate_used(history, family, argument))
 
     def test_recorded_candidate_is_retired_and_status_only_uses_get(self):
         self.assertIsNone(wizard.inspect(self.portal, self.client, self.history))
