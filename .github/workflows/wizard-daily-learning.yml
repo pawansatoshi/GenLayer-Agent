@@ -9,6 +9,7 @@ on:
       - '.github/workflows/wizard-daily-learning.yml'
       - 'scripts/agent698/wizard_daily.py'
       - 'learning/wizard-history.json'
+      - 'tests/test_wizard*.py'
 permissions:
   contents: read
 concurrency:
