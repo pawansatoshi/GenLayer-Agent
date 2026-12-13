@@ -4,10 +4,12 @@ on:
     - cron: '35 3 * * *'
   workflow_dispatch:
   push:
-    branches: [main, fix/wizard-durable-learning-daily]
+    branches: [main, fix/wizard-daily-review-controller]
     paths:
       - '.github/workflows/wizard-daily-learning.yml'
       - 'scripts/agent698/wizard_daily.py'
+      - 'scripts/agent698/wizard_review.py'
+      - 'learning/wizard-review-queue.json'
       - 'learning/wizard-history.json'
       - 'tests/test_wizard*.py'
 permissions:
