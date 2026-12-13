@@ -1,0 +1,369 @@
+diff --git a/ratchet/evm_miter.py b/ratchet/evm_miter.py
+index 911fee8408668a78a5bacefd5f51f7ff9c563ea6..aeced63c78bb38e5e466d803f13784e39982ee24 100644
+--- a/ratchet/evm_miter.py
++++ b/ratchet/evm_miter.py
+@@ -628,6 +628,13 @@ def prove_equivalent(ref_code, cand_code, anvil=None, limits=None, *, target_id=
+             if _slices_unsat(conds, [p[-1] for p in (r.path, c.path) if p], bool(axioms)):
+                 pairs['bv'] += 1
+                 continue
++            if (target_id == 'ethfalcon-normalize512-evm' and r.ok and c.ok
++                    and not shared.sym_hashes
++                    and sum(o.ok for o in ref) == sum(o.ok for o in cand) == 1):
++                from ratchet.partition_falcon_sparse import prove_sparse_norm
++                if prove_sparse_norm(ref, cand, shared.calldata):
++                    pairs['sparse_norm'] = 1
++                    continue
+             # 1. cheap bit-vector attempt (most pairs are decided here); wide ADDMOD/MULMOD
+             #    arithmetic goes straight to the full decision, which lifts it first
+             if not S.wide_arith(formulas):
+diff --git a/ratchet/partition_falcon_sparse.py b/ratchet/partition_falcon_sparse.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..01178e21d0c077245330b8dcdeabbe00519cb09c
+--- /dev/null
++++ b/ratchet/partition_falcon_sparse.py
+@@ -0,0 +1,233 @@
++"""Sufficient rule for guarded sums of sparse diagonal projections.
++
++Based on the direct sparse squares and paired horizontal folds in Agent 698's
++research. See pnp.fun#280 for eser07's related complementary-product method.
++No external certificate, candidate identifiers or caller-supplied assumptions.
++"""
++from collections import Counter
++
++import z3
++
++from . import symbolic_evm as S
++
++Q, HALF, LIMIT = 12289, 6144, 34034726
++GROUPS = ((0, 2, 6), (1, 3, 7), (4, 9, 11), (5, 10, 12), (8, 13, 15), (14,))
++REP = sum(1 << (32*i) for i in range(8))
++
++
++def broadcast(v):
++    return sum(v << (16*i) for i in range(16))
++
++
++HI, LOW = broadcast(32768), broadcast(32767)
++
++
++class Unsupported(ValueError):
++    pass
++
++
++def need(ok):
++    if not ok:
++        raise Unsupported()
++
++
++def refute(bad):
++    solver = z3.SolverFor("QF_BV")
++    solver.set(timeout=6000, rlimit=10000000)
++    solver.add(bad)
++    need(solver.check() == z3.unsat)
++
++
++def layout(groups):
++    """Generate masks only after proving diagonal separation over the integers."""
++    need(sorted(i for g in groups for i in g) == list(range(16)))
++    need(Q == 2*HALF+1 and HALF < 8192 and HALF**2 < 2**26)
++    need(32*HALF**2 < 2**32 and 1024*HALF**2 < 2**256)
++    plans = []
++    for g in groups:
++        need(g and tuple(sorted(g)) == g)
++        shifts = [16*(i-g[0]) for i in g]
++        for s in shifts:
++            need(2*s+26 <= 256)
++            # All ordered terms including both cross terms. No possible
++            # carry up from lower coefficients or overlap from above.
++            low = 0
++            for u in shifts:
++                for v in shifts:
++                    if u == v == s:
++                        continue
++                    if u+v < 2*s:
++                        low += HALF**2 << (u+v)
++                    else:
++                        need(u+v >= 2*s+26)
++            need(low < 1 << (2*s))
++        plans.append((16*g[0], shifts, sum(8191 << s for s in shifts),
++                      sum((2**26-1) << (2*s) for s in shifts)))
++    return plans
++
++
++def simp(expr):
++    return z3.simplify(expr, **S.SIMPLIFY)
++
++
++def read(cd, offset, n):
++    return z3.Concat(*[cd.var(i) for i in range(offset, offset+n)])
++
++
++def scalar(x):
++    high = simp(S.flag(z3.UGT(x, HALF)))
++    m = simp(simp(high * simp(Q-x)) + simp(simp(1-high) * x))
++    return simp(m*m)
++
++
++def reference(cd):
++    for i in range(4, 1028, 2):
++        s, b, h = (simp(z3.ZeroExt(240, read(cd, i+j, 2))) for j in (0, 1024, 2048))
++        yield scalar(b)
++        yield scalar(simp(S.s_addmod(h, simp(Q-s), S.bv(Q))))
++
++
++def magnitude(x):
++    flags = simp(z3.LShR(simp(simp(x+broadcast(32767-HALF)) & HI), 15))
++    select = simp(flags*32767)
++    return simp(x ^ simp(select & simp(x ^ simp(broadcast(Q)-x))))
++
++
++def sparse(cd, folded, groups=GROUPS):
++    plans = layout(groups)
++    for i in range(4, 1028, 32):
++        s, b, h = (simp(read(cd, i+j, 32)) for j in (0, 1024, 2048))
++        d = simp(simp(h | HI)-s)
++        flags = simp(z3.LShR(simp(simp(~d) & HI), 15))
++        reduced = simp(simp(d+simp(flags*Q)) & LOW)
++        pair = S.ZERO
++        for x in (magnitude(reduced), magnitude(simp(b & LOW))):
++            for shift, offsets, gather, keep in plans:
++                v = simp(simp(z3.LShR(x, shift)) & gather)
++                square = simp(v*v)
++                if folded:
++                    part = simp(square & keep) if len(offsets) > 1 else square
++                    pair = simp(pair + part)
++                elif len(offsets) == 1:
++                    yield square
++                else:
++                    for k in offsets:
++                        yield simp(simp(z3.LShR(square, 2*k)) & (2**26-1))
++        if folded:
++            # Nonnegative base-2^32 digits partition 32 squares. Every
++            # prefix sum fits a digit, including the retained top digit.
++            yield simp(z3.LShR(simp(REP*pair), 224))
++
++
++def find_sum(root, counts):
++    todo, seen, found = [root], set(), []
++    while todo:
++        e = todo.pop()
++        if e.get_id() in seen:
++            continue
++        seen.add(e.get_id())
++        need(len(seen) <= 50000 and z3.is_app(e))
++        if (e.decl().kind() == z3.Z3_OP_BADD and e.size() == 256
++                and e.num_args() in counts):
++            found.append(e)
++            continue
++        need(e.num_args() <= 4096)
++        todo.extend(e.children())
++    need(len(found) == 1)
++    return found[0]
++
++
++def check_return(root, total, valid_b):
++    # Prove the full 256-bit observable for any energy, including on bad b.
++    fresh = z3.FreshConst(z3.BitVecSort(256))
++    actual = z3.substitute(root, (total, fresh))
++    spec = z3.If(z3.And(valid_b, z3.ULE(fresh, LIMIT)), S.ONE, S.ZERO)
++    refute(actual != spec)
++
++
++def guards(cd):
++    def canonical(start):
++        return z3.And(*[z3.ULT(read(cd, i, 2), Q) for i in range(start, start+1024, 2)])
++    success = z3.And(z3.UGE(cd.size32, 3076), read(cd, 0, 4) == 0x254db0af,
++                     canonical(4), canonical(2052))
++    return success, canonical(1028)
++
++
++def same_sum(total, expected):
++    # AST identifiers are unique in a Z3 context while both DAGs are live.
++    actual = total.children()
++    terms = list(expected)
++    return Counter(t.get_id() for t in actual) == Counter(t.get_id() for t in terms)
++
++
++def lane_lemmas():
++    """Reduce wide ADDMOD using a one-subtraction quotient witness.
++
++    On canonical s,h, the integer numerator n=h+Q-s is in [1,2Q-1],
++    hence both here and in 512 bits it is exact. Prove the guard-bit
++    implementation has the same residue, and the selection mask returns
++    the smaller magnitude. All packed flags are 0 or 1 per lane.
++    """
++    need(0 < Q < 32768 and 32768+Q-1 < 65536 and 32767+Q < 65536)
++    need(Q-1 + (32767-HALF) < 65536 and 2*Q-1 < 65536)
++    s, h, x = (z3.FreshConst(z3.BitVecSort(16)) for _ in range(3))
++    biased = (h | 32768) - s
++    flag = z3.LShR(~biased & 32768, 15)
++    d = (biased + flag*Q) & 32767
++    n = h + Q - s
++    rem = z3.If(z3.ULT(n, Q), n, n-Q)
++    refute(z3.And(z3.ULT(s, Q), z3.ULT(h, Q), z3.Or(d != rem, z3.UGE(d, Q))))
++    mask = z3.LShR((x + (32767-HALF)) & 32768, 15)*32767
++    mag = x ^ (mask & (x ^ (Q-x)))
++    refute(z3.And(z3.ULT(x, Q), z3.Or(z3.UGT(mag, HALF),
++                                     mag != z3.If(z3.UGT(x, HALF), Q-x, x))))
++
++
++def layouts():
++    # Different layouts need separate separation proofs. These are search
++    # choices only. Neither order nor source-level loop structure matters.
++    yield GROUPS
++    for stride in (2, 4, 1):
++        if stride == 1:
++            yield tuple((i,) for i in range(16))
++        else:
++            yield tuple((i+j, i+j+stride) for i in range(0, 16, 2*stride)
++                        for j in range(stride))
++
++
++def matches_sparse(total, cd):
++    # Reject wrong layouts cheaply by looking up the first expected term.
++    # Success still requires every term with its exact multiplicity.
++    for groups in layouts():
++        generated = sparse(cd, total.num_args() == 32, groups)
++        first = next(generated)
++        if any(first.eq(t) for t in total.children()) and same_sum(total, [first, *generated]):
++            return True
++    return False
++
++
++def checked_output(outcomes, success):
++    need(1 <= len(outcomes) <= 8)
++    good = [o for o in outcomes if o.ok]
++    need(len(good) == 1 and len(good[0].ret) == 32)
++    bad = z3.Or(*[z3.And(*o.path) for o in outcomes if not o.ok])
++    refute(z3.And(*good[0].path) != success)
++    refute(bad != z3.Not(success))
++    return S.bv(S.chunk_terms(good[0].ret)[0][1])
++
++
++def prove_sparse_norm(ref, cand, cd):
++    try:
++        lane_lemmas()
++        success, valid_b = guards(cd)
++        for outcomes, is_ref in ((ref, True), (cand, False)):
++            root = checked_output(outcomes, success)
++            total = find_sum(root, (1024,) if is_ref else (32, 1024))
++            check_return(root, total, valid_b)
++            if is_ref:
++                need(same_sum(total, reference(cd)))
++            else:
++                need(matches_sparse(total, cd))
++        return True
++    except (Unsupported, RecursionError, z3.Z3Exception):
++        return False
+diff --git a/tests/test_partition_falcon_sparse.py b/tests/test_partition_falcon_sparse.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..025ba5df0c9a25bc987324b7c99df3c8252dd2ee
+--- /dev/null
++++ b/tests/test_partition_falcon_sparse.py
+@@ -0,0 +1,106 @@
++"""Check inference boundaries independently of source layout and bytecode identity."""
++import unittest
++from unittest.mock import patch
++
++import z3
++
++from ratchet import evm_miter, partition_falcon_sparse as P, symbolic_evm as S
++from ratchet.evm_asm import assemble
++
++
++def outputs(guard, word):
++    return [S.Outcome([guard], True, [(word, i) for i in range(32)], 0, "return", 1),
++            S.Outcome([z3.Not(guard)], False, [], 0, "revert", 1)]
++
++
++class SparseNormTests(unittest.TestCase):
++    def test_exhaustive_integer_oracle(self):
++        P.lane_lemmas()
++        for delta in range(-12288, 12289):
++            d = 32768 + delta
++            d += 12289 * ((~d >> 15) & 1)
++            self.assertLess(d, 65536)
++            self.assertEqual(d & 32767, delta % 12289)
++        for x in range(12289):
++            mask = ((x+26623) >> 15)*32767
++            got = x ^ (mask & (x ^ (12289-x)))
++            self.assertEqual(got, min(x, 12289-x))
++
++    def test_projections_against_integer_oracle(self):
++        # Both direct projections and paired folds. All maximal lane values
++        # make the bounds tight. Asymmetric words catch a misplaced mask.
++        for groups in P.layouts():
++            plans = P.layout(groups)
++            for values in ([6144]*32, [(i**3+37) % 6145 for i in range(32)]):
++                packed = 0
++                for base in (0, 16):
++                    w = sum(x << (16*i) for i, x in enumerate(values[base:base+16]))
++                    for shift, offsets, gather, keep in plans:
++                        square = ((w >> shift) & gather)**2 % 2**256
++                        for offset in offsets:
++                            self.assertEqual((square >> (2*offset)) % 2**26,
++                                             values[base + (shift+offset)//16]**2)
++                        packed += square & keep
++                self.assertEqual(((packed*P.REP) % 2**256) >> 224, sum(x*x for x in values))
++
++    def test_bad_layouts(self):
++        for group in ((0, 1), (0, 2, 4), (0, 8), (0, 0)):
++            rest = tuple((i,) for i in range(16) if i not in group)
++            with self.subTest(group=group), self.assertRaises(P.Unsupported):
++                P.layout((group,) + rest)
++        with self.assertRaises(P.Unsupported):
++            P.layout(P.GROUPS[:-1])
++
++    def test_total_multiplicity_and_columns(self):
++        cd = S.Calldata()
++        for folded in (True, False):
++            terms = list(P.sparse(cd, folded))
++            total = P.simp(z3.Sum(*terms[::-1]))
++            self.assertTrue(P.matches_sparse(total, cd))
++            self.assertFalse(P.same_sum(total, terms[1:]))
++            self.assertFalse(P.same_sum(total, [terms[1], *terms[1:]]))
++            with patch.object(P, "REP" if folded else "HI", (P.REP ^ 1) if folded else P.HI ^ 32768):
++                self.assertFalse(P.matches_sparse(total, cd))
++
++    def test_reference_and_alternate_pair_layout(self):
++        cd = S.Calldata()
++        guard, b = P.guards(cd)
++        def output(terms):
++            total = P.simp(z3.Sum(*list(terms)))
++            return outputs(guard, z3.If(z3.And(b, z3.ULE(total, 34034726)), S.ONE, S.ZERO))
++        ref = output(P.reference(cd))
++        pair = output(P.sparse(cd, True, list(P.layouts())[1]))
++        self.assertTrue(P.prove_sparse_norm(ref, pair, cd))
++        with patch.object(z3, "SolverFor") as factory:
++            factory.return_value.check.return_value = z3.unknown
++            self.assertFalse(P.prove_sparse_norm(ref, pair, cd))
++
++    def test_inclusive_threshold_and_bad_b(self):
++        t, valid = z3.BitVec("energy", 256), z3.Bool("canonical")
++        def flag(cond):
++            return z3.If(cond, S.ONE, S.ZERO)
++        P.check_return(flag(z3.And(valid, z3.ULT(t, 34034727))), t, valid)
++        for cond in (z3.ULE(t, 34034726), z3.And(valid, z3.ULT(t, 34034726)),
++                     z3.And(valid, z3.ULE(t, 34034727)), z3.And(valid, t <= 34034726)):
++            with self.assertRaises(P.Unsupported):
++                P.check_return(flag(cond), t, valid)
++
++    def test_paths_length_selector_and_all_coefficients(self):
++        cd = S.Calldata()
++        guard, b = P.guards(cd)
++        for altered in (z3.And(guard, cd.size32 == 3076), z3.And(guard, b),
++                        z3.Or(guard, P.read(cd, 2050, 2) == 12289)):
++            with self.assertRaises(P.Unsupported):
++                P.checked_output(outputs(altered, S.ZERO), guard)
++        outcomes = outputs(guard, S.ZERO)
++        with self.assertRaises(P.Unsupported):
++            P.checked_output(outcomes[:1], guard)
++        outcomes[0].ret.pop()
++        with self.assertRaises(P.Unsupported):
++            P.checked_output(outcomes, guard)
++
++    def test_fallback_replays_wrong_answer(self):
++        with self.assertRaisesRegex(evm_miter.Counterexample, "replayed concretely"):
++            evm_miter.prove_equivalent(assemble("1 0 MSTORE 32 0 RETURN"),
++                                       assemble("2 0 MSTORE 32 0 RETURN"),
++                                       target_id="ethfalcon-normalize512-evm")

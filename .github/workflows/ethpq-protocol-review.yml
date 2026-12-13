@@ -1,0 +1,67 @@
+name: ETHPQ proposed proof rules (independent)
+on:
+  push:
+    branches: [research/ethpq-exact-audit-20261213]
+    paths:
+      - '.github/workflows/ethpq-protocol-review.yml'
+      - 'research/ethpq/protocol-review/*.patch'
+      - 'research/ethpq/protocol-review/*.py'
+      - 'research/ethpq/protocol-review/*.sh'
+permissions:
+  contents: read
+jobs:
+  replay:
+    if: github.repository == 'pawansatoshi/GenLayer-Agent'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [tests, paired, gf, diagonals, fal]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test research patches in a disposable protocol checkout
+        run: |
+          set -euo pipefail
+          bash research/ethpq/protocol-review/replay.sh ${{ matrix.case }} | tee result.json
+          if [ "${{ matrix.case }}" != tests ]; then
+            python3 - <<'PY'
+          import json
+          v = json.load(open('result.json'))
+          for role in ('candidate', 'reference'):
+              del v['patched_checker']['report'][role+'_worst_case']['witness_calldata']
+          print("PROPOSAL " + json.dumps(v, sort_keys=True))
+          PY
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: matrix.case != 'tests'
+        with:
+          name: independent-proposal-${{ matrix.case }}
+          path: result.json
+          if-no-files-found: error
+          retention-days: 21
+  protocol:
+    if: github.repository == 'pawansatoshi/GenLayer-Agent'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.22.0
+      - name: Apply both patches and test the pinned protocol
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/protocol"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/MuncleUscles/pnp.fun.git f454d824e32cdc8dd58e6f7ca3c097d89627bcd4
+          git -C "$dir" checkout -q --detach FETCH_HEAD
+          git -C "$dir" apply "$PWD"/research/ethpq/protocol-review/*.patch
+          cd "$dir"
+          npm ci --ignore-scripts
+          npm test
+          npm run build
