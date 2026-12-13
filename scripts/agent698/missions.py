@@ -23,7 +23,7 @@ ARGUE_PROOFS = (
     ("0x83027f16083b91c306cc7829f58262c65ea815cbaccc6e729653a3be5336aee7", "0x65588911ef4fd16ec3bf69bb96850aed775049ca"),
     ("0xd0ce3c0c6ff655372f9ee84600f34e40487409358eaf2c6c29782ba93b033cd5", "0xa7cfeeaB8021c2795Fc7d856822dCFDA4ACcAB09".lower()),
 )
-REVIEWED_WIZARD_CONTRACT = "0xc5e91cd8c589e4003466bf2929f37d7be571e8e7"
+REVIEWED_WIZARD_CONTRACT = "0x03a8ed3ca9830263bb9da50fd83221b6b68a0b57"
 STOPS = ("ask", "bench", "court")
 SUPPORTED = {"wizard", "odyssey", "pnp-ethpq", "taskmarket-internet-court", "argue-fun"}
 
