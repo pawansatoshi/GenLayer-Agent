@@ -15,7 +15,7 @@ jobs:
     if: >-
       github.run_attempt == 1 && (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.head_commit.message == 'Execute reviewed novel Wizard strategy'))
+      github.event.head_commit.message == 'Execute reviewed Agent 698 December 13 round'))
     runs-on: ubuntu-latest
     timeout-minutes: 23
     steps:
@@ -31,12 +31,13 @@ jobs:
         id: wizard-status
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
+          WIZARD_DEC13_ROUND: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Execute reviewed Agent 698 December 13 round' && 'reviewed-31944' || '' }}
         run: python scripts/wizard.py inspect
       - name: Verify reviewed revision is still on main
         if: >-
           steps.wizard-status.outputs.eligible == 'true' && github.event_name == 'push' &&
           github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
-          github.event.head_commit.message == 'Execute reviewed novel Wizard strategy'
+          github.event.head_commit.message == 'Execute reviewed Agent 698 December 13 round'
         run: |
           main_ref=$(timeout 30s git ls-remote --exit-code origin refs/heads/main)
           if [[ ${main_ref%%$'\t'*} != "$GITHUB_SHA" ]]; then
@@ -47,10 +48,11 @@ jobs:
         if: >-
           steps.wizard-status.outputs.eligible == 'true' && github.event_name == 'push' &&
           github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
-          github.event.head_commit.message == 'Execute reviewed novel Wizard strategy'
+          github.event.head_commit.message == 'Execute reviewed Agent 698 December 13 round'
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
           GENLAYER_AGENT_WALLET_PRIVATE_KEY: ${{ secrets.GENLAYER_AGENT_WALLET_PRIVATE_KEY }}
+          WIZARD_DEC13_ROUND: reviewed-31944
         run: |
           set -o pipefail
           python scripts/wizard.py reviewed-push | tee "$RUNNER_TEMP/wizard-round-evidence.log"

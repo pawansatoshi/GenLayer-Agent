@@ -91,6 +91,60 @@ class WizardTests(unittest.TestCase):
         with self.assertRaisesRegex(wizard.WizardError, "chain configuration mismatch"):
             wizard.portal_state(self.portal)
 
+    def test_dec13_authorization_is_date_event_and_scope_bound(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        today = datetime(2026, 12, 13, 14, 36, tzinfo=ZoneInfo("Asia/Kolkata"))
+        tomorrow = datetime(2026, 12, 14, 9, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+        with patch.dict(wizard.os.environ, PUSH | {"WIZARD_DEC13_ROUND":"reviewed-31944"}, clear=True):
+            self.assertTrue(wizard.authorized_today(today))
+            self.assertFalse(wizard.authorized_today(tomorrow))
+            with patch.dict(wizard.os.environ, {"GITHUB_EVENT_NAME":"schedule"}):
+                self.assertFalse(wizard.authorized_today(today))
+        with patch.dict(wizard.os.environ, PUSH, clear=True):
+            self.assertFalse(wizard.authorized_today(today))
+
+    def test_global_bounty_requires_known_remaining_slot(self):
+        self.payloads["wizard/"]["bounty"] = {"max_winners":21,"winners_count":20}
+        wizard.require_bounty(self.portal)
+        for row in ({"max_winners":21,"winners_count":21}, {"max_winners":21,"winners_count":True}, {}):
+            self.payloads["wizard/"]["bounty"] = row
+            with self.assertRaises(wizard.WizardError):
+                wizard.require_bounty(self.portal)
+
+    def test_new_round_is_five_distinct_unused_arguments(self):
+        history = self.history
+        self.assertEqual(history["attempts"][-1]["id"],31944)
+        self.assertEqual(len(wizard.DEC13_CANDIDATES),5)
+        self.assertEqual(len({x[0] for x in wizard.DEC13_CANDIDATES}),5)
+        for family, argument in wizard.DEC13_CANDIDATES:
+            self.assertFalse(wizard.candidate_used(history,family,argument))
+            self.assertTrue(1<=len(argument)<=1000)
+
+    def test_dec13_round_respects_fresh_checks_and_five_limit(self):
+        saved = (wizard.REVIEWED_AFTER,wizard.STRATEGY,wizard.ARGUMENT)
+        self.addCleanup(lambda: setattr(wizard,"REVIEWED_AFTER",saved[0]))
+        self.addCleanup(lambda: setattr(wizard,"STRATEGY",saved[1]))
+        self.addCleanup(lambda: setattr(wizard,"ARGUMENT",saved[2]))
+        def move(portal,client,history):
+            return {"id":history["attempts"][-1]["id"]+1,"verdict":"kept","strategy":wizard.STRATEGY,"argument":wizard.ARGUMENT}
+        with patch.multiple(wizard, DEC13_ACTIVE=False, DEPLOYMENT_WRITE_REVIEWED=False,
+                            ROUND_START=wizard.ROUND_START, ROUND_MAX=wizard.ROUND_MAX, ROUND_CANDIDATES=wizard.ROUND_CANDIDATES), \
+             patch.object(wizard,"authorized_today",return_value=True), \
+             patch.object(wizard,"verify_deployment") as deployment, \
+             patch.object(wizard,"require_bounty") as bounty, \
+             patch.object(wizard,"require_coin") as coin, \
+             patch.object(wizard,"run_reviewed",side_effect=move) as action:
+            wizard.configure_dec13_round()
+            pause=Mock()
+            result=wizard.run_round(self.portal,self.history,client_factory=lambda:self.client,pause=pause)
+            self.assertEqual(len(result["attempts"]),len(self.history["attempts"])+5)
+            self.assertEqual(action.call_count,5)
+            self.assertEqual(deployment.call_count,5)
+            self.assertEqual(bounty.call_count,5)
+            self.assertEqual(coin.call_count,5)
+            self.assertEqual(pause.call_count,4)
+
     def test_recorded_candidate_is_retired_and_status_only_uses_get(self):
         self.assertIsNone(wizard.inspect(self.portal, self.client, self.history))
         self.assertIn("WIZARD_HISTORY_VERIFIED", self.output.getvalue())
