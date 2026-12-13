@@ -1,0 +1,35 @@
+name: ETHPQ independent proof and witness audit
+on:
+  push:
+    branches: [research/ethpq-exact-audit-20261213]
+    paths:
+      - '.github/workflows/ethpq-audit.yml'
+      - 'research/ethpq/audit/*.py'
+      - 'research/ethpq/audit/*.yul'
+      - 'research/ethpq/audit/*.sh'
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.repository == 'pawansatoshi/GenLayer-Agent'
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture: [paired, gf, diagonals, fal]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Independent proof, negative controls, stock gas and revm
+        run: |
+          set -euo pipefail
+          bash research/ethpq/audit/reproduce.sh ${{ matrix.fixture }} | tee evidence.jsonl
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: research-${{ matrix.fixture }}
+          path: evidence.jsonl
+          if-no-files-found: error
+          retention-days: 21
