@@ -166,6 +166,52 @@ object "LeanPcsResearch" {{
 }}
 """
 
+
+def schedule_source(memory, variant):
+    src=source(memory)
+    if variant=="baseline":
+        return src
+    # Remove repeated dynamic function-call overhead, preserving the exact
+    # same polynomial operations. Scoped locals reduce stack live ranges.
+    calls=[
+        ("x","u0","u1","v0","v1"),
+        ("y","u2","u3","v2","v3"),
+        ("z","xor(u0,u2)","xor(u1,u3)","xor(v0,v2)","xor(v1,v3)"),
+    ]
+    for name,a,b,c,d in calls:
+        old=f"let {name} := rp({a},{b},{c},{d})"
+        new=f"""let {name}
+   {{
+    let p := and(mul({a},{c}),{PAR:#x})
+    let q := and(mul({b},{d}),{PAR:#x})
+    let t := and(mul(xor({a},{b}),xor({c},{d})),{PAR:#x})
+    {name} := xor(p,xor(shl(1,xor(p,xor(q,t))),shl(2,q)))
+   }}"""
+        assert src.count(old)==1
+        src=src.replace(old,new)
+    if variant in ("inline-guard","inline-guard-parallel"):
+        old="""for { let off := 132 } lt(off,708) { off := add(off,32) } {
+   bad := or(bad,calldataload(off))
+  }"""
+        new="\n  ".join(f"bad := or(bad,calldataload({off}))" for off in range(132,708,32))
+        assert src.count(old)==1
+        src=src.replace(old,new)
+    if variant=="inline-guard-parallel":
+        # Both independent 128-bit polynomial lanes are reduced together.
+        # The high halves occupy offsets 0 and 128 after shifting; masks
+        # prevent shifts from transferring bits across the lane boundary.
+        old=f"out := or(reduce(xor(and(x,{M128:#x}),p1)),shl(64,reduce(xor(mid,shl(1,p1)))))"
+        lane_mask=M|(M<<128)
+        new=f"""let raw := or(xor(and(x,{M128:#x}),p1),shl(128,xor(mid,shl(1,p1))))
+   let hi := and(shr(64,raw),{lane_mask:#x})
+   let v := xor(hi,xor(and(shr(63,hi),{(1|(1<<128)):#x}),xor(and(shr(61,hi),{(7|(7<<128)):#x}),and(shr(60,hi),{(15|(15<<128)):#x}))))
+   let r := and(xor(raw,xor(v,xor(shl(1,v),xor(shl(3,v),shl(4,v))))),{lane_mask:#x})
+   out := or(and(r,{M:#x}),shr(64,and(r,{(M<<128):#x})))"""
+        assert src.count(old)==1
+        src=src.replace(old,new)
+    return src
+
+
 def emit(**row):
     print(json.dumps(row,sort_keys=True),flush=True)
 
@@ -182,10 +228,10 @@ def screen(output, frontier):
     best=None
     with evm_gas.Anvil(evm_gas.binary_path()) as anvil:
         for memory in (True,False):
-            for optimize in (True,False):
-                name=f'{"memory" if memory else "arguments"}-{"optimized" if optimize else "plain"}'
-                src=source(memory)
-                compiler={"language":"Yul","optimize":optimize,"optimize_runs":200,"via_ir":False}
+            for variant in ("baseline","inline","inline-guard","inline-guard-parallel"):
+                name=f'{"memory" if memory else "arguments"}-{variant}-plain'
+                src=schedule_source(memory,variant)
+                compiler={"language":"Yul","optimize":False,"optimize_runs":200,"via_ir":False}
                 try:
                     code=V.compile_source(src,compiler)
                     assert code==V.compile_source(src,compiler)
