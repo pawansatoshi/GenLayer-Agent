@@ -63,38 +63,49 @@ def main():
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt, optimize_runs=200, via_ir=False)
-            code = V.compile_source(source, compiler)
-            if name == "baseline_unoptimized":
-                need(sha(code) == BASE_HASH, "historical baseline drift")
-            V.check_source(cfg["target"], dict(source=source, compiler=compiler), code)
-            row = dict(variant=name, bytes=len(code), runtime_sha256=sha(code),
-                       compiler=compiler, byte_cap=cap, byte_cap_met=len(code)<=cap)
-            emit(stage="compile", **row)
-            sample_max = max(check_cases(code, common, limits, anvil),
-                             check_cases(code, earlier, limits))
-            V.corpus_precheck(ref, code, cfg["valid"] + cfg["behavior"], anvil, limits)
-            row.update(shared_extended_cases=37, previous_concrete_cases=143,
-                       public_cases=len(cfg["valid"] + cfg["behavior"]),
-                       sample_max_gas=sample_max)
-            emit(stage="regression", **row)
-            if len(code) <= cap:
-                # Standard stock worst-case gas measurement, not an equivalence proof.
-                ctx = S.Shared(S.Calldata())
-                paths = S.execute(code, ctx, name, limits)
-                need(not ctx.sym_hashes, "unexpected symbolic hash")
-                w = V.worst_case_gas(code, paths, ctx.axioms(), ctx, name, anvil, limits)
-                need(w["gas"] == w["revm_gas"] and sample_max <= w["gas"], "gas witness")
+            row = dict(variant=name, compiler=compiler, status="not_verified")
+            try:
+                code = V.compile_source(source, compiler)
                 if name == "baseline_unoptimized":
-                    need(w["gas"] == BASE_GAS, "historical gas drift")
-                row.update(witnessed_gas=w["gas"],
-                           witness_sha256=sha(bytes.fromhex(w["witness_calldata"])),
-                           reduction_pct=round(100*(BASE_GAS-w["gas"])/BASE_GAS, 3),
-                           goal_met=w["gas"]<=GOAL)
-            else:
-                row.update(witnessed_gas=None, goal_met=False, reason="byte cap exceeded")
+                    need(sha(code) == BASE_HASH, "historical baseline drift")
+                V.check_source(cfg["target"], dict(source=source, compiler=compiler), code)
+                row = dict(variant=name, bytes=len(code), runtime_sha256=sha(code),
+                           compiler=compiler, byte_cap=cap, byte_cap_met=len(code)<=cap)
+                emit(stage="compile", **row)
+                sample_max = max(check_cases(code, common, limits, anvil),
+                                 check_cases(code, earlier, limits))
+                V.corpus_precheck(ref, code, cfg["valid"] + cfg["behavior"], anvil, limits)
+                row.update(shared_extended_cases=37, previous_concrete_cases=143,
+                           public_cases=len(cfg["valid"] + cfg["behavior"]),
+                           sample_max_gas=sample_max)
+                emit(stage="regression", **row)
+                if len(code) <= cap:
+                    # Standard stock worst-case gas measurement, not an equivalence proof.
+                    ctx = S.Shared(S.Calldata())
+                    paths = S.execute(code, ctx, name, limits)
+                    need(not ctx.sym_hashes, "unexpected symbolic hash")
+                    w = V.worst_case_gas(code, paths, ctx.axioms(), ctx, name, anvil, limits)
+                    need(w["gas"] == w["revm_gas"] and sample_max <= w["gas"], "gas witness")
+                    if name == "baseline_unoptimized":
+                        need(w["gas"] == BASE_GAS, "historical gas drift")
+                    row.update(witnessed_gas=w["gas"],
+                               witness_sha256=sha(bytes.fromhex(w["witness_calldata"])),
+                               reduction_pct=round(100*(BASE_GAS-w["gas"])/BASE_GAS, 3),
+                               goal_met=w["gas"]<=GOAL)
+                else:
+                    row.update(witnessed_gas=None, goal_met=False, reason="byte cap exceeded")
+                row["status"] = "measured" if row.get("witnessed_gas") is not None else "ineligible"
+            except Exception as exc:
+                if name == "baseline_unoptimized":
+                    raise
+                row.update(status="rejected", witnessed_gas=None, goal_met=False,
+                           reason=f"{type(exc).__name__}: {exc}")
+                emit(stage="variant_rejected", **row)
             report.append(row)
             emit(stage="variant_complete", **row)
     emit(stage="summary", baseline_gas=BASE_GAS, target_gas=GOAL, results=report)
+    need(all(row["status"] != "rejected" for row in report),
+         "One or more variants rejected; see per-variant results")
 
 if __name__ == "__main__":
     main()
