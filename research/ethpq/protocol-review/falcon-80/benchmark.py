@@ -72,6 +72,8 @@ def main():
             ("wide_column_norm", "/experiment/wide-column-norm.yul", False),
             ("merged_column", "/experiment/merged-column.yul", False),
             ("chunked_column", "/experiment/chunked-column.yul", False),
+            ("tree_energy", "/experiment/tree-energy.yul", False),
+            ("affine_energy", "/experiment/affine-energy.yul", False),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt, optimize_runs=200, via_ir=False)
