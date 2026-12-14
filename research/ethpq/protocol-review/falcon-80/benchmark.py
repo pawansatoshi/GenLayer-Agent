@@ -122,6 +122,8 @@ def main():
             ("quad_square", "/experiment/quad-square.yul", False),
             ("deferred_square", "/experiment/deferred-square.yul", False),
             ("stacked_moduli", "/experiment/stacked-moduli.yul", False),
+            ("compact_frame", "/experiment/compact-frame.yul", False),
+            ("complement_pair", "/experiment/complement-pair.yul", False),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt,
@@ -137,7 +139,7 @@ def main():
                            source_sha256=sha(source.encode()),
                            compiler=compiler, byte_cap=cap, byte_cap_met=len(code)<=cap)
                 emit(stage="compile", **row)
-                if name in ("deferred_square", "stacked_moduli", "twin_square", "quad_square", "shared_square", "mirror_product", "mirror_sum", "live_frame", "joint_guard", "staged_guard", "paired_b", "direct_route", "split_route", "joint_decision", "stride_cycle", "double_cycle", "fused_cycle", "stack_pair", "stack_cycle", "relative_cycle", "negative_cycle", "fold_low", "fold_low_hot", "fold_add_hot", "fold_tight_hot"):
+                if name in ("compact_frame", "complement_pair", "deferred_square", "stacked_moduli", "twin_square", "quad_square", "shared_square", "mirror_product", "mirror_sum", "live_frame", "joint_guard", "staged_guard", "paired_b", "direct_route", "split_route", "joint_decision", "stride_cycle", "double_cycle", "fused_cycle", "stack_pair", "stack_cycle", "relative_cycle", "negative_cycle", "fold_low", "fold_low_hot", "fold_add_hot", "fold_tight_hot"):
                     emit(stage="runtime_record", variant=name, runtime_hex=code.hex())
                 sample_max = max(check_cases(code, common, limits, anvil),
                                  check_cases(code, earlier, limits))
