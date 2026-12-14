@@ -83,8 +83,10 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
                     result[key]["credited_glp"] = confirmed_glp
             result[key]["classification"] = routine.classify(key, flags, result[key], studio, pending)
             if key == "wizard":
-                result[key]["next"] = ("owner_review_only" if result[key]["classification"] == "owner_controlled"
-                                       else "check_account_and_bounty")
+                result[key]["next"] = {
+                    "owner_controlled": "owner_review_only",
+                    "awaiting_verification": "reconcile_existing_attempt",
+                }.get(result[key]["classification"], "check_account_and_bounty")
         except (Conflict, SourceError, ValueError, TypeError, KeyError, AttributeError):
             result[key] = {"state": "read_failed", "next": "review_source", "new_evidence": False, "classification": "blocked"}
         if prior_proof or result[key].get("execution") == "existing_proof":

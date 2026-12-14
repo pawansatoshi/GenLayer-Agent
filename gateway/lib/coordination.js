@@ -98,7 +98,13 @@ if verb == 'reserve' then
 end
 if not raw or active ~= id then return 'conflict' end
 local row = cjson.decode(raw)
-if verb ~= 'reconcile' and verb ~= 'expire' and row.owner ~= owner then return 'conflict' end
+-- Only the server can issue acknowledge after an independent Portal read.
+-- A new scheduled monitor may reconcile the old intent, never complete it directly.
+local proof_readback = verb == 'acknowledge' and workflow == 'mission-monitor.yml' and
+  row.workflow == workflow and row.chain == 0 and row.stage == 'intent' and value == id
+if verb ~= 'reconcile' and verb ~= 'expire' and not proof_readback and row.owner ~= owner then
+  return 'conflict'
+end
 if verb == 'intent' and row.stage == 'reserved' then
   row.stage = 'intent'
 elseif verb == 'broadcast' and row.stage == 'intent' and row.chain > 0 then
@@ -167,20 +173,33 @@ const digest = value=>createHash('sha256').update(value).digest('hex');
 const settlement = digest('existing-portal-proof:taskmarket-internet-court');
 const operationId = (workflow,operation)=>digest(`${operation===settlement?'settlement-proof':workflow}:${operation}`);
 
+// Require all supplied aliases to agree. Older read-only responses can
+// omit link flags, but cannot contradict the linked profile or wallet.
+function matchesProfile(profile) {
+  const agent=profile?.agent;
+  if (agent?.id!==698 && agent?.id!=='698') return false;
+  const keys=['address','wallet_address'].filter(k=>Object.hasOwn(agent,k));
+  return keys.length>0 && keys.every(k=>typeof agent[k]==='string' && agent[k].toLowerCase()===WALLET) &&
+    [profile,agent].every(row=>['linked','wallet_linked'].every(k=>!Object.hasOwn(row,k) || row[k]===true) &&
+      (!Object.hasOwn(row,'rewards_held') || row.rewards_held===false));
+}
+
 async function acknowledged(row, portal) {
   if (!portal || row.stage !== 'intent' || row.chain !== 0) return false;
-  const address = value=>typeof value==='string' && value.toLowerCase()===WALLET;
-  const agent = (await portal('agents/me/')).agent;
-  if (String(agent?.id)!=='698' || !address(agent.address || agent.wallet_address)) return false;
+  const profile=await portal('agents/me/');
+  if (!matchesProfile(profile)) return false;
   const matches = (workflow,name)=>row.operation===operationId(workflow,digest(name));
   if (matches('link-agent-wallet.yml','link-existing-agent-698-wallet')) return true;
   if (row.operation === operationId('mission-monitor.yml',settlement)) {
+    if (profile.linked!==true && profile.agent.linked!==true) return false;
     const task=await portal('agents/tasks/taskmarket-internet-court/');
     const run=task?.run;
+    const id=run && (Object.hasOwn(run,'receipt_id') ? run.receipt_id : run.id);
     const hashes=[run?.tx_hash,run?.transaction_hash,run?.settlement_tx_hash].filter(v=>v!==undefined);
     return task?.key==='taskmarket-internet-court' && task.proof==='taskmarket_purchase' &&
       task.done===true && run?.status==='verified' && run?.credited_glp===300 && run?.pending_glp===0 &&
-      /^[1-9][0-9]{0,19}$/.test(String(run.receipt_id ?? run.id)) && hashes.length>0 &&
+      (typeof id==='string' || Number.isSafeInteger(id)) && /^[1-9][0-9]{0,19}$/.test(String(id)) &&
+      hashes.length>0 &&
       hashes.every(v=>typeof v==='string' && v.toLowerCase()==='0xbe652949c85a87be8111afeddde51f741c97d0a684578715773d4909a99a0c73');
   }
   if (matches('partner-credit-check.yml','existing-portal-proof:pnp-ethpq')) {
@@ -262,4 +281,4 @@ async function operationMode(store, change) {
   return mode;
 }
 
-module.exports = {authenticate, command, inspect, operationMode, Denied, _test:{AUDIENCE,ISSUER,UPDATE,authorize,finalized,namespace}};
+module.exports = {authenticate, matchesProfile, command, inspect, operationMode, Denied, _test:{AUDIENCE,ISSUER,UPDATE,authorize,finalized,namespace}};

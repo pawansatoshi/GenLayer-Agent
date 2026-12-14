@@ -41,7 +41,8 @@ def discover(profile):
         raise SourceError("Portal identity mismatch")
     addresses = [agent[k] for k in ("address", "wallet_address") if k in agent]
     if (not addresses or any(not isinstance(v, str) or v.lower() != WALLET for v in addresses)
-            or any(obj.get("linked", True) is not True or obj.get("rewards_held", False) is not False
+            or any(obj.get("linked", True) is not True or obj.get("wallet_linked", True) is not True
+                   or obj.get("rewards_held", False) is not False
                    for obj in (agent, profile))):
         raise SourceError("Portal identity mismatch")
     catalog = {}

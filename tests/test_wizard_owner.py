@@ -57,8 +57,17 @@ class OwnerReviewTests(unittest.TestCase):
                    "credited_glp":50,"pending_glp":0,"tx_hash":tx}
         self.profile["receipts"] = [receipt | {"attempt_id":76}]
         self.assertIsNone(owner.reconcile(self.portal, 77, lambda:client)["credited_glp"])
+        for change in ({"tx_hash":None}, {"transaction_hash":"0x"+"14"*32}, {"receipt_id":""}):
+            self.profile["receipts"] = [receipt | change]
+            with self.assertRaises(w.WizardError):
+                owner.reconcile(self.portal, 77, lambda:client)
+        self.profile["receipts"] = [receipt | {"pending_glp":50, "status":"pending"}]
+        result = owner.reconcile(self.portal, 77, lambda:client)
+        self.assertIsNone(result["credited_glp"])
+        self.assertEqual(result["pending_glp"], 50)
         self.profile["receipts"] = [receipt, dict(receipt)]
-        self.assertEqual(owner.reconcile(self.portal, 77, lambda:client)["credited_glp"], 50)
+        result = owner.reconcile(self.portal, 77, lambda:client)
+        self.assertEqual((result["receipt_id"], result["credited_glp"]), ("3", 50))
         self.profile["receipts"].append(receipt | {"credited_glp":51})
         with self.assertRaises(w.WizardError):
             owner.reconcile(self.portal, 77, lambda:client)

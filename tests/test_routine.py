@@ -212,7 +212,8 @@ class RoutineTests(unittest.TestCase):
         self.assertFalse(self.posts())
 
     def test_unresolved_identity_and_manual_gates(self):
-        for change in ({"linked":False},{"id":699},{"address":"0x"+"33"*20},{"linked":None}):
+        for change in ({"linked":False},{"wallet_linked":False},{"wallet_address":"0x"+"44"*20},
+                       {"id":699},{"address":"0x"+"33"*20},{"linked":None}):
             with self.assertRaises(sources.SourceError):
                 routine.checked_catalog(PROFILE | {"agent":PROFILE["agent"] | change})
         ledger = Ledger(self.path)
@@ -229,7 +230,7 @@ class RoutineTests(unittest.TestCase):
         self.assertFalse(self.posts())
 
     def test_stale_or_unverified_credit(self):
-        for bad in ({"status":"pending"}, {"pending_glp":1}, {"id":None}, {"tx_hash":None},
+        for bad in ({"status":"pending"}, {"pending_glp":1}, {"id":None}, {"receipt_id":""}, {"tx_hash":None},
                     {"credited_glp":0}, {"credited_glp":True}, {"transaction_hash":"different"}):
             self.assertIsNone(routine.matching_credit(DETAIL | {"done":True, "run":CREDIT | bad}, TX))
         self.assertIsNone(routine.matching_credit({"done":True}, TX))
@@ -281,6 +282,21 @@ class RoutineTests(unittest.TestCase):
         wizard["bounty"]["winners_count"] = 20
         wizard["is_active"] = False
         self.assertEqual(classify(),"blocked")
+        self.assertFalse(self.posts())
+
+    def test_participation_credit_cannot_prove_bounty(self):
+        wizard = {"chain": {"chain_id": 61999, "rpc_url": "https://studio.genlayer.com/api",
+                            "contract_address": missions.REVIEWED_WIZARD_CONTRACT},
+                  "is_active": True, "bounty": {"winners_count": 21, "max_winners": 21},
+                  "user": {"current_attempt": None, "attempts_left_today": 3, "bounty_won": True}}
+        profile = PROFILE | {"tasks": [{"key": "wizard", "done": True}],
+                             "receipts": [{"id": "wizard:participation", "task_key": "wizard",
+                                           "status": "verified", "credited_glp": 50, "pending_glp": 0}]}
+        pages = {"agents/me/": profile, "wizard/": wizard, "trials/": {"user": {"current_attempt": None}}}
+        row = monitor.collect(pages.__getitem__, Ledger(self.path))["wizard"]
+        self.assertEqual(row["classification"], "awaiting_verification")
+        self.assertEqual(row["next"], "reconcile_existing_attempt")
+        self.assertEqual(row["bounty_credit"], "requires_attempt_receipt")
         self.assertFalse(self.posts())
 
     def test_catalog_and_receipt_conflicts(self):

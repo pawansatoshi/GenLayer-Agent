@@ -285,7 +285,7 @@ function render(snapshot) {
   const paid = amount(account.verified_history_glp), current=amount(account.season_2_glp), pending=amount(account.pending_argue_glp);
   pairs('overview-metrics',[
     ['Season 2 GLP',current,'Official account total'],['Season 2 rank',number(account.season_2_rank),'Official global rank'],
-    ['Earlier mission credits',paid,'8 Dec snapshot · separate from Argue.fun'],['Pending Argue.fun',pending,'Existing proof in review'],
+    ['Earlier mission credits',paid,'8 Dec snapshot · separate from Argue.fun'],['Argue.fun verification',amount(account.argue_history?.amount),'Historical task evidence'],
     ['Completed / open',`${number(counts.completed)} / ${number(counts.open)}`,'Eligible Portal catalog'],
     ['Community points',number(account.community_points),`Rank · ${number(account.community_rank)}`],
     ['Builder points',number(account.builder_points),`Contributions · ${number(account.contributions)}`],

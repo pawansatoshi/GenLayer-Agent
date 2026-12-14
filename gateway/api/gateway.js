@@ -157,9 +157,7 @@ function currentReceiptLedger(receipts) {
 const rewardTotals = receipts => currentReceiptLedger(receipts).totals;
 async function identity(c) {
   const p=await portal(c,'agents/me/');
-  if(String(p.agent?.id)!=='698' || [p,p.agent].some(row=>
-    (Object.hasOwn(row,'linked') && row.linked!==true) ||
-    (Object.hasOwn(row,'rewards_held') && row.rewards_held!==false))) throw Error('Agent identity mismatch');
+  if (!coordination.matchesProfile(p)) throw Error('Agent identity mismatch');
   return p;
 }
 
@@ -193,9 +191,7 @@ async function dashboardControl(c, req, res) {
   // Resuming requires the same linked Portal profile; a safety stop must work during a Portal outage.
   if (change.mode === 'running') {
     const profile = await portal(c,'agents/me/');
-    const wallet = profile.agent?.address || profile.agent?.wallet_address;
-    if (String(profile.agent?.id) !== '698' || typeof wallet !== 'string' ||
-        wallet.toLowerCase() !== '0x804d703372a070525a8a8c633e98a87e2b52e3b4') {
+    if (!coordination.matchesProfile(profile)) {
       return bad(res,'agent_identity_mismatch',502);
     }
   }
@@ -228,11 +224,11 @@ async function dashboard(c, req, res, route) {
   const session = token ? await get(c, 'dashboard', token) : null;
   if (!session || !eq(session.ownerVersion, digest(c.owner))) return bad(res, 'authentication_required', 401);
   if (!await rate(c, 'dashboard', 30, 60)) return bad(res, 'rate_limited', 429);
-  const profile = await identity(c);
-  const wallet = profile.agent.address || profile.agent.wallet_address;
-  if (typeof wallet !== 'string' || wallet.toLowerCase() !== '0x804d703372a070525a8a8c633e98a87e2b52e3b4') {
+  const profile = await portal(c,'agents/me/');
+  if (!coordination.matchesProfile(profile)) {
     return bad(res, 'agent_wallet_mismatch', 502);
   }
+  const wallet = profile.agent.address || profile.agent.wallet_address;
   const profileCheckedAt = new Date().toISOString();
   const states = await Promise.allSettled([portal(c, 'wizard/'), portal(c, 'trials/'), latestMonitor(),
     coordination.inspect((...args)=>redis(c,...args)), wizardLearning(), scheduledMonitor(), require('../lib/research-status').current(),

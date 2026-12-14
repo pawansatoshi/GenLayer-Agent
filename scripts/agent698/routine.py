@@ -92,9 +92,12 @@ def classify(key, flags, row, studio, pending):
     if key == "wizard":
         audit = account_audit.wizard_audit(studio["wizard"], studio["odyssey"])
         remaining = account_quota(studio["wizard"]["user"])
-        row["eligibility"] = {**audit, "account_remaining": remaining}
+        row["eligibility"] = {**row.get("eligibility", {}), **audit, "account_remaining": remaining}
         if audit["state"] == "completed":
-            return "complete" if row["reward"] == "credited" else "awaiting_verification"
+            # A participation receipt can predate a later bounty. Only the
+            # owner reconciliation path binds a receipt to an exact move.
+            row["bounty_credit"] = "requires_attempt_receipt"
+            return "awaiting_verification"
         if not audit["review_allowed"] or pending or not remaining:
             return "blocked"
         return "owner_controlled"
@@ -159,11 +162,12 @@ def matching_credit(detail, digest):
             or type(run.get("pending_glp")) is not int or type(run.get("credited_glp")) is not int
             or run["credited_glp"] != 300):
         return None
-    identifier = run.get("receipt_id") or run.get("id")
+    identifier = run.get("receipt_id", run.get("id"))
     if type(identifier) not in (str, int) or not re.fullmatch(r"[1-9][0-9]{0,19}", str(identifier)):
         return None
     identities = [run[k] for k in ("tx_hash", "transaction_hash", "settlement_tx_hash") if k in run]
-    if not identities or any(not isinstance(v, str) or v.lower() != digest for v in identities):
+    if (not identities or not HASH.fullmatch(digest)
+            or any(not isinstance(v, str) or v.lower() != digest for v in identities)):
         return None
     return str(identifier)
 

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sys
 
 from scripts import wizard as w
@@ -66,10 +67,13 @@ def reconcile(portal, identifier, client_factory=w.studio_client):
     for r in profile["receipts"]:
         if (r.get("task_key") or r.get("key")) != "wizard" or str(r.get("attempt_id")) != str(identifier):
             continue
+        w.require(w.tx_hash(r.get("tx_hash") or r.get("transaction_hash")) == tx,
+                  "Unlinked attempt receipt")
         w.verify_portal_hash(r, tx)
         credit, pending = r.get("credited_glp"), r.get("pending_glp")
-        rid = r.get("receipt_id") or r.get("id")
-        w.require(type(rid) in (str, int) and str(rid).strip() and type(credit) is int and credit >= 0
+        rid = r.get("receipt_id", r.get("id"))
+        w.require(type(rid) in (str, int) and re.fullmatch(r"[a-zA-Z0-9:_-]{1,80}", str(rid))
+                  and type(credit) is int and credit >= 0
                   and type(pending) is int and pending >= 0 and r.get("status") in ("verified", "pending"),
                   "Unconfirmed receipt")
         matches.add((str(rid), r["status"], credit, pending))
@@ -77,7 +81,8 @@ def reconcile(portal, identifier, client_factory=w.studio_client):
     result = {"state": "finalized", "attempt": identifier, "verdict": verdict,
               "credited_glp": None, "pending_glp": None}
     if matches:
-        _, status, credit, pending = matches.pop()
+        receipt_id, status, credit, pending = matches.pop()
+        result["receipt_id"] = receipt_id
         result["pending_glp"] = pending
         if status == "verified" and pending == 0:
             result["credited_glp"] = credit
