@@ -1,31 +1,31 @@
 {
   "date": "2026-12-14",
   "mission_ref": "8d28df546cb7bf464278dd4e89534a4e5ac70ae8",
-  "tested_commit": "7462fd2c868e7dc80f21b612e8886a0b3b8a855b",
+  "tested_commit": "5a723653b711b6d302a4068785482579cb66b15e",
   "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
-  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49327408911/job/151786924485",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49333544680/job/151808993593",
   "workflow_conclusion": "failure due to rejected variants: baseline_optimized, dot_optimized",
   "selected_candidate": {
-    "variant": "quad_square",
-    "bytes": 906,
-    "runtime_sha256": "b038428e09cac9ce1d9e50cab71e842c41b015a9ccb207da699a5679688d5817",
-    "source_sha256": "0d34f603fb4d694afaa306c26881e25787ff629ea6a7944a0d539189b933ece3",
-    "source_commit": "7462fd2c868e7dc80f21b612e8886a0b3b8a855b",
-    "witness_sha256": "b1bc4ab6926ee7cbd67a29c5214447fd173ef29a80f4757937d2608ce7ed9c1b",
+    "variant": "stacked_moduli",
+    "bytes": 915,
+    "runtime_sha256": "77d7971123d2fb2467e571c50565d7f1e82f5a8897a8d88ef26b893ef59dfbc9",
+    "source_sha256": "c7bc7302648cd1e6cbf95c0c999f5455a65b593b70c222ba2625e61e12a1cd14",
+    "source_commit": "5a723653b711b6d302a4068785482579cb66b15e",
+    "witness_sha256": "7dacd0dc60654d8ad94400528c735936072115d932ca6b8e2aa24019a6bfb533",
     "compiler": {
       "language": "Yul",
       "optimize": false,
       "optimize_runs": 200,
       "via_ir": false
     },
-    "source": "research/ethpq/protocol-review/falcon-80/quad-square.yul",
-    "gas": 14765,
-    "previous_best_gas": 15629,
-    "gas_saved": 864,
+    "source": "research/ethpq/protocol-review/falcon-80/stacked-moduli.yul",
+    "gas": 14389,
+    "previous_best_gas": 14765,
+    "gas_saved": 376,
     "baseline_gas": 34658,
     "original_gas": 47650,
-    "reduction_baseline_pct": 57.39800334699059,
-    "reduction_original_pct": 69.01364113326338
+    "reduction_baseline_pct": 58.48288995325754,
+    "reduction_original_pct": 69.80272822665268
   },
   "scalar_tests": {
     "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
@@ -68,7 +68,7 @@
     "intermediate_gas": 6931,
     "stretch_gas": 3460,
     "stretch_met": false,
-    "remaining_to_stretch": 11305,
+    "remaining_to_stretch": 10929,
     "milestones": {
       "24999": {
         "max_gas": 24999,
@@ -88,23 +88,23 @@
       "9999": {
         "max_gas": 9999,
         "met": false,
-        "remaining": 4766
+        "remaining": 4390
       },
       "6931": {
         "max_gas": 6931,
         "met": false,
-        "remaining": 7834
+        "remaining": 7458
       },
       "3460": {
         "max_gas": 3460,
         "met": false,
-        "remaining": 11305
+        "remaining": 10929
       }
     },
     "remaining_to_match_competitor": 0,
-    "remaining_to_stretch_pct": 76.56620386048087
+    "remaining_to_stretch_pct": 75.95385363819585
   },
-  "next_hypothesis": "Change guard and normalization costs or abandon explicit disjoint square windows. See FALCON-BATCH-20261214.md.",
+  "next_hypothesis": "Sub-10000 needs a different representation or a joint change in validation and norm computation. See FALCON-DEFERRED-SQUARE-20261214.md.",
   "blockers": [
     "Pinned compiler and Anvil available through research CI only.",
     "Official Falcon #495 hosted SIGKILL remains unresolved; finite regression and replayed gas witnesses are not an official equivalence verdict."
@@ -3012,6 +3012,104 @@
       "hypothesis": "Accumulate 4 words before aligning square columns",
       "bounds": "FALCON-BATCH-20261214.md",
       "decision": "research improvement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 919,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 14581,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 2528,
+          "other": 4,
+          "other_arithmetic_logic": 4412,
+          "stack": 7140
+        },
+        "execution_gas": 14581,
+        "instructions": 4342,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 14578
+      },
+      "public_cases": 20,
+      "reduction_pct": 57.929,
+      "runtime_sha256": "dfb961110ab2d37882ec2130b9bcb9b66d43d5bd0d64f669718fb392f468aedf",
+      "sample_max_gas": 14581,
+      "shared_extended_cases": 37,
+      "source_sha256": "3a2b4bf3e72b0e9bece0a5404333a1b9a473ed2a8002bb26c96c6a6a5d5a161f",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "deferred_square",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 14581,
+      "source": "falcon-80/deferred-square.yul",
+      "source_commit": "5a723653b711b6d302a4068785482579cb66b15e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49333544680/job/151808993593",
+      "hypothesis": "Fold the two norm subtotals after the loop",
+      "bounds": "FALCON-DEFERRED-SQUARE-20261214.md",
+      "decision": "superseded in batch",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 915,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 14389,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 2528,
+          "other": 4,
+          "other_arithmetic_logic": 4412,
+          "stack": 6948
+        },
+        "execution_gas": 14389,
+        "instructions": 4278,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 14386
+      },
+      "public_cases": 20,
+      "reduction_pct": 58.483,
+      "runtime_sha256": "77d7971123d2fb2467e571c50565d7f1e82f5a8897a8d88ef26b893ef59dfbc9",
+      "sample_max_gas": 14389,
+      "shared_extended_cases": 37,
+      "source_sha256": "c7bc7302648cd1e6cbf95c0c999f5455a65b593b70c222ba2625e61e12a1cd14",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "stacked_moduli",
+      "witness_sha256": "7dacd0dc60654d8ad94400528c735936072115d932ca6b8e2aa24019a6bfb533",
+      "witnessed_gas": 14389,
+      "source": "falcon-80/stacked-moduli.yul",
+      "source_commit": "5a723653b711b6d302a4068785482579cb66b15e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49333544680/job/151808993593",
+      "hypothesis": "Schedule the four final moduli together with the deferred projection",
+      "bounds": "FALCON-DEFERRED-SQUARE-20261214.md",
+      "decision": "research improvement",
       "current_selection": true
     }
   ],
@@ -3610,6 +3708,33 @@
         "twin_square": 15053,
         "quad_square": 14765
       }
+    },
+    {
+      "commit": "5a723653b711b6d302a4068785482579cb66b15e",
+      "benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49333544680/job/151808993593",
+      "rejected": [
+        "baseline_optimized",
+        "dot_optimized"
+      ],
+      "measurements": {
+        "double_cycle": 16852,
+        "fused_cycle": 16660,
+        "stride_cycle": 16564,
+        "direct_route": 16372,
+        "split_route": 16564,
+        "joint_decision": 16369,
+        "joint_guard": 16268,
+        "staged_guard": 16321,
+        "paired_b": 16321,
+        "mirror_product": 23676,
+        "mirror_sum": 21170,
+        "live_frame": 16237,
+        "shared_square": 15629,
+        "twin_square": 15053,
+        "quad_square": 14765,
+        "deferred_square": 14581,
+        "stacked_moduli": 14389
+      }
     }
   ],
   "stage4_local_replay": {
@@ -3812,6 +3937,45 @@
     "abi_cases_each": 3,
     "alignment_and_guard_cases_each": 768,
     "projection_checks": 40000,
+    "official_acceptance": false
+  },
+  "before_deferred_square": {
+    "tested_commit": "7462fd2c868e7dc80f21b612e8886a0b3b8a855b",
+    "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49327408911/job/151786924485",
+    "selected_candidate": {
+      "variant": "quad_square",
+      "bytes": 906,
+      "runtime_sha256": "b038428e09cac9ce1d9e50cab71e842c41b015a9ccb207da699a5679688d5817",
+      "source_sha256": "0d34f603fb4d694afaa306c26881e25787ff629ea6a7944a0d539189b933ece3",
+      "source_commit": "7462fd2c868e7dc80f21b612e8886a0b3b8a855b",
+      "witness_sha256": "b1bc4ab6926ee7cbd67a29c5214447fd173ef29a80f4757937d2608ce7ed9c1b",
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "source": "research/ethpq/protocol-review/falcon-80/quad-square.yul",
+      "gas": 14765,
+      "previous_best_gas": 15629,
+      "gas_saved": 864,
+      "baseline_gas": 34658,
+      "original_gas": 47650,
+      "reduction_baseline_pct": 57.39800334699059,
+      "reduction_original_pct": 69.01364113326338
+    },
+    "next_hypothesis": "Change guard and normalization costs or abandon explicit disjoint square windows. See FALCON-BATCH-20261214.md."
+  },
+  "deferred_square_local_replay": {
+    "script": "check_deferred_result.py",
+    "variants": [
+      "deferred_square",
+      "stacked_moduli"
+    ],
+    "norm_cases_each": 262,
+    "abi_cases_each": 3,
+    "alignment_and_guard_cases_each": 768,
+    "projection_checks": 20000,
     "official_acceptance": false
   }
 }
