@@ -85,6 +85,12 @@ def main():
             ("chain", "/experiment/chain.yul", False),
             ("literal", "/experiment/literal.yul", False),
             ("literal_chain", "/experiment/literal-chain.yul", False),
+            ("fold_low", "/experiment/fold-low.yul", False),
+            ("fold_full", "/experiment/fold-full.yul", False),
+            ("fold_mid", "/experiment/fold-mid.yul", False),
+            ("fold_dot", "/experiment/fold-dot.yul", False),
+            ("fold_low_opt", "/experiment/fold-low.yul", True),
+            ("fold_dot_opt", "/experiment/fold-dot.yul", True),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt, optimize_runs=200, via_ir=False)
