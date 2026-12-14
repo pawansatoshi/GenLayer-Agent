@@ -15,7 +15,7 @@ LIMIT = 34034726
 OPS = {1: operator.add, 2: operator.mul, 3: operator.sub, 16: operator.lt,
        17: operator.gt, 22: operator.and_, 23: operator.or_, 24: operator.xor,
        27: lambda a,b: b << a if a < 256 else 0, 28: lambda a,b: b >> a if a < 256 else 0}
-COST = {9:8,0x58:2,2:5, 0x34:2, 0x36:2, 0x50:2, 0x56:8, 0x57:10, 0x5b:1,
+COST = {6:5, 8:8, 9:8,0x58:2,2:5, 0x34:2, 0x36:2, 0x50:2, 0x56:8, 0x57:10, 0x5b:1,
         0x5f:2, 0xf3:0, 0xfd:0}
 
 
@@ -40,6 +40,13 @@ def execute(data, value=0):
             stack[-1],stack[i] = stack[i],stack[-1]
         elif op in OPS:
             push(OPS[op](pop(),pop()) & MASK)
+        elif op==6:
+            a,b=pop(),pop()
+            push(a%b if b else 0)
+        elif op==8:
+            a,b,m=pop(),pop(),pop()
+            assert m==MASK
+            push((a+b)%m)
         elif op==9:
             a,b,m=pop(),pop(),pop()
             assert m==MASK
