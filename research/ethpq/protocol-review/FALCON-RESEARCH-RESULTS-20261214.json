@@ -1,16 +1,16 @@
 {
   "date": "2026-12-14",
   "mission_ref": "8d28df546cb7bf464278dd4e89534a4e5ac70ae8",
-  "tested_commit": "ae28aeeef6bcbb9e211572ca44d4bb7ff089a97c",
+  "tested_commit": "b6f489dda515db98bb779dab909653f5141e717f",
   "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
-  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49294715437/job/151670957183",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49297878432/job/151682191121",
   "workflow_conclusion": "failure due to historical rejections: baseline_optimized, dot_optimized",
   "selected_candidate": {
-    "variant": "joint_decision",
-    "bytes": 959,
-    "runtime_sha256": "4b1d8a88a294ccf3d4c2a178f160d8049bb04545f27b74628a9f0287209c54e9",
-    "source_sha256": "39cf0197c543038141e216f4f079e5638c0406a41de852e5b0c5bb05d9f4d1a0",
-    "source_commit": "ae28aeeef6bcbb9e211572ca44d4bb7ff089a97c",
+    "variant": "joint_guard",
+    "bytes": 987,
+    "runtime_sha256": "0955e21c6b32f64da3ad6441fb1d548b9803c46ca80a46813f2f6a1259fe2b0c",
+    "source_sha256": "c4e3d1a96323e6ffa918b93b9dc1d0ebb19dc2518abf763e9a5a279f8fd78a82",
+    "source_commit": "b6f489dda515db98bb779dab909653f5141e717f",
     "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
     "compiler": {
       "language": "Yul",
@@ -18,14 +18,14 @@
       "optimize_runs": 200,
       "via_ir": false
     },
-    "source": "research/ethpq/protocol-review/falcon-80/joint-decision.yul",
-    "gas": 16369,
-    "previous_best_gas": 16564,
-    "gas_saved": 195,
+    "source": "research/ethpq/protocol-review/falcon-80/joint-guard.yul",
+    "gas": 16268,
+    "previous_best_gas": 16369,
+    "gas_saved": 101,
     "baseline_gas": 34658,
     "original_gas": 47650,
-    "reduction_baseline_pct": 52.769923250043284,
-    "reduction_original_pct": 65.64742917103882
+    "reduction_baseline_pct": 53.06134225864159,
+    "reduction_original_pct": 65.85939139559287
   },
   "scalar_tests": {
     "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
@@ -68,7 +68,7 @@
     "intermediate_gas": 6931,
     "stretch_gas": 3460,
     "stretch_met": false,
-    "remaining_to_stretch": 12909,
+    "remaining_to_stretch": 12808,
     "milestones": {
       "24999": {
         "max_gas": 24999,
@@ -88,23 +88,23 @@
       "9999": {
         "max_gas": 9999,
         "met": false,
-        "remaining": 6370
+        "remaining": 6269
       },
       "6931": {
         "max_gas": 6931,
         "met": false,
-        "remaining": 9438
+        "remaining": 9337
       },
       "3460": {
         "max_gas": 3460,
         "met": false,
-        "remaining": 12909
+        "remaining": 12808
       }
     },
     "remaining_to_match_competitor": 0,
-    "remaining_to_stretch_pct": 78.86248396358971
+    "remaining_to_stretch_pct": 78.73125153675929
   },
-  "next_hypothesis": "Replace the explicit parity projection or outer normalization. Dense cyclic correlation alone loses information. See FALCON-PAIR-ROUTES-20261214.md.",
+  "next_hypothesis": "Replace the explicit parity projection or outer normalization. Dense cyclic correlation alone loses information. See FALCON-GROUPED-GUARDS-20261214.md.",
   "blockers": [
     "Pinned compiler and Anvil available through research CI only.",
     "Official Falcon #495 hosted SIGKILL remains unresolved; finite regression and replayed gas witnesses are not an official equivalence verdict."
@@ -2571,7 +2571,154 @@
       "hypothesis": "Fold the bad b predicate and excess norm into one zero test",
       "bounds": "FALCON-PAIR-ROUTES-20261214.md",
       "decision": "improved at measurement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 987,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 16268,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 1504,
+          "other": 4,
+          "other_arithmetic_logic": 6039,
+          "stack": 8224
+        },
+        "execution_gas": 16268,
+        "instructions": 5122,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 16265
+      },
+      "public_cases": 20,
+      "reduction_pct": 53.061,
+      "runtime_sha256": "0955e21c6b32f64da3ad6441fb1d548b9803c46ca80a46813f2f6a1259fe2b0c",
+      "sample_max_gas": 16268,
+      "shared_extended_cases": 37,
+      "source_sha256": "c4e3d1a96323e6ffa918b93b9dc1d0ebb19dc2518abf763e9a5a279f8fd78a82",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "joint_guard",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 16268,
+      "source": "falcon-80/joint-guard.yul",
+      "source_commit": "b6f489dda515db98bb779dab909653f5141e717f",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49297878432/job/151682191121",
+      "hypothesis": "Group four raw h and s words and two b words",
+      "bounds": "FALCON-GROUPED-GUARDS-20261214.md",
+      "decision": "improved at measurement",
       "current_selection": true
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 958,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 16321,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 1504,
+          "other": 4,
+          "other_arithmetic_logic": 6039,
+          "stack": 8277
+        },
+        "execution_gas": 16321,
+        "instructions": 5140,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 16318
+      },
+      "public_cases": 20,
+      "reduction_pct": 52.908,
+      "runtime_sha256": "bb721aa6b4600c7ced8631d3fc4630f17659e2ef9130061ffee15b0f459cb6ef",
+      "sample_max_gas": 16321,
+      "shared_extended_cases": 37,
+      "source_sha256": "8a4bf0f1fa9b7b7927f87d880cc57bb1e6a9abf5a512a074b4cf8f093b4b6112",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "staged_guard",
+      "witness_sha256": "eccb1d3718b8583960e554cde1cc2ac40fd6a00c6dfdaaa0d3c95381fecdaa97",
+      "witnessed_gas": 16321,
+      "source": "falcon-80/staged-guard.yul",
+      "source_commit": "b6f489dda515db98bb779dab909653f5141e717f",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49297878432/job/151682191121",
+      "hypothesis": "Subtract both differences before the dot products",
+      "bounds": "FALCON-GROUPED-GUARDS-20261214.md",
+      "decision": "slower or tied",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 958,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 16321,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 1504,
+          "other": 4,
+          "other_arithmetic_logic": 6039,
+          "stack": 8277
+        },
+        "execution_gas": 16321,
+        "instructions": 5140,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 16318
+      },
+      "public_cases": 20,
+      "reduction_pct": 52.908,
+      "runtime_sha256": "8590299c229b971482d2481c796cf0692f8e2f0e89c3d23bb201d92b7d7bfa52",
+      "sample_max_gas": 16321,
+      "shared_extended_cases": 37,
+      "source_sha256": "d92cfa9ff3cd3cc205c6517b99deb68f2de8e6583b894a2500c0d7f42bc10177",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "paired_b",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 16321,
+      "source": "falcon-80/paired-b.yul",
+      "source_commit": "b6f489dda515db98bb779dab909653f5141e717f",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49297878432/job/151682191121",
+      "hypothesis": "Group only the b checks",
+      "bounds": "FALCON-GROUPED-GUARDS-20261214.md",
+      "decision": "slower or tied",
+      "current_selection": false
     }
   ],
   "history": [
@@ -3080,6 +3227,25 @@
         "split_route": 16564,
         "joint_decision": 16369
       }
+    },
+    {
+      "commit": "b6f489dda515db98bb779dab909653f5141e717f",
+      "benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49297878432/job/151682191121",
+      "rejected": [
+        "baseline_optimized",
+        "dot_optimized"
+      ],
+      "measurements": {
+        "double_cycle": 16852,
+        "fused_cycle": 16660,
+        "stride_cycle": 16564,
+        "direct_route": 16372,
+        "split_route": 16564,
+        "joint_decision": 16369,
+        "joint_guard": 16268,
+        "staged_guard": 16321,
+        "paired_b": 16321
+      }
     }
   ],
   "stage4_local_replay": {
@@ -3130,6 +3296,43 @@
       768
     ],
     "max_execution_gas": 16369,
+    "official_acceptance": false
+  },
+  "before_groups": {
+    "tested_commit": "ae28aeeef6bcbb9e211572ca44d4bb7ff089a97c",
+    "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49294715437/job/151670957183",
+    "selected_candidate": {
+      "variant": "joint_decision",
+      "bytes": 959,
+      "runtime_sha256": "4b1d8a88a294ccf3d4c2a178f160d8049bb04545f27b74628a9f0287209c54e9",
+      "source_sha256": "39cf0197c543038141e216f4f079e5638c0406a41de852e5b0c5bb05d9f4d1a0",
+      "source_commit": "ae28aeeef6bcbb9e211572ca44d4bb7ff089a97c",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "source": "research/ethpq/protocol-review/falcon-80/joint-decision.yul",
+      "gas": 16369,
+      "previous_best_gas": 16564,
+      "gas_saved": 195,
+      "baseline_gas": 34658,
+      "original_gas": 47650,
+      "reduction_baseline_pct": 52.769923250043284,
+      "reduction_original_pct": 65.64742917103882
+    },
+    "next_hypothesis": "Replace the explicit parity projection or outer normalization. Dense cyclic correlation alone loses information. See FALCON-PAIR-ROUTES-20261214.md."
+  },
+  "group_local_replay": {
+    "script": "check_group_result.py",
+    "runtime": "group-runtime.hex",
+    "cases": [
+      265,
+      768
+    ],
+    "max_execution_gas": 16268,
     "official_acceptance": false
   }
 }
