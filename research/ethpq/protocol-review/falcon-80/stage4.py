@@ -1,7 +1,6 @@
 """Generate and cost exact stack schedules, preserving Stage 3 ABI and decisions."""
 from stage3 import U,L,R,assemble,OPS,ROOT,steps,dot
 from collections import defaultdict
-from itertools import permutations
 
 def kernel():
     s=' '.join(steps()).replace("12289 mul s1 sub",f"{U+1-12289} mul add")
@@ -86,3 +85,15 @@ def generate(name,s,repeat):
 if __name__=='__main__':
     generate('double-cycle',kernel(),2)
     generate('fused-cycle',fused(),1)
+
+def stride():
+    # Keep the base pointer fixed for the pair. All second-word addresses
+    # use a +32 displacement. The new loop increment is exactly 64.
+    a,b=fused().split(' s2 32 add s2 ')
+    b=b.replace('d3 load d4 2048','d3 32 add load d4 2080')
+    b=b.replace('d4 1024 add load','d4 1056 add load')
+    b=b.replace('s1 32 add s1','s1 64 add s1')
+    return a+' '+b
+
+if __name__=='__main__':
+    generate('stride-cycle',stride(),1)

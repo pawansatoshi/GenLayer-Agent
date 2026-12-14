@@ -1,5 +1,5 @@
 """Test the generated loop separately from the stock runtime audit."""
-from stage4 import generate, kernel, fused
+from stage4 import generate, kernel, fused, stride
 from stage3 import R, assemble
 from audit_stage3 import check,LIMIT
 
@@ -9,5 +9,5 @@ def model(block):
 
 if __name__=='__main__':
     assert 64*6144**2 < 2**32
-    for name,seq,n in [('double-cycle',kernel(),2),('fused-cycle',fused(),1)]:
+    for name,seq,n in [('double-cycle',kernel(),2),('fused-cycle',fused(),1),('stride-cycle',stride(),1)]:
         check(model(generate(name,seq,n)), True)
