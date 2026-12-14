@@ -35,3 +35,7 @@ In the inline kernels that retain the explicit guard and magnitude schedule, eac
 ring-search.py enumerates cyclic subsets with no off-diagonal term in a selected square digit. For ring lengths 5 through 9 the maxima are 2, 2, 3, 3 and 4. At length 8, none of 16 partitions into two triples and a pair lets both triples have the same projected diagonal set. Length 9 needs repacking. Nine unchanged 32-bit digits occupy 288 bits. These restrictions only apply to this direct cyclic layout.
 
 The Local schedules trade literal bytes for shorter stack lifetimes, defer the b load until the first magnitude is ready and, for the dot kernels, finish the first product before the second input. Local Stream consumes two squares early. The OR accumulators remain distinct and no data-dependent exit was added. All bounds above remain unchanged.
+
+### Running sums and literal masks
+
+After Local Stream overtook the dot kernels, schedule.py generated a two-factor comparison against that control. Chain consumes the third square before computing the fourth. Literal repeats the three sparse masks at each use, trading approximately 102 extra literal bytes against 196 available. Literal Chain combines both. Addition is associative modulo 2^256 and every individual projected digit is bounded as above. The projection remains after all four squares. Changing operand ordering and mask lifetime has no effect on the guard or the mathematical result.

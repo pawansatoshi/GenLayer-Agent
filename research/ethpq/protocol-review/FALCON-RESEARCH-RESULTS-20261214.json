@@ -1,23 +1,23 @@
 {
   "date": "2026-12-14",
   "mission_ref": "8d28df546cb7bf464278dd4e89534a4e5ac70ae8",
-  "tested_commit": "08f1f39e3df18ede73a7eec66ad490954838f8aa",
+  "tested_commit": "ba0ea7a94cafa94427935aa5ff35353d86524ed2",
   "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
-  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251674901/job/151523037194",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49252381851/job/151525429050",
   "workflow_conclusion": "failure due to rejected variants: baseline_optimized, dot_optimized",
   "selected_candidate": {
-    "variant": "straight_dot",
-    "source": "research/ethpq/protocol-review/falcon-80/straight-dot.yul",
-    "source_commit": "08f1f39e3df18ede73a7eec66ad490954838f8aa",
-    "gas": 22545,
-    "bytes": 622,
-    "runtime_sha256": "e434e117f18ecf4dccb9a3c4d0cfc490538b9c09cca9e47bbfcb37a2e1272379",
-    "previous_best_gas": 23071,
-    "gas_saved": 526,
+    "variant": "local_stream_energy",
+    "source": "research/ethpq/protocol-review/falcon-80/local-stream-energy.yul",
+    "source_commit": "ba0ea7a94cafa94427935aa5ff35353d86524ed2",
+    "gas": 21919,
+    "bytes": 793,
+    "runtime_sha256": "130e64010ac7d2e426bad3167342c77ab70195ee488d215275ca7ee50c9ce726",
+    "previous_best_gas": 22545,
+    "gas_saved": 626,
     "baseline_gas": 34658,
     "original_gas": 47650,
-    "reduction_baseline_pct": 34.95008367476484,
-    "reduction_original_pct": 52.686253934942286
+    "reduction_baseline_pct": 36.75630446073057,
+    "reduction_original_pct": 54.0
   },
   "scalar_tests": {
     "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
@@ -60,7 +60,7 @@
     "intermediate_gas": 6931,
     "stretch_gas": 3460,
     "stretch_met": false,
-    "remaining_to_stretch": 19085
+    "remaining_to_stretch": 18459
   },
   "next_hypothesis": "A different guard and norm representation is needed to remove the restricted schedule floor. See FALCON-ENERGY-20261214.md.",
   "blockers": [
@@ -956,6 +956,147 @@
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
       "decision": "slower"
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 793,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 21919,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7335,
+          "stack": 11207
+        },
+        "execution_gas": 21919,
+        "instructions": 6897,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 21916
+      },
+      "public_cases": 20,
+      "reduction_pct": 36.756,
+      "runtime_sha256": "130e64010ac7d2e426bad3167342c77ab70195ee488d215275ca7ee50c9ce726",
+      "sample_max_gas": 21919,
+      "shared_extended_cases": 37,
+      "source_sha256": "75426c3f642f044169cc7ad064ab3fac0e4ca4fdb027d8df1fca64e53d0a4626",
+      "status": "measured",
+      "variant": "local_stream_energy",
+      "witness_sha256": "b1bc4ab6926ee7cbd67a29c5214447fd173ef29a80f4757937d2608ce7ed9c1b",
+      "witnessed_gas": 21919,
+      "hypothesis": "Short-lived constants and eager partial sums",
+      "source": "falcon-80/local-stream-energy.yul",
+      "source_commit": "ba0ea7a94cafa94427935aa5ff35353d86524ed2",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49252381851/job/151525429050",
+      "official_acceptance": false,
+      "bounds": "FALCON-ENERGY-20261214.md",
+      "decision": "new research best at measurement"
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 748,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 22161,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 1120,
+          "other": 2,
+          "other_arithmetic_logic": 8100,
+          "stack": 11969
+        },
+        "execution_gas": 22161,
+        "instructions": 7149,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 22158
+      },
+      "public_cases": 20,
+      "reduction_pct": 36.058,
+      "runtime_sha256": "ffd933696b9887ded71ccf95a6758c932cd7ff0968c66002f4de920e9984539c",
+      "sample_max_gas": 22161,
+      "shared_extended_cases": 37,
+      "source_sha256": "6892d1ae6167a8393cdf6b5fb65698d4b121f266bb88e9951a26bca7d90dc394",
+      "status": "measured",
+      "variant": "local_straight_dot",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 22161,
+      "hypothesis": "Evaluate pair products sequentially",
+      "source": "falcon-80/local-straight-dot.yul",
+      "source_commit": "ba0ea7a94cafa94427935aa5ff35353d86524ed2",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49252381851/job/151525429050",
+      "official_acceptance": false,
+      "bounds": "FALCON-ENERGY-20261214.md",
+      "decision": "slower"
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 746,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 22417,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 1504,
+          "other": 2,
+          "other_arithmetic_logic": 7620,
+          "stack": 12321
+        },
+        "execution_gas": 22417,
+        "instructions": 7117,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 22414
+      },
+      "public_cases": 20,
+      "reduction_pct": 35.319,
+      "runtime_sha256": "d44a36400d42ccd40dc6b77d42aaa904bd92339d19f0489ea55028b588efa345",
+      "sample_max_gas": 22417,
+      "shared_extended_cases": 37,
+      "source_sha256": "dde1d313304783d246bb7f1a0d5ed37a1d26e11b0be31ca1bc3ed2d32ab3dd7d",
+      "status": "measured",
+      "variant": "local_cyclic_dot",
+      "witness_sha256": "eccb1d3718b8583960e554cde1cc2ac40fd6a00c6dfdaaa0d3c95381fecdaa97",
+      "witnessed_gas": 22417,
+      "hypothesis": "Sequential cyclic products with local literals",
+      "source": "falcon-80/local-cyclic-dot.yul",
+      "source_commit": "ba0ea7a94cafa94427935aa5ff35353d86524ed2",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49252381851/job/151525429050",
+      "official_acceptance": false,
+      "bounds": "FALCON-ENERGY-20261214.md",
+      "decision": "slower"
     }
   ],
   "history": [
@@ -1113,6 +1254,68 @@
         [
           "cyclic_dot",
           22705
+        ]
+      ]
+    },
+    {
+      "source_commit": "ba0ea7a94cafa94427935aa5ff35353d86524ed2",
+      "job": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49252381851/job/151525429050",
+      "rejected": [
+        "baseline_optimized",
+        "dot_optimized"
+      ],
+      "measurements": [
+        [
+          "wide_column_norm",
+          27263
+        ],
+        [
+          "merged_column",
+          27327
+        ],
+        [
+          "chunked_column",
+          28727
+        ],
+        [
+          "tree_energy",
+          27103
+        ],
+        [
+          "affine_energy",
+          28201
+        ],
+        [
+          "inline_energy",
+          23551
+        ],
+        [
+          "stream_energy",
+          23071
+        ],
+        [
+          "dual_dot",
+          24753
+        ],
+        [
+          "straight_dot",
+          22545
+        ],
+        [
+          "cyclic_dot",
+          22705
+        ],
+        [
+          "local_stream_energy",
+          21919
+        ],
+        [
+          "local_straight_dot",
+          22161
+        ],
+        [
+          "local_cyclic_dot",
+          22417
         ]
       ]
     }

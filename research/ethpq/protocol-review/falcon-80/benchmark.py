@@ -82,6 +82,9 @@ def main():
             ("local_stream_energy", "/experiment/local-stream-energy.yul", False),
             ("local_straight_dot", "/experiment/local-straight-dot.yul", False),
             ("local_cyclic_dot", "/experiment/local-cyclic-dot.yul", False),
+            ("chain", "/experiment/chain.yul", False),
+            ("literal", "/experiment/literal.yul", False),
+            ("literal_chain", "/experiment/literal-chain.yul", False),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt, optimize_runs=200, via_ir=False)
