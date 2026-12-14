@@ -29,3 +29,9 @@ The two low swap stages send digit i to i XOR 3, equal to 3-i modulo 8. In the r
 ### Restricted cost floor
 
 In the inline kernels that retain the explicit guard and magnitude schedule, each block uses three data loads, three biased range additions, six ORs, a biased difference and reduction (two initial operations, then ADD, AND, SHR, MUL and SUB), and two magnitude conversions (ADD, AND, SHR, MUL, XOR, AND, SUB each). Even at three gas per operation plus the extra two for each MUL, this schedule costs 105 per block before addressing, stack movement or norm evaluation. The four-product versions require at least another 20 per block for products alone. That is 4,000 across 32 blocks, already above 3,460. This is a count for these explicit operations only. A fused guard, different encoding or different norm algorithm need not obey it. It is not an impossibility theorem.
+
+### Bounds on reuse and final scheduling experiment
+
+ring-search.py enumerates cyclic subsets with no off-diagonal term in a selected square digit. For ring lengths 5 through 9 the maxima are 2, 2, 3, 3 and 4. At length 8, none of 16 partitions into two triples and a pair lets both triples have the same projected diagonal set. Length 9 needs repacking. Nine unchanged 32-bit digits occupy 288 bits. These restrictions only apply to this direct cyclic layout.
+
+The Local schedules trade literal bytes for shorter stack lifetimes, defer the b load until the first magnitude is ready and, for the dot kernels, finish the first product before the second input. Local Stream consumes two squares early. The OR accumulators remain distinct and no data-dependent exit was added. All bounds above remain unchanged.

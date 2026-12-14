@@ -1,23 +1,23 @@
 {
   "date": "2026-12-14",
   "mission_ref": "8d28df546cb7bf464278dd4e89534a4e5ac70ae8",
-  "tested_commit": "f102b13e4ab532cb3efe4b2e4e929f9bc6375778",
+  "tested_commit": "08f1f39e3df18ede73a7eec66ad490954838f8aa",
   "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
-  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251078744/job/151521010311",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251674901/job/151523037194",
   "workflow_conclusion": "failure due to rejected variants: baseline_optimized, dot_optimized",
   "selected_candidate": {
-    "variant": "stream_energy",
-    "source": "research/ethpq/protocol-review/falcon-80/stream-energy.yul",
-    "source_commit": "f102b13e4ab532cb3efe4b2e4e929f9bc6375778",
-    "gas": 23071,
-    "bytes": 677,
-    "runtime_sha256": "25548ca83a2181df21125d41bc1fad1fa2e7665ed7f4503ca87fccc366f1f8bb",
-    "previous_best_gas": 23551,
-    "gas_saved": 480,
+    "variant": "straight_dot",
+    "source": "research/ethpq/protocol-review/falcon-80/straight-dot.yul",
+    "source_commit": "08f1f39e3df18ede73a7eec66ad490954838f8aa",
+    "gas": 22545,
+    "bytes": 622,
+    "runtime_sha256": "e434e117f18ecf4dccb9a3c4d0cfc490538b9c09cca9e47bbfcb37a2e1272379",
+    "previous_best_gas": 23071,
+    "gas_saved": 526,
     "baseline_gas": 34658,
     "original_gas": 47650,
-    "reduction_baseline_pct": 33.43239656067863,
-    "reduction_original_pct": 51.58237145855193
+    "reduction_baseline_pct": 34.95008367476484,
+    "reduction_original_pct": 52.686253934942286
   },
   "scalar_tests": {
     "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
@@ -60,7 +60,7 @@
     "intermediate_gas": 6931,
     "stretch_gas": 3460,
     "stretch_met": false,
-    "remaining_to_stretch": 19611
+    "remaining_to_stretch": 19085
   },
   "next_hypothesis": "A different guard and norm representation is needed to remove the restricted schedule floor. See FALCON-ENERGY-20261214.md.",
   "blockers": [
@@ -862,6 +862,100 @@
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
       "decision": "slower"
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 622,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 22545,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 1120,
+          "other": 2,
+          "other_arithmetic_logic": 7908,
+          "stack": 12545
+        },
+        "execution_gas": 22545,
+        "instructions": 7277,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 22542
+      },
+      "public_cases": 20,
+      "reduction_pct": 34.95,
+      "runtime_sha256": "e434e117f18ecf4dccb9a3c4d0cfc490538b9c09cca9e47bbfcb37a2e1272379",
+      "sample_max_gas": 22545,
+      "shared_extended_cases": 37,
+      "source_sha256": "d260904d6538018b8a2eef137f2dbd4b3fca93c3cd1b4e743796e1806b4aff29",
+      "status": "measured",
+      "variant": "straight_dot",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 22545,
+      "hypothesis": "Inline pair reversal and parity products",
+      "source": "falcon-80/straight-dot.yul",
+      "source_commit": "08f1f39e3df18ede73a7eec66ad490954838f8aa",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251674901/job/151523037194",
+      "official_acceptance": false,
+      "bounds": "FALCON-ENERGY-20261214.md",
+      "decision": "new research best at measurement"
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 625,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 22705,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 1504,
+          "other": 2,
+          "other_arithmetic_logic": 7428,
+          "stack": 12801
+        },
+        "execution_gas": 22705,
+        "instructions": 7213,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 22702
+      },
+      "public_cases": 20,
+      "reduction_pct": 34.488,
+      "runtime_sha256": "609a21dd11fd0ef26b262e17987a0d8354d9126acb48b8b56b11d854989a244c",
+      "sample_max_gas": 22705,
+      "shared_extended_cases": 37,
+      "source_sha256": "1dacbe77fecd2e54713b6303a641bbe573e76d286769d51636b23cb4827f40d1",
+      "status": "measured",
+      "variant": "cyclic_dot",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 22705,
+      "hypothesis": "Skip final swap by cyclic convolution",
+      "source": "falcon-80/cyclic-dot.yul",
+      "source_commit": "08f1f39e3df18ede73a7eec66ad490954838f8aa",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251674901/job/151523037194",
+      "official_acceptance": false,
+      "bounds": "FALCON-ENERGY-20261214.md",
+      "decision": "slower"
     }
   ],
   "history": [
@@ -969,6 +1063,56 @@
         [
           "dual_dot",
           24753
+        ]
+      ]
+    },
+    {
+      "source_commit": "08f1f39e3df18ede73a7eec66ad490954838f8aa",
+      "job": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251674901/job/151523037194",
+      "rejected": [
+        "baseline_optimized",
+        "dot_optimized"
+      ],
+      "measurements": [
+        [
+          "wide_column_norm",
+          27263
+        ],
+        [
+          "merged_column",
+          27327
+        ],
+        [
+          "chunked_column",
+          28727
+        ],
+        [
+          "tree_energy",
+          27103
+        ],
+        [
+          "affine_energy",
+          28201
+        ],
+        [
+          "inline_energy",
+          23551
+        ],
+        [
+          "stream_energy",
+          23071
+        ],
+        [
+          "dual_dot",
+          24753
+        ],
+        [
+          "straight_dot",
+          22545
+        ],
+        [
+          "cyclic_dot",
+          22705
         ]
       ]
     }
