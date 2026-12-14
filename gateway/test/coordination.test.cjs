@@ -127,3 +127,23 @@ test('emergency halt is atomic with write gates and still permits reconciliation
       assert.equal(await coordinator.operationMode(redis,{expected:'halted',mode:'running'}),'running');
     } finally { await redis('DEL',key); }
   });
+
+test('manual mission workflow is inspect-only and stale done cannot clear intent',async()=>{
+  const workflow='mission-monitor.yml';
+  const identity={workflow,owner:workflow+':23',chain:0,event:'workflow_dispatch'};
+  const digest=value=>require('node:crypto').createHash('sha256').update(value).digest('hex');
+  const op=digest('existing-portal-proof:taskmarket-internet-court');
+  const row={operation:digest('settlement-proof:'+op),workflow,stage:'intent',chain:0};
+  const store=async (...args)=>JSON.stringify({...row,stage:args[4]==='acknowledge'?'confirmed':'intent'});
+  assert.equal((await coordinator.command(identity,{action:'inspect'},store)).stage,'intent');
+  for (const action of ['reserve','intent','complete','reconcile'])
+    await assert.rejects(coordinator.command(identity,{action,operation:op},store),coordinator.Denied);
+  const task={key:'taskmarket-internet-court',done:true,proof:'taskmarket_purchase'};
+  const portal=async path=>path==='agents/me/'?{agent:{id:698,address:wallet}}:task;
+  const run=()=>coordinator.command({...identity,event:'schedule'},{action:'reconcile'},store,undefined,portal);
+  assert.equal((await run()).stage,'intent');
+  task.run={id:507,status:'verified',credited_glp:300,pending_glp:0,tx_hash:h};
+  assert.equal((await run()).stage,'intent');
+  task.run.tx_hash='0xbe652949c85a87be8111afeddde51f741c97d0a684578715773d4909a99a0c73';
+  assert.equal((await run()).stage,'confirmed');
+});

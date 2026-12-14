@@ -14,6 +14,7 @@ ASSETS = {"/dashboard":("index.html","text/html"), "/dashboard/status.css":("sta
 FIXTURE = {"wallet":"0x"+"1"*40,"observed_at":"2026-12-09T03:00:00Z",
     "missions":[{"key":"wizard","done":True},{"key":"argue-fun","done":False,"potential_glp":150}],
     "mission_counts":{"completed":1,"open":1,"eligible":2},"account":{"verified_history_glp":700,
+    "argue_history":{"amount":150,"observed_at":"2026-12-13T23:06:17Z","url":"https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49187804334/job/151315551626"},
     "pending_argue_glp":150,"recent":{"credited_glp":600}},"wizard":{"attempts_left":1,"active":True},
     "partners":[{"key":"pnp-ethpq","state":"credited","credited_glp":300,"pending_glp":0,"verified_runs_minimum":1}],
     "receipts":[{"task":"wizard","receipt_id":"example:1","status":"credited","credited_glp":50,"observed_at":"2026-12-09T02:00:00Z"},
@@ -83,6 +84,9 @@ def run_view(browser, width):
                 .map(node=>[node.tagName,node.id,node.className]).slice(0,10)''')
         assert not overflow, (width,key,overflow)
         if key=='missions':
+            expect(page.get_by_text('Manual play only',exact=False)).to_be_visible()
+            expect(page.get_by_text('Account quota unconfirmed',exact=False)).to_be_visible()
+            expect(page.get_by_text('Earlier task verification',exact=False)).to_be_visible()
             expect(page.get_by_text('Current run · 300 GLP credited · 0 GLP pending')).to_be_visible()
         if key=='research':
             expect(page.get_by_text('Staged Keccak literal pool',exact=True)).to_be_visible()

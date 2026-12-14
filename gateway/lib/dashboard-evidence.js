@@ -48,6 +48,9 @@ function accounting(recent, partners) {
   const pending = partners.find(row=>row.key==='argue-fun' && row.state==='pending_verification');
   return {season_2_glp:null, season_2_rank:null, community_points:null, community_rank:null, builder_points:null,
     contributions:null, account_status:'unavailable_for_agent_scope',
+    // This independent task verification can overlap the recent receipt window.
+    argue_history:{amount:150,observed_at:'2026-12-13T23:06:17Z',
+      url:GH+'/actions/runs/49187804334/job/151315551626'},
     verified_history_glp:HISTORY.reduce((sum,row)=>sum+row.amount,0), verified_history:HISTORY,
     recent, pending_argue_glp:pending?.potential_glp ?? null};
 }

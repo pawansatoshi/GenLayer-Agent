@@ -131,3 +131,11 @@ test('reads bounded artifact pages even when the relevant marker is on a later p
   assert.equal(snapshot.slots.find(slot=>slot.id===19).state,'success');
   assert.equal(calls.filter(path=>path.startsWith('artifacts')).length,3);
 });
+
+test('missing recent receipts preserve the separate authenticated Argue verification',()=>{
+  const account=accounting({},[]);
+  assert.equal(account.argue_history.amount,150);
+  assert.match(account.argue_history.url,/49187804334\/job\/151315551626$/);
+  assert.equal(account.pending_argue_glp,null);
+  assert.equal(account.season_2_glp,null);
+});

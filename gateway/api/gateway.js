@@ -157,7 +157,9 @@ function currentReceiptLedger(receipts) {
 const rewardTotals = receipts => currentReceiptLedger(receipts).totals;
 async function identity(c) {
   const p=await portal(c,'agents/me/');
-  if(String(p.agent?.id)!=='698') throw Error('Agent identity mismatch');
+  if(String(p.agent?.id)!=='698' || [p,p.agent].some(row=>
+    (Object.hasOwn(row,'linked') && row.linked!==true) ||
+    (Object.hasOwn(row,'rewards_held') && row.rewards_held!==false))) throw Error('Agent identity mismatch');
   return p;
 }
 
@@ -242,7 +244,12 @@ async function dashboard(c, req, res, route) {
     const u = result.value.user;
     if (!u || !Object.hasOwn(u, 'current_attempt') || !Number.isSafeInteger(u.attempts_left_today) ||
         u.attempts_left_today < 0 || typeof result.value.is_active !== 'boolean') return null;
-    return {attempts_left: u.attempts_left_today, in_flight: u.current_attempt !== null, bounty_won:bool(u.bounty_won),
+    const bounty = result.value.bounty;
+    const slots = Number.isSafeInteger(bounty?.winners_count) && Number.isSafeInteger(bounty?.max_winners) &&
+      bounty.max_winners>0 && bounty.winners_count>=0 && bounty.winners_count<=bounty.max_winners ?
+      bounty.max_winners-bounty.winners_count : null;
+    return {account_remaining:u.quota_scope==='account' ? u.attempts_left_today : null,
+      global_slots:slots, attempts_left: u.attempts_left_today, in_flight: u.current_attempt !== null, bounty_won:bool(u.bounty_won),
       active: bool(result.value.is_active),
       contract_review_required: result === states[0] &&
         String(result.value.chain.contract_address || '').toLowerCase() !== '0x03a8ed3ca9830263bb9da50fd83221b6b68a0b57',

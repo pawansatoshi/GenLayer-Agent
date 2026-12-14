@@ -40,7 +40,7 @@ function authorize(claims, now) {
   requireInput(workflow && Object.hasOwn(POLICIES, workflow));
   const [events, chain] = POLICIES[workflow];
   requireInput(events.split(' ').includes(claims.event_name));
-  return {workflow, chain, owner:`${workflow}:${claims.run_id}`};
+  return {workflow, chain, event:claims.event_name, owner:`${workflow}:${claims.run_id}`};
 }
 
 async function keyset(kid) {
@@ -175,7 +175,13 @@ async function acknowledged(row, portal) {
   const matches = (workflow,name)=>row.operation===operationId(workflow,digest(name));
   if (matches('link-agent-wallet.yml','link-existing-agent-698-wallet')) return true;
   if (row.operation === operationId('mission-monitor.yml',settlement)) {
-    return (await portal('agents/tasks/taskmarket-internet-court/')).done === true;
+    const task=await portal('agents/tasks/taskmarket-internet-court/');
+    const run=task?.run;
+    const hashes=[run?.tx_hash,run?.transaction_hash,run?.settlement_tx_hash].filter(v=>v!==undefined);
+    return task?.key==='taskmarket-internet-court' && task.proof==='taskmarket_purchase' &&
+      task.done===true && run?.status==='verified' && run?.credited_glp===300 && run?.pending_glp===0 &&
+      /^[1-9][0-9]{0,19}$/.test(String(run.receipt_id ?? run.id)) && hashes.length>0 &&
+      hashes.every(v=>typeof v==='string' && v.toLowerCase()==='0xbe652949c85a87be8111afeddde51f741c97d0a684578715773d4909a99a0c73');
   }
   if (matches('partner-credit-check.yml','existing-portal-proof:pnp-ethpq')) {
     return (await portal('agents/tasks/pnp-ethpq/')).done === true;
@@ -192,6 +198,7 @@ async function acknowledged(row, portal) {
 async function command(identity, input, store, read=studio, portal) {
   requireInput(input && typeof input === 'object' && !Array.isArray(input));
   const verb = input.action;
+  if (identity.workflow==='mission-monitor.yml' && identity.event!=='schedule') requireInput(verb==='inspect');
   const run = (action,id='',value='') => store('EVAL',UPDATE,1,namespace(identity.chain),action,id,identity.owner,
     identity.workflow,String(identity.chain ?? 0),String(value),new Date().toISOString());
   if (verb === 'inspect' || verb === 'reconcile') {
