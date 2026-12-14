@@ -34,6 +34,19 @@ class AccountAuditTests(unittest.TestCase):
         self.assertFalse(account_audit.wizard_audit(
             studio(), {"user": {"current_attempt": {}}})["review_allowed"])
 
+    def test_quota_reset_observed_not_assumed(self):
+        other = {"user": {"current_attempt": None}}
+        exhausted = account_audit.wizard_audit(studio(left=0), other)
+        self.assertEqual(exhausted["state"], "quota_exhausted")
+        self.assertFalse(exhausted["review_allowed"])
+        available = account_audit.wizard_audit(studio(left=5), other)
+        self.assertTrue(available["review_allowed"])
+        self.assertFalse(available["write_authorized"])
+        self.assertFalse(available["reset_time_verified"])
+        self.assertEqual(available["quota_scope"], "portal_user_reported")
+        inactive = account_audit.wizard_audit(studio(left=0, active=False), other)
+        self.assertEqual(inactive["state"], "unavailable")
+
     def test_unknown_bounty(self):
         state = studio()
         del state["bounty"]

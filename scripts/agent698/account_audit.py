@@ -16,9 +16,13 @@ def wizard_audit(wizard, odyssey):
     if type(count) is not int or type(maximum) is not int or not 0 <= count <= maximum or maximum <= 0:
         return {"state": "bounty_unknown", "review_allowed": False}
     state = "bounty_closed" if count == maximum and observed.state != "completed" else observed.state
+    if state == "unavailable" and wizard["is_active"] and wizard["user"]["attempts_left_today"] == 0:
+        state = "quota_exhausted"
     return {
         "state": state,
         "remaining_reported": wizard["user"]["attempts_left_today"],
+        "quota_scope": "portal_user_reported",
+        "reset_time_verified": False,
         "winners_count": count,
         "max_winners": maximum,
         "review_allowed": state == "eligible_for_review",
