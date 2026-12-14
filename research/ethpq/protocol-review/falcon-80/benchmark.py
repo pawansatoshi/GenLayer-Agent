@@ -77,6 +77,8 @@ def main():
             ("inline_energy", "/experiment/inline-energy.yul", False),
             ("stream_energy", "/experiment/stream-energy.yul", False),
             ("dual_dot", "/experiment/dual-dot.yul", False),
+            ("straight_dot", "/experiment/straight-dot.yul", False),
+            ("cyclic_dot", "/experiment/cyclic-dot.yul", False),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt, optimize_runs=200, via_ir=False)
