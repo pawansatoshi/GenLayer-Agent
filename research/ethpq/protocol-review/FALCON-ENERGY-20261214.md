@@ -1,0 +1,23 @@
+# Falcon energy experiments · 14 December 2026
+
+This study measures ethfalcon-normalize512-evm on the PR #28 research branch. [Issue 280](https://github.com/MuncleUscles/pnp.fun/issues/280#issuecomment-7660936280) reports local Anvil replay at 17,300 gas and 974 bytes with a separate proof experiment. This is an execution-gas comparison only. We have no independent replay of that runtime or official verdict. The fixed goal remains 3,460 gas and 989 bytes.
+
+## Literature and scope
+
+* [Falcon specification, Algorithm 16](https://falcon-sign.info/falcon.pdf) uses an inclusive squared norm bound. This experiment addresses the pinned normalization kernel only. ABI and malformed inputs follow the pinned Ethereum reference.
+* [Dietz and Fisher's SWAR project](https://www.aggregate.org/SWAR/) motivates parallel fields in one register. Here the top bit of each 16-bit lane records overflow into a guard position. If any input already has a high bit, its own OR term preserves failure. Otherwise adding 20479 cannot cross a lane and reaches 32768 exactly at 12289. Range failure in h or s takes precedence over invalid b or excess energy.
+* [Harvey, Faster polynomial multiplication via multipoint Kronecker substitution](https://arxiv.org/abs/0712.4046) develops integer encodings of polynomial products. Our kernels need only selected coefficients. Multiple evaluations and interpolation have no clear benefit when the relevant digits already fit one EVM word. We instead tested sharing permutations and carrying out fewer horizontal reductions.
+
+## Exact identities
+
+For valid h,s, the biased difference h+12289-s is in [1,24577]. Subtract 12289 once if at least 12289. For residue u, the high bit of u+26623 indicates u>6144. With that flag set the magnitude is (32767 XOR u)-20478, otherwise u. This gives magnitudes at most 6144 with no borrow.
+
+Tree, Inline and Stream use the Wide-Column partition. For base B=2^32 the three exponent sets are {0,1}, {0,1,3}, {0,2,3}. None has a nonconstant three-term arithmetic progression. In each square only diagonal terms reach twice an occupied exponent. Their translations by 0, 4 and 8 **16-bit lanes**, with a second copy one lane later, cover all 16 positions exactly once. Each digit in four added squares has at most 12 products, even before projection. Truncating above bit 255 does not affect the lower digits. The selected digits are 64 bits apart. Tree balances the additions, Inline eliminates internal calls and shares constants, Stream squares each operand immediately to shorten its lifetime.
+
+Affine uses y=u+6144-12289*[u>6144]. Even for y=12288, 12*12288² < 2^32 and 1024*12288² < 2^64. Pair sums are at most 24576. Split even and odd lanes into 32-bit fields before summing, so even the horizontal linear total is at most 12582912. The final result is sum(y²)+38654705664-12288*sum(y). The affine offset is exact. It requires a second accumulator.
+
+Dual Dot reverses eight 32-bit pairs once per word, then splits both operands by parity. Within either parity, digit seven of the product pairs index i only with itself. Across both words and both parities any digit has at most 32 products, bounded by 1207959552. Thus lower digits cannot carry into digit seven. The full sum fits 36 bits. This differs from reversing four separate vectors in dot.yul.
+
+## Reproduction
+
+Run python3 energy-check.py and python3 dual-check.py in falcon-80. The first checks all 24,577 signed differences and 512 full norms. The second checks 20,000 blocks including maximum and single-lane cases. These arithmetic checks passed locally. For runtime measurements use the existing [pinned workflow](../../../.github/workflows/falcon-80-research.yml). The benchmark list is additive. Each recorded measured row requires the stock source and opcode checks, 20 public cases, 37 shared/extended cases, 143 earlier cases and stock witness gas equal to independent Anvil/revm replay. Counts are per suite and may overlap. The historical optimized rejects keep the aggregate job red. No equivalence verdict follows from these measurements.

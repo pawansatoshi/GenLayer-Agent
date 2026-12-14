@@ -74,6 +74,9 @@ def main():
             ("chunked_column", "/experiment/chunked-column.yul", False),
             ("tree_energy", "/experiment/tree-energy.yul", False),
             ("affine_energy", "/experiment/affine-energy.yul", False),
+            ("inline_energy", "/experiment/inline-energy.yul", False),
+            ("stream_energy", "/experiment/stream-energy.yul", False),
+            ("dual_dot", "/experiment/dual-dot.yul", False),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt, optimize_runs=200, via_ir=False)
@@ -84,6 +87,7 @@ def main():
                     need(sha(code) == BASE_HASH, "historical baseline drift")
                 V.check_source(cfg["target"], dict(source=source, compiler=compiler), code)
                 row = dict(variant=name, bytes=len(code), runtime_sha256=sha(code),
+                           source_sha256=sha(source.encode()),
                            compiler=compiler, byte_cap=cap, byte_cap_met=len(code)<=cap)
                 emit(stage="compile", **row)
                 sample_max = max(check_cases(code, common, limits, anvil),
@@ -102,7 +106,11 @@ def main():
                     need(w["gas"] == w["revm_gas"] and sample_max <= w["gas"], "gas witness")
                     if name == "baseline_unoptimized":
                         need(w["gas"] == BASE_GAS, "historical gas drift")
-                    row.update(witnessed_gas=w["gas"],
+                    witness = bytes.fromhex(w["witness_calldata"])
+                    check_cases(code, [witness], limits, anvil)
+                    replay = anvil.measure(code, witness)
+                    need(replay[2] == w["gas"], "fresh independent witness replay")
+                    row.update(witnessed_gas=w["gas"], independent_revm_gas=replay[2],
                                witness_sha256=sha(bytes.fromhex(w["witness_calldata"])),
                                reduction_pct=round(100*(BASE_GAS-w["gas"])/BASE_GAS, 3),
                                goal_met=w["gas"]<=GOAL)
