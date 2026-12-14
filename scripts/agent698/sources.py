@@ -78,9 +78,18 @@ def _reply(request):
                 raise SourceError("Upstream response exceeds read limit")
             return json.loads(data)
     except urllib.error.HTTPError as error:
-        raise SourceError(f"Upstream returned HTTP {error.code}", status=error.code,
-                          retry_after=retry_seconds(error.headers.get("Retry-After") if error.headers else None),
-                          transient=error.code in {502, 503, 504} and not (error.headers and error.headers.get("Retry-After"))) from None
+        with error:
+            delay = retry_seconds(error.headers.get("Retry-After") if error.headers else None)
+            if error.code in (409, 429, 503):
+                try:
+                    body = json.loads(error.read(8192))
+                    if isinstance(body, dict) and "retry_after" in body:
+                        value = body["retry_after"]
+                        delay = max(delay or 0, value if type(value) is int and value >= 0 else 2**53)
+                except (OSError, ValueError, RecursionError):
+                    pass
+            raise SourceError(f"Upstream returned HTTP {error.code}", status=error.code,
+                              retry_after=delay, transient=error.code in {502, 503, 504} and delay is None) from None
     except OSError:
         raise SourceError("Upstream transport unavailable", transient=True) from None
     except ValueError:
