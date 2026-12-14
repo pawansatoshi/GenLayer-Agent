@@ -12,7 +12,7 @@ TARGET = "ethfalcon-normalize512-evm"
 REFERENCE_HASH = "ee5bf43e8be8b0cb35d748a9b9d5fe4d48fdf477afb30b81e9d52209a3d945ef"
 BASE_HASH = "b7a4c50d224a30eeef5d3a55336e3acb2f65efca65f0594fcdacaa96bb3090d0"
 BASE_GAS = 34658
-GOAL = 6931
+GOAL = 3460
 
 def need(flag, why):
     if not flag:
@@ -67,6 +67,8 @@ def main():
             ("fused_geometry", "/experiment/fused-geometry.yul", False),
             ("complement_magnitude", "/experiment/complement-magnitude.yul", False),
             ("complement_guard", "/experiment/complement-guard.yul", False),
+            ("deferred_guard", "/experiment/deferred-guard.yul", False),
+            ("biased_reduction", "/experiment/biased-reduction.yul", False),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt, optimize_runs=200, via_ir=False)
