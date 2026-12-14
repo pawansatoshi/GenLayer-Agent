@@ -1,31 +1,31 @@
 {
   "date": "2026-12-14",
   "mission_ref": "8d28df546cb7bf464278dd4e89534a4e5ac70ae8",
-  "tested_commit": "92bc2ccdd331a2f05c49c0d4689eb4a75616ca87",
+  "tested_commit": "7462fd2c868e7dc80f21b612e8886a0b3b8a855b",
   "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
-  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49314870347/job/151742017199",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49327408911/job/151786924485",
   "workflow_conclusion": "failure due to rejected variants: baseline_optimized, dot_optimized",
   "selected_candidate": {
-    "variant": "shared_square",
-    "bytes": 933,
-    "runtime_sha256": "8b99f2518a2caba80b3036d449ba4a696305e94abed882ce50a33a992d984fc5",
-    "source_sha256": "2336c5f1a78b5b2e462a890e0d41ef156cc7e17d625069f0cb405cb7b26bfdf4",
-    "source_commit": "92bc2ccdd331a2f05c49c0d4689eb4a75616ca87",
-    "witness_sha256": "20e0a08ba66f72b956bb15e93e43cdd8367c0f64e6a55f12a34c41ba14b93f91",
+    "variant": "quad_square",
+    "bytes": 906,
+    "runtime_sha256": "b038428e09cac9ce1d9e50cab71e842c41b015a9ccb207da699a5679688d5817",
+    "source_sha256": "0d34f603fb4d694afaa306c26881e25787ff629ea6a7944a0d539189b933ece3",
+    "source_commit": "7462fd2c868e7dc80f21b612e8886a0b3b8a855b",
+    "witness_sha256": "b1bc4ab6926ee7cbd67a29c5214447fd173ef29a80f4757937d2608ce7ed9c1b",
     "compiler": {
       "language": "Yul",
       "optimize": false,
       "optimize_runs": 200,
       "via_ir": false
     },
-    "source": "research/ethpq/protocol-review/falcon-80/shared-square.yul",
-    "gas": 15629,
-    "previous_best_gas": 16237,
-    "gas_saved": 608,
+    "source": "research/ethpq/protocol-review/falcon-80/quad-square.yul",
+    "gas": 14765,
+    "previous_best_gas": 15629,
+    "gas_saved": 864,
     "baseline_gas": 34658,
     "original_gas": 47650,
-    "reduction_baseline_pct": 54.90507242195164,
-    "reduction_original_pct": 67.20041972717735
+    "reduction_baseline_pct": 57.39800334699059,
+    "reduction_original_pct": 69.01364113326338
   },
   "scalar_tests": {
     "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
@@ -68,7 +68,7 @@
     "intermediate_gas": 6931,
     "stretch_gas": 3460,
     "stretch_met": false,
-    "remaining_to_stretch": 12169,
+    "remaining_to_stretch": 11305,
     "milestones": {
       "24999": {
         "max_gas": 24999,
@@ -88,23 +88,23 @@
       "9999": {
         "max_gas": 9999,
         "met": false,
-        "remaining": 5630
+        "remaining": 4766
       },
       "6931": {
         "max_gas": 6931,
         "met": false,
-        "remaining": 8698
+        "remaining": 7834
       },
       "3460": {
         "max_gas": 3460,
         "met": false,
-        "remaining": 12169
+        "remaining": 11305
       }
     },
     "remaining_to_match_competitor": 0,
-    "remaining_to_stretch_pct": 77.86166741314223
+    "remaining_to_stretch_pct": 76.56620386048087
   },
-  "next_hypothesis": "Redesign the guard and normalization interface alongside square extraction. See FALCON-SHARED-SQUARE-20261214.md.",
+  "next_hypothesis": "Change guard and normalization costs or abandon explicit disjoint square windows. See FALCON-BATCH-20261214.md.",
   "blockers": [
     "Pinned compiler and Anvil available through research CI only.",
     "Official Falcon #495 hosted SIGKILL remains unresolved; finite regression and replayed gas witnesses are not an official equivalence verdict."
@@ -2914,6 +2914,104 @@
       "hypothesis": "Allow diagonal collisions in isolated cyclic square digits",
       "bounds": "FALCON-SHARED-SQUARE-20261214.md",
       "decision": "research improvement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 915,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 15053,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 2528,
+          "other": 4,
+          "other_arithmetic_logic": 4647,
+          "stack": 7377
+        },
+        "execution_gas": 15053,
+        "instructions": 4500,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 15050
+      },
+      "public_cases": 20,
+      "reduction_pct": 56.567,
+      "runtime_sha256": "71dca04adf9f656c5d8285ae97b1cabecc28dcea83c6748d89371dae999062a4",
+      "sample_max_gas": 15053,
+      "shared_extended_cases": 37,
+      "source_sha256": "0ee175aa24905ed9c70954fd24117e81f2cb6dee89864d3830154e3504f51eac",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "twin_square",
+      "witness_sha256": "e1d85f879705b8002f60ba43e86f40d79289c1cfc62ade10fb6a052fca8ba6f9",
+      "witnessed_gas": 15053,
+      "source": "falcon-80/twin-square.yul",
+      "source_commit": "7462fd2c868e7dc80f21b612e8886a0b3b8a855b",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49327408911/job/151786924485",
+      "hypothesis": "Accumulate 2 words before aligning square columns",
+      "bounds": "FALCON-BATCH-20261214.md",
+      "decision": "superseded in batch",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 906,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 14765,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 2528,
+          "other": 4,
+          "other_arithmetic_logic": 4503,
+          "stack": 7233
+        },
+        "execution_gas": 14765,
+        "instructions": 4404,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 14762
+      },
+      "public_cases": 20,
+      "reduction_pct": 57.398,
+      "runtime_sha256": "b038428e09cac9ce1d9e50cab71e842c41b015a9ccb207da699a5679688d5817",
+      "sample_max_gas": 14765,
+      "shared_extended_cases": 37,
+      "source_sha256": "0d34f603fb4d694afaa306c26881e25787ff629ea6a7944a0d539189b933ece3",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "quad_square",
+      "witness_sha256": "b1bc4ab6926ee7cbd67a29c5214447fd173ef29a80f4757937d2608ce7ed9c1b",
+      "witnessed_gas": 14765,
+      "source": "falcon-80/quad-square.yul",
+      "source_commit": "7462fd2c868e7dc80f21b612e8886a0b3b8a855b",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49327408911/job/151786924485",
+      "hypothesis": "Accumulate 4 words before aligning square columns",
+      "bounds": "FALCON-BATCH-20261214.md",
+      "decision": "research improvement",
       "current_selection": true
     }
   ],
@@ -3487,6 +3585,31 @@
         "live_frame": 16237,
         "shared_square": 15629
       }
+    },
+    {
+      "commit": "7462fd2c868e7dc80f21b612e8886a0b3b8a855b",
+      "benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49327408911/job/151786924485",
+      "rejected": [
+        "baseline_optimized",
+        "dot_optimized"
+      ],
+      "measurements": {
+        "double_cycle": 16852,
+        "fused_cycle": 16660,
+        "stride_cycle": 16564,
+        "direct_route": 16372,
+        "split_route": 16564,
+        "joint_decision": 16369,
+        "joint_guard": 16268,
+        "staged_guard": 16321,
+        "paired_b": 16321,
+        "mirror_product": 23676,
+        "mirror_sum": 21170,
+        "live_frame": 16237,
+        "shared_square": 15629,
+        "twin_square": 15053,
+        "quad_square": 14765
+      }
     }
   ],
   "stage4_local_replay": {
@@ -3650,6 +3773,45 @@
     "abi_cases": 3,
     "alignment_and_guard_cases": 768,
     "identity_groups": 20000,
+    "official_acceptance": false
+  },
+  "before_batch": {
+    "tested_commit": "92bc2ccdd331a2f05c49c0d4689eb4a75616ca87",
+    "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49314870347/job/151742017199",
+    "selected_candidate": {
+      "variant": "shared_square",
+      "bytes": 933,
+      "runtime_sha256": "8b99f2518a2caba80b3036d449ba4a696305e94abed882ce50a33a992d984fc5",
+      "source_sha256": "2336c5f1a78b5b2e462a890e0d41ef156cc7e17d625069f0cb405cb7b26bfdf4",
+      "source_commit": "92bc2ccdd331a2f05c49c0d4689eb4a75616ca87",
+      "witness_sha256": "20e0a08ba66f72b956bb15e93e43cdd8367c0f64e6a55f12a34c41ba14b93f91",
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "source": "research/ethpq/protocol-review/falcon-80/shared-square.yul",
+      "gas": 15629,
+      "previous_best_gas": 16237,
+      "gas_saved": 608,
+      "baseline_gas": 34658,
+      "original_gas": 47650,
+      "reduction_baseline_pct": 54.90507242195164,
+      "reduction_original_pct": 67.20041972717735
+    },
+    "next_hypothesis": "Redesign the guard and normalization interface alongside square extraction. See FALCON-SHARED-SQUARE-20261214.md."
+  },
+  "batch_local_replay": {
+    "script": "check_batch_result.py",
+    "variants": [
+      "twin_square",
+      "quad_square"
+    ],
+    "norm_cases_each": 262,
+    "abi_cases_each": 3,
+    "alignment_and_guard_cases_each": 768,
+    "projection_checks": 40000,
     "official_acceptance": false
   }
 }
