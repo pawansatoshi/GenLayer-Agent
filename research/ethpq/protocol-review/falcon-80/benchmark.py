@@ -111,6 +111,9 @@ def main():
             ("direct_route", "/experiment/direct-route.yul", False),
             ("split_route", "/experiment/split-route.yul", False),
             ("joint_decision", "/experiment/joint-decision.yul", False),
+            ("joint_guard", "/experiment/joint-guard.yul", False),
+            ("staged_guard", "/experiment/staged-guard.yul", False),
+            ("paired_b", "/experiment/paired-b.yul", False),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt,
@@ -126,7 +129,7 @@ def main():
                            source_sha256=sha(source.encode()),
                            compiler=compiler, byte_cap=cap, byte_cap_met=len(code)<=cap)
                 emit(stage="compile", **row)
-                if name in ("direct_route", "split_route", "joint_decision", "stride_cycle", "double_cycle", "fused_cycle", "stack_pair", "stack_cycle", "relative_cycle", "negative_cycle", "fold_low", "fold_low_hot", "fold_add_hot", "fold_tight_hot"):
+                if name in ("joint_guard", "staged_guard", "paired_b", "direct_route", "split_route", "joint_decision", "stride_cycle", "double_cycle", "fused_cycle", "stack_pair", "stack_cycle", "relative_cycle", "negative_cycle", "fold_low", "fold_low_hot", "fold_add_hot", "fold_tight_hot"):
                     emit(stage="runtime_record", variant=name, runtime_hex=code.hex())
                 sample_max = max(check_cases(code, common, limits, anvil),
                                  check_cases(code, earlier, limits))
