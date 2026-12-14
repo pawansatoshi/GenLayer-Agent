@@ -1,0 +1,70 @@
+diff --git a/tests/test_falcon_boundary_corpus.py b/tests/test_falcon_boundary_corpus.py
+new file mode 100644
+index 0000000..9d8b528
+--- /dev/null
++++ b/tests/test_falcon_boundary_corpus.py
+@@ -0,0 +1,64 @@
++"""Concrete regression cases for the inclusive ETHFALCON normalize512 norm."""
++import unittest
++
++from ratchet import evm_miter, symbolic_evm
++
++
++_TARGET = 'ethfalcon-normalize512-evm'
++_Q = 12289
++_BOUND = 34034726
++
++
++def _pack(polynomial):
++    if len(polynomial) != 512:
++        raise ValueError('expected 512 coefficients')
++    return b''.join(
++        sum(value << (16 * lane) for lane, value in enumerate(polynomial[start:start + 16])).to_bytes(32, 'big')
++        for start in range(0, 512, 16)
++    )
++
++
++def _prefix(*values):
++    return (*values, *([0] * (512 - len(values))))
++
++
++class FalconNormalize512BoundaryTest(unittest.TestCase):
++    @classmethod
++    def setUpClass(cls):
++        loaded = evm_miter.load_target(_TARGET)
++        cls.reference = loaded['reference']
++        cls.limits = evm_miter.target_limits(loaded['target'])
++
++    def _expect(self, s1, s2, hashed, result):
++        calldata = bytes.fromhex('254db0af') + _pack(s1) + _pack(s2) + _pack(hashed)
++        ok, returned, *_ = symbolic_evm.run_concrete(self.reference, calldata, self.limits)
++        if result is None:
++            self.assertFalse(ok)
++            self.assertEqual(returned, b'')
++        else:
++            self.assertTrue(ok)
++            self.assertEqual(returned, result.to_bytes(32, 'big'))
++
++    def test_inclusive_norm_boundary(self):
++        zero = _prefix()
++        # The equality vector was published by eser07 in pnp.fun #280.
++        for lanes, offset, result in (
++            ((5833, 2, 4, 104), -1, 1),
++            ((5833, 0, 54, 89), 0, 1),
++            ((5833, 1, 54, 89), 1, 0),
++        ):
++            with self.subTest(offset=offset):
++                self.assertEqual(sum(x * x for x in lanes), _BOUND + offset)
++                self._expect(zero, _prefix(*lanes), zero, result)
++                self._expect(zero, zero, _prefix(*lanes), result)
++
++    def test_canonical_range_outcomes(self):
++        zero = _prefix()
++        self._expect(zero, _prefix(_Q - 1), zero, 1)
++        self._expect(zero, _prefix(_Q), zero, 0)
++        self._expect(_prefix(_Q), zero, zero, None)
++        self._expect(zero, zero, _prefix(_Q), None)
++
++
++if __name__ == '__main__':
++    unittest.main()
