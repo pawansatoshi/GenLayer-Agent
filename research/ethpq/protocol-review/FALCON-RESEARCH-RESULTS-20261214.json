@@ -1,31 +1,31 @@
 {
   "date": "2026-12-14",
   "mission_ref": "8d28df546cb7bf464278dd4e89534a4e5ac70ae8",
-  "tested_commit": "b6f489dda515db98bb779dab909653f5141e717f",
+  "tested_commit": "def77562ad953edd7481e3b8290ec62b774d3c3d",
   "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
-  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49297878432/job/151682191121",
-  "workflow_conclusion": "failure due to historical rejections: baseline_optimized, dot_optimized",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49311100645/job/151728556985",
+  "workflow_conclusion": "failure due to rejected variants: baseline_optimized, dot_optimized",
   "selected_candidate": {
-    "variant": "joint_guard",
-    "bytes": 987,
-    "runtime_sha256": "0955e21c6b32f64da3ad6441fb1d548b9803c46ca80a46813f2f6a1259fe2b0c",
-    "source_sha256": "c4e3d1a96323e6ffa918b93b9dc1d0ebb19dc2518abf763e9a5a279f8fd78a82",
-    "source_commit": "b6f489dda515db98bb779dab909653f5141e717f",
-    "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+    "variant": "live_frame",
+    "bytes": 973,
+    "runtime_sha256": "bdae3925462b25aae092f9bad21099a1ea7316e456f8b3c027333a05303ade27",
+    "source_sha256": "bc3b1c3b802d0d2dece602ceacf3d9487a4da2f2b339c4cbdbec2420061996da",
+    "source_commit": "def77562ad953edd7481e3b8290ec62b774d3c3d",
+    "witness_sha256": "ba37862c8e6c7e53a439e8bb559718ad438f3854e420743699dbee998ec562bd",
     "compiler": {
       "language": "Yul",
       "optimize": false,
       "optimize_runs": 200,
       "via_ir": false
     },
-    "source": "research/ethpq/protocol-review/falcon-80/joint-guard.yul",
-    "gas": 16268,
-    "previous_best_gas": 16369,
-    "gas_saved": 101,
+    "source": "research/ethpq/protocol-review/falcon-80/live-frame.yul",
+    "gas": 16237,
+    "previous_best_gas": 16268,
+    "gas_saved": 31,
     "baseline_gas": 34658,
     "original_gas": 47650,
-    "reduction_baseline_pct": 53.06134225864159,
-    "reduction_original_pct": 65.85939139559287
+    "reduction_baseline_pct": 53.150787696924226,
+    "reduction_original_pct": 65.92444910807976
   },
   "scalar_tests": {
     "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
@@ -68,7 +68,7 @@
     "intermediate_gas": 6931,
     "stretch_gas": 3460,
     "stretch_met": false,
-    "remaining_to_stretch": 12808,
+    "remaining_to_stretch": 12777,
     "milestones": {
       "24999": {
         "max_gas": 24999,
@@ -88,23 +88,23 @@
       "9999": {
         "max_gas": 9999,
         "met": false,
-        "remaining": 6269
+        "remaining": 6238
       },
       "6931": {
         "max_gas": 6931,
         "met": false,
-        "remaining": 9337
+        "remaining": 9306
       },
       "3460": {
         "max_gas": 3460,
         "met": false,
-        "remaining": 12808
+        "remaining": 12777
       }
     },
     "remaining_to_match_competitor": 0,
-    "remaining_to_stretch_pct": 78.73125153675929
+    "remaining_to_stretch_pct": 78.69064482355115
   },
-  "next_hypothesis": "Replace the explicit parity projection or outer normalization. Dense cyclic correlation alone loses information. See FALCON-GROUPED-GUARDS-20261214.md.",
+  "next_hypothesis": "A lower-cost method must avoid full-word reversal and reduce normalization or stack costs. See FALCON-MIRROR-20261214.md.",
   "blockers": [
     "Pinned compiler and Anvil available through research CI only.",
     "Official Falcon #495 hosted SIGKILL remains unresolved; finite regression and replayed gas witnesses are not an official equivalence verdict."
@@ -2620,7 +2620,7 @@
       "hypothesis": "Group four raw h and s words and two b words",
       "bounds": "FALCON-GROUPED-GUARDS-20261214.md",
       "decision": "improved at measurement",
-      "current_selection": true
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -2719,6 +2719,153 @@
       "bounds": "FALCON-GROUPED-GUARDS-20261214.md",
       "decision": "slower or tied",
       "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 837,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 23676,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 374,
+          "memory": 3,
+          "multiplication_modular": 1312,
+          "other": 4,
+          "other_arithmetic_logic": 8999,
+          "stack": 12688
+        },
+        "execution_gas": 23676,
+        "instructions": 7586,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 23673
+      },
+      "public_cases": 20,
+      "reduction_pct": 31.687,
+      "runtime_sha256": "6d08c7dbbb513aca0d75bb9aba5774d89ee7eee289d2cd57a880db4b51b957e1",
+      "sample_max_gas": 23676,
+      "shared_extended_cases": 37,
+      "source_sha256": "0f7c4d68ab5b05bfdf709fa8a11288b6785aa574185a45814843f2b2d345a16d",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "mirror_product",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 23676,
+      "source": "falcon-80/mirror-product.yul",
+      "source_commit": "def77562ad953edd7481e3b8290ec62b774d3c3d",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49311100645/job/151728556985",
+      "hypothesis": "Dense palindromic carry recovery",
+      "bounds": "FALCON-MIRROR-20261214.md",
+      "decision": "no improvement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 797,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 21170,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 374,
+          "memory": 3,
+          "multiplication_modular": 1568,
+          "other": 4,
+          "other_arithmetic_logic": 7687,
+          "stack": 11238
+        },
+        "execution_gas": 21170,
+        "instructions": 6718,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 21167
+      },
+      "public_cases": 20,
+      "reduction_pct": 38.917,
+      "runtime_sha256": "7b65c8ff0f461d03badbf63b6a6e6e8656ac2d01093b5280f1de73c677695f8c",
+      "sample_max_gas": 21170,
+      "shared_extended_cases": 37,
+      "source_sha256": "11bfc4c8959ebca101dbac1614a0ba31db164c31f610d755ce4d79d73067924a",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "mirror_sum",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 21170,
+      "source": "falcon-80/mirror-sum.yul",
+      "source_commit": "def77562ad953edd7481e3b8290ec62b774d3c3d",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49311100645/job/151728556985",
+      "hypothesis": "Amortize carry recovery across two words",
+      "bounds": "FALCON-MIRROR-20261214.md",
+      "decision": "no improvement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 973,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 16237,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 1504,
+          "other": 4,
+          "other_arithmetic_logic": 6039,
+          "stack": 8193
+        },
+        "execution_gas": 16237,
+        "instructions": 5108,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 16234
+      },
+      "public_cases": 20,
+      "reduction_pct": 53.151,
+      "runtime_sha256": "bdae3925462b25aae092f9bad21099a1ea7316e456f8b3c027333a05303ade27",
+      "sample_max_gas": 16237,
+      "shared_extended_cases": 37,
+      "source_sha256": "bc3b1c3b802d0d2dece602ceacf3d9487a4da2f2b339c4cbdbec2420061996da",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "live_frame",
+      "witness_sha256": "ba37862c8e6c7e53a439e8bb559718ad438f3854e420743699dbee998ec562bd",
+      "witnessed_gas": 16237,
+      "source": "falcon-80/live-frame.yul",
+      "source_commit": "def77562ad953edd7481e3b8290ec62b774d3c3d",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49311100645/job/151728556985",
+      "hypothesis": "Expose all terminal outputs to the Yul compiler",
+      "bounds": "FALCON-MIRROR-20261214.md",
+      "decision": "research improvement",
+      "current_selection": true
     }
   ],
   "history": [
@@ -3246,6 +3393,28 @@
         "staged_guard": 16321,
         "paired_b": 16321
       }
+    },
+    {
+      "commit": "def77562ad953edd7481e3b8290ec62b774d3c3d",
+      "benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49311100645/job/151728556985",
+      "rejected": [
+        "baseline_optimized",
+        "dot_optimized"
+      ],
+      "measurements": {
+        "double_cycle": 16852,
+        "fused_cycle": 16660,
+        "stride_cycle": 16564,
+        "direct_route": 16372,
+        "split_route": 16564,
+        "joint_decision": 16369,
+        "joint_guard": 16268,
+        "staged_guard": 16321,
+        "paired_b": 16321,
+        "mirror_product": 23676,
+        "mirror_sum": 21170,
+        "live_frame": 16237
+      }
     }
   ],
   "stage4_local_replay": {
@@ -3333,6 +3502,44 @@
       768
     ],
     "max_execution_gas": 16268,
+    "official_acceptance": false
+  },
+  "before_mirror": {
+    "tested_commit": "b6f489dda515db98bb779dab909653f5141e717f",
+    "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49297878432/job/151682191121",
+    "selected_candidate": {
+      "variant": "joint_guard",
+      "bytes": 987,
+      "runtime_sha256": "0955e21c6b32f64da3ad6441fb1d548b9803c46ca80a46813f2f6a1259fe2b0c",
+      "source_sha256": "c4e3d1a96323e6ffa918b93b9dc1d0ebb19dc2518abf763e9a5a279f8fd78a82",
+      "source_commit": "b6f489dda515db98bb779dab909653f5141e717f",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "source": "research/ethpq/protocol-review/falcon-80/joint-guard.yul",
+      "gas": 16268,
+      "previous_best_gas": 16369,
+      "gas_saved": 101,
+      "baseline_gas": 34658,
+      "original_gas": 47650,
+      "reduction_baseline_pct": 53.06134225864159,
+      "reduction_original_pct": 65.85939139559287
+    },
+    "next_hypothesis": "Replace the explicit parity projection or outer normalization. Dense cyclic correlation alone loses information. See FALCON-GROUPED-GUARDS-20261214.md."
+  },
+  "terminal_local_replay": {
+    "script": "check_terminal_result.py",
+    "runtime": "terminal-runtime.hex",
+    "variant": "live_frame",
+    "gas": 16237,
+    "norm_cases": 262,
+    "abi_cases": 3,
+    "alignment_and_guard_cases": 768,
+    "identity_groups": 20000,
     "official_acceptance": false
   }
 }
