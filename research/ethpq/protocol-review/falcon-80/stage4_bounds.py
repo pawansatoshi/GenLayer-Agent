@@ -1,7 +1,7 @@
 """Exact finite layout and cost checks. All bounds here are model-specific."""
 from itertools import permutations
 from collections import Counter
-from stage4 import kernel, fused, keys, build, requirements
+from stage4 import kernel, fused, stride, keys, build, requirements
 from stage3 import dot, assemble, U, L
 
 def cost(seq):
@@ -40,14 +40,14 @@ def check():
     assert all(len(v)>=1 for v in req.values())
     # Unlimited free DUP access is optimistically one byte per use.
     min_body=sum(1 if t in req else n for t,n in zip(seq.split(),lengths))
-    once=sum(len(assemble(t))//2 for t in req)
+    assert cost(stride())==1000 and 16*(1000-4*66)==11776
     # Each long constant costs min(repeated literal, one push plus DUPs).
     raw3=sum(min(3*len(v)*(len(assemble(t))//2),len(assemble(t))//2+3*len(v)) for t,v in req.items())
     floor3=3*(min_body-sum(map(len,req.values())))+raw3
     print('Three literal copies with only constant caching, before ABI:',floor3,'bytes')
     assert floor3+123>989
 
-    for s,n in [(seq,2),(fused(),1)]:
+    for s,n in [(seq,2),(fused(),1),(stride(),1)]:
         sizes=[len(build(k,s,n)) for k in keys(s)]
         print('Cache subsets',len(sizes),'minimum loop bytes',min(sizes),'arithmetic gas per pair',n*cost(s))
     assert 64*6144**2 < 2**32

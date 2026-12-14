@@ -1,31 +1,31 @@
 {
   "date": "2026-12-14",
   "mission_ref": "8d28df546cb7bf464278dd4e89534a4e5ac70ae8",
-  "tested_commit": "893ba40070f32a23a11eb2a69f8056b8efa74109",
+  "tested_commit": "afdce9e53f91eda026f0e8f04db4dcea884ed0bb",
   "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
-  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49286232149/job/151641687914",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49287846739/job/151647160851",
   "workflow_conclusion": "failure, rejected variants: baseline_optimized, dot_optimized",
   "selected_candidate": {
-    "variant": "fused_cycle",
-    "bytes": 966,
-    "runtime_sha256": "4669376167466dd013d9554bb3470a880f2f6fa813bbdb407acb272faebc7d4b",
-    "source_sha256": "50b0b013a2f2c1940205d9b521562ad82beb56c75c65a1a157f616a3a300c7b8",
-    "source_commit": "893ba40070f32a23a11eb2a69f8056b8efa74109",
-    "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+    "variant": "stride_cycle",
+    "bytes": 964,
+    "runtime_sha256": "fcf587597ee8dc9d02dfde40a5517dce7578abb828cd72440161b4b6e163c96b",
+    "source_sha256": "89931cdc28034014a983a54a8ac2593c4062108317a48360cf7a40a9d83831a6",
+    "source_commit": "afdce9e53f91eda026f0e8f04db4dcea884ed0bb",
+    "witness_sha256": "71aa2485283afb582bbd50da3f8add2fad404c0d65a96295ae91103a1f2ddaee",
     "compiler": {
       "language": "Yul",
       "optimize": false,
       "optimize_runs": 200,
       "via_ir": false
     },
-    "source": "research/ethpq/protocol-review/falcon-80/fused-cycle.yul",
-    "gas": 16660,
+    "source": "research/ethpq/protocol-review/falcon-80/stride-cycle.yul",
+    "gas": 16564,
     "previous_best_gas": 17195,
-    "gas_saved": 535,
+    "gas_saved": 631,
     "baseline_gas": 34658,
     "original_gas": 47650,
-    "reduction_baseline_pct": 51.93029026487391,
-    "reduction_original_pct": 65.03672612801678
+    "reduction_baseline_pct": 52.20728258987823,
+    "reduction_original_pct": 65.23819517313746
   },
   "scalar_tests": {
     "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
@@ -68,7 +68,7 @@
     "intermediate_gas": 6931,
     "stretch_gas": 3460,
     "stretch_met": false,
-    "remaining_to_stretch": 13200,
+    "remaining_to_stretch": 13104,
     "milestones": {
       "24999": {
         "max_gas": 24999,
@@ -88,23 +88,23 @@
       "9999": {
         "max_gas": 9999,
         "met": false,
-        "remaining": 6661
+        "remaining": 6565
       },
       "6931": {
         "max_gas": 6931,
         "met": false,
-        "remaining": 9729
+        "remaining": 9633
       },
       "3460": {
         "max_gas": 3460,
         "met": false,
-        "remaining": 13200
+        "remaining": 13104
       }
     },
     "remaining_to_match_competitor": 0,
-    "remaining_to_stretch_pct": 79.23169267707082
+    "remaining_to_stretch_pct": 79.11132576672301
   },
-  "next_hypothesis": "Reduce full packed normalization and convolution cost, preserving all checks.",
+  "next_hypothesis": "No costed path below 10000 with the tested schedules. A different representation must also reduce work outside the two-swap permutations.",
   "blockers": [
     "Pinned compiler and Anvil available through research CI only.",
     "Official Falcon #495 hosted SIGKILL remains unresolved; finite regression and replayed gas witnesses are not an official equivalence verdict."
@@ -2324,8 +2324,9 @@
       "source_commit": "893ba40070f32a23a11eb2a69f8056b8efa74109",
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49286232149/job/151641687914",
       "bounds": "FALCON-STAGE4-20261214.md",
-      "decision": "research improvement",
-      "current_selection": false
+      "decision": "preserved intermediate improvement",
+      "current_selection": false,
+      "hypothesis": "Two blocks per loop, masks cached under working stack"
     },
     {
       "byte_cap": 989,
@@ -2372,8 +2373,58 @@
       "source_commit": "893ba40070f32a23a11eb2a69f8056b8efa74109",
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49286232149/job/151641687914",
       "bounds": "FALCON-STAGE4-20261214.md",
-      "decision": "research improvement",
-      "current_selection": true
+      "decision": "preserved intermediate improvement",
+      "current_selection": false,
+      "hypothesis": "Postpone projection until two packed sums are combined"
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 964,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 16564,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 1504,
+          "other": 4,
+          "other_arithmetic_logic": 6042,
+          "stack": 8517
+        },
+        "execution_gas": 16564,
+        "instructions": 5221,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 16561
+      },
+      "public_cases": 20,
+      "reduction_pct": 52.207,
+      "runtime_sha256": "fcf587597ee8dc9d02dfde40a5517dce7578abb828cd72440161b4b6e163c96b",
+      "sample_max_gas": 16564,
+      "shared_extended_cases": 37,
+      "source_sha256": "89931cdc28034014a983a54a8ac2593c4062108317a48360cf7a40a9d83831a6",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "stride_cycle",
+      "witness_sha256": "71aa2485283afb582bbd50da3f8add2fad404c0d65a96295ae91103a1f2ddaee",
+      "witnessed_gas": 16564,
+      "source": "falcon-80/stride-cycle.yul",
+      "source_commit": "afdce9e53f91eda026f0e8f04db4dcea884ed0bb",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49287846739/job/151647160851",
+      "bounds": "FALCON-STAGE4-20261214.md",
+      "decision": "selected",
+      "current_selection": true,
+      "hypothesis": "Use fixed base plus displacements across each pair"
     }
   ],
   "history": [
@@ -2853,6 +2904,32 @@
         "double_cycle": 16852,
         "fused_cycle": 16660
       }
+    },
+    {
+      "commit": "afdce9e53f91eda026f0e8f04db4dcea884ed0bb",
+      "benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49287846739/job/151647160851",
+      "rejected": [
+        "baseline_optimized",
+        "dot_optimized"
+      ],
+      "measurements": {
+        "double_cycle": 16852,
+        "fused_cycle": 16660,
+        "stride_cycle": 16564
+      }
     }
-  ]
+  ],
+  "stage4_local_replay": {
+    "scripts": [
+      "check_stage4_result.py",
+      "check_stage4_boundaries.py"
+    ],
+    "runtime": "stage4-runtime.hex",
+    "cases": [
+      265,
+      768
+    ],
+    "max_execution_gas": 16564,
+    "official_acceptance": false
+  }
 }
