@@ -101,6 +101,10 @@ def main():
             ("fold_tight", "/experiment/fold-tight.yul", False),
             ("fold_add_hot", "/experiment/fold-add.yul", False),
             ("fold_tight_hot", "/experiment/fold-tight.yul", False),
+            ("stack_pair", "/experiment/stack-pair.yul", False),
+            ("stack_cycle", "/experiment/stack-cycle.yul", False),
+            ("relative_cycle", "/experiment/relative-cycle.yul", False),
+            ("negative_cycle", "/experiment/negative-cycle.yul", False),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt,
@@ -116,7 +120,7 @@ def main():
                            source_sha256=sha(source.encode()),
                            compiler=compiler, byte_cap=cap, byte_cap_met=len(code)<=cap)
                 emit(stage="compile", **row)
-                if name in ("fold_low", "fold_low_hot", "fold_add_hot", "fold_tight_hot"):
+                if name in ("stack_pair", "stack_cycle", "relative_cycle", "negative_cycle", "fold_low", "fold_low_hot", "fold_add_hot", "fold_tight_hot"):
                     emit(stage="runtime_record", variant=name, runtime_hex=code.hex())
                 sample_max = max(check_cases(code, common, limits, anvil),
                                  check_cases(code, earlier, limits))
