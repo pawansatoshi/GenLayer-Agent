@@ -51,6 +51,13 @@ class Ledger:
                   tx_hash TEXT PRIMARY KEY, verdict TEXT NOT NULL, credited_glp INTEGER,
                   checked_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS routine_receipts (
+                  mission TEXT NOT NULL, identity TEXT NOT NULL, credit INTEGER NOT NULL,
+                  first_seen TEXT NOT NULL, PRIMARY KEY(mission,identity)
+                );
+                CREATE TABLE IF NOT EXISTS provider_breaker (
+                  provider TEXT PRIMARY KEY, retry_at INTEGER NOT NULL, reason TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS covered_hours (
                   nominal_hour TEXT PRIMARY KEY, run_id TEXT NOT NULL
                 );
@@ -162,3 +169,31 @@ class Ledger:
         with self.connection() as db:
             db.execute("INSERT OR IGNORE INTO covered_hours VALUES (?,?)", (nominal_hour, run_id))
             db.execute("DELETE FROM covered_hours WHERE nominal_hour < strftime('%Y-%m-%dT%H:%M:%S+00:00','now','-90 days')")
+
+    def remember_receipt(self, mission, identity, credit):
+        """Idempotent evidence, never a running account balance."""
+        if type(credit) is not int or credit <= 0 or not identity:
+            raise Conflict("Invalid verified credit")
+        key = fingerprint([mission, str(identity)])
+        with self.connection() as db:
+            added = db.execute("INSERT OR IGNORE INTO routine_receipts VALUES (?,?,?,?)",
+                               (mission, key, credit, now())).rowcount
+            if not added and db.execute("SELECT credit FROM routine_receipts WHERE mission=? AND identity=?",
+                                        (mission, key)).fetchone() != (credit,):
+                raise Conflict("Conflicting credit")
+            return bool(added)
+
+    def has_receipt(self, mission):
+        with self.connection() as db:
+            return db.execute("SELECT 1 FROM routine_receipts WHERE mission=?", (mission,)).fetchone() is not None
+
+    def block_provider(self, provider, until, reason):
+        with self.connection() as db:
+            db.execute("""INSERT INTO provider_breaker VALUES (?,?,?) ON CONFLICT(provider)
+                DO UPDATE SET retry_at=excluded.retry_at,reason=excluded.reason
+                WHERE excluded.retry_at > provider_breaker.retry_at""", (provider, until, reason))
+
+    def breaker(self, provider, at):
+        with self.connection() as db:
+            return db.execute("SELECT reason,retry_at FROM provider_breaker WHERE provider=? AND retry_at>?",
+                              (provider, at)).fetchone()

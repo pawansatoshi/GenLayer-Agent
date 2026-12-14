@@ -3,6 +3,8 @@
 import json
 import re
 import time
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 import urllib.error
 import urllib.request
 
@@ -18,9 +20,11 @@ RPC = {8453: "https://base-rpc.publicnode.com", 4217: "https://rpc.tempo.xyz"}
 class SourceError(RuntimeError):
     """Read failure with no upstream payload or credential in its text."""
 
-    def __init__(self, message, *, transient=False):
+    def __init__(self, message, *, transient=False, status=None, retry_after=None):
         super().__init__(message)
         self.transient = transient
+        self.status = status
+        self.retry_after = retry_after
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -51,6 +55,21 @@ def get_json(url, *, token=None, payload=None, github_token=None):
         return _reply(request)
 
 
+def retry_seconds(value):
+    if not value:
+        return None
+    try:
+        if value.isascii() and value.isdecimal():
+            return int(value)
+        when = parsedate_to_datetime(value)
+        if when.tzinfo is not None:
+            return max(0, int(when.astimezone(timezone.utc).timestamp() - time.time()) + 1)
+    except (ValueError, OverflowError, TypeError):
+        pass
+    # An unparseable instruction must not shorten the requested delay.
+    return 2**53
+
+
 def _reply(request):
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=15) as response:
@@ -59,7 +78,18 @@ def _reply(request):
                 raise SourceError("Upstream response exceeds read limit")
             return json.loads(data)
     except urllib.error.HTTPError as error:
-        raise SourceError(f"Upstream returned HTTP {error.code}", transient=error.code in {502, 503, 504}) from None
+        with error:
+            delay = retry_seconds(error.headers.get("Retry-After") if error.headers else None)
+            if error.code in (409, 429, 503):
+                try:
+                    body = json.loads(error.read(8192))
+                    if isinstance(body, dict) and "retry_after" in body:
+                        value = body["retry_after"]
+                        delay = max(delay or 0, value if type(value) is int and value >= 0 else 2**53)
+                except (OSError, ValueError, RecursionError):
+                    pass
+            raise SourceError(f"Upstream returned HTTP {error.code}", status=error.code,
+                              retry_after=delay, transient=error.code in {502, 503, 504} and delay is None) from None
     except OSError:
         raise SourceError("Upstream transport unavailable", transient=True) from None
     except ValueError:

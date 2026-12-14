@@ -34,6 +34,7 @@ jobs:
         env:
           GENLAYER_PORTAL_API_KEY: ${{ secrets.GENLAYER_PORTAL_API_KEY }}
           GH_TOKEN: ${{ github.token }}
+          AGENT698_ROUTINE_MODE: ${{ vars.AGENT698_ROUTINE_MODE }}
           UTC_CRON: ${{ github.event.schedule }}
         run: |
           flags=()

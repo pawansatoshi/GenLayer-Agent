@@ -127,3 +127,63 @@ test('emergency halt is atomic with write gates and still permits reconciliation
       assert.equal(await coordinator.operationMode(redis,{expected:'halted',mode:'running'}),'running');
     } finally { await redis('DEL',key); }
   });
+
+test('manual mission workflow is inspect-only and stale done cannot clear intent',async()=>{
+  const workflow='mission-monitor.yml';
+  const identity={workflow,owner:workflow+':23',chain:0,event:'workflow_dispatch'};
+  const digest=value=>require('node:crypto').createHash('sha256').update(value).digest('hex');
+  const op=digest('existing-portal-proof:taskmarket-internet-court');
+  const row={operation:digest('settlement-proof:'+op),workflow,stage:'intent',chain:0};
+  const store=async (...args)=>JSON.stringify({...row,stage:args[4]==='acknowledge'?'confirmed':'intent'});
+  assert.equal((await coordinator.command(identity,{action:'inspect'},store)).stage,'intent');
+  for (const action of ['reserve','intent','complete','reconcile'])
+    await assert.rejects(coordinator.command(identity,{action,operation:op},store),coordinator.Denied);
+  const task={key:'taskmarket-internet-court',done:true,proof:'taskmarket_purchase'};
+  const agent={id:698,address:wallet,linked:true};
+  const portal=async path=>path==='agents/me/'?{agent}:task;
+  const run=()=>coordinator.command({...identity,event:'schedule'},{action:'reconcile'},store,undefined,portal);
+  assert.equal((await run()).stage,'intent');
+  task.run={id:507,status:'verified',credited_glp:300,pending_glp:0,tx_hash:h};
+  assert.equal((await run()).stage,'intent');
+  task.run.tx_hash='0xbe652949c85a87be8111afeddde51f741c97d0a684578715773d4909a99a0c73';
+  for (const conflict of [{linked:false},{linked:undefined},{rewards_held:true},{wallet_address:'0x'+'11'.repeat(20)}]) {
+    Object.assign(agent,conflict);
+    assert.equal((await run()).stage,'intent');
+    for (const key of Object.keys(conflict)) delete agent[key];
+    agent.linked=true;
+  }
+  task.run.receipt_id=[507];
+  assert.equal((await run()).stage,'intent');
+  delete task.run.receipt_id;
+  assert.equal((await run()).stage,'confirmed');
+});
+
+test('scheduled proof recovery across GitHub run IDs requires matching Portal evidence in real Redis',
+  {skip:!process.env.COORDINATION_REDIS_TEST_PORT},async()=>{
+    const workflow='mission-monitor.yml';
+    const scheduled=run_id=>authorize({...verified,event_name:'schedule',run_id,
+      workflow_ref:'pawansatoshi/GenLayer-Agent/.github/workflows/'+workflow+'@refs/heads/main'},now);
+    const first=scheduled('203'), next=scheduled('204');
+    const task='taskmarket-internet-court';
+    const operation=require('node:crypto').createHash('sha256').update('existing-portal-proof:'+task).digest('hex');
+    const run={id:507,status:'verified',credited_glp:300,pending_glp:0,tx_hash:h};
+    const portal=async path=>path==='agents/me/' ? {agent:{id:698,address:wallet,linked:true}} :
+      {key:task,done:true,proof:'taskmarket_purchase',run};
+    const key=coordinator._test.namespace(0);
+    const request=(actor,action,fields={})=>coordinator.command(actor,{action,operation,...fields},redis,undefined,portal);
+    await redis('DEL',key);
+    try {
+      assert.equal((await request(first,'reserve')).stage,'reserved');
+      assert.equal((await request(first,'intent')).stage,'intent');
+      assert.equal((await request(next,'complete',{evidence:op})).error,'conflict');
+      await assert.rejects(request(next,'acknowledge'),coordinator.Denied);
+      assert.equal((await request(next,'reconcile')).stage,'intent');
+      await coordinator.operationMode(redis,{expected:'running',mode:'halted'});
+      run.tx_hash='0xbe652949c85a87be8111afeddde51f741c97d0a684578715773d4909a99a0c73';
+      assert.equal((await request(next,'reconcile')).stage,'confirmed');
+      assert.equal((await request(next,'inspect')).stage,'idle');
+      assert.equal(await coordinator.operationMode(redis),'halted');
+      await coordinator.operationMode(redis,{expected:'halted',mode:'running'});
+      assert.equal((await request(next,'reserve')).error,'duplicate');
+    } finally { await redis('DEL',key); }
+  });

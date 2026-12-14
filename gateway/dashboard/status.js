@@ -146,7 +146,10 @@ function ops(snapshot) {
   const scheduleEvidence = [s?.heartbeat_steps?.restore && `Restore step ${s.heartbeat_steps.restore}`,
     s?.heartbeat_steps?.reconcile && `Reconciliation step ${s.heartbeat_steps.reconcile}`,
     s?.heartbeat_steps?.artifact && `Journal upload ${s.heartbeat_steps.artifact}`].filter(Boolean).join(' · ');
-  const rows = [];
+  const rows = [{title:'Routine task execution',state:snapshot.operation?.stage || 'unavailable',
+    text:'The existing Taskmarket settlement has receipt 507. No duplicate report. Wizard is manual only.',
+    details:'Start allows reviewed reservations. It cannot enable the GitHub write switch or grant account quota.',
+    url:github+'/actions/workflows/mission-monitor.yml',category:'operation'}];
   if (trigger) rows.push({title:'Latest reconciliation run',state:trigger.status,at:trigger.created_at,
     text:`GitHub trigger · ${human(trigger.event)}`,url:runLink(trigger.id),category:'operation'});
   if (heartbeat && trigger?.id!==heartbeat.id) rows.push({title:'Scheduled heartbeat',state:'success',at:heartbeat.created_at,
@@ -188,9 +191,19 @@ function missions(snapshot) {
     let text=typeof entry?.potential_glp==='number' && entry.done!==true ? `${amount(entry.potential_glp)} listed reward` : '';
     let url=portal, details='';
     if (key==='wizard' && wizard) {
-      state=wizard.bounty_won ? 'bounty won' : wizard.active ? 'bounty open' : 'inactive';
-      text=`${wizard.attempts_left} remaining · ${wizard.contract_review_required ? 'Portal reported a contract change. Review needed before play.' :
-        entry?.done ? 'Participation complete' : 'Participation status unconfirmed'}`;
+      const remaining=wizard.account_remaining;
+      state=wizard.bounty_won === true ? 'verify bounty receipt' :
+        wizard.in_flight || odyssey?.in_flight ? 'awaiting verification' :
+        wizard.global_slots===0 ? 'bounty closed' :
+        !entry || entry.locked || !wizard.active || wizard.bounty_won!==false ||
+        wizard.contract_review_required!==false || wizard.in_flight!==false || odyssey?.in_flight!==false ||
+        !Number.isSafeInteger(wizard.global_slots) || !Number.isSafeInteger(remaining) || remaining<=0 ?
+          'blocked' : 'owner controlled';
+      text=['Manual play only',number(wizard.attempts_left)+' reported',
+        Number.isSafeInteger(remaining) ? number(remaining)+' account attempts left' : 'Account quota unconfirmed',
+        Number.isSafeInteger(wizard.global_slots) ? number(wizard.global_slots)+' global slots left' : 'Bounty availability unknown',
+        wizard.contract_review_required ? 'Deployment review required' :
+          entry?.done ? 'Participation complete' : 'Participation unconfirmed'].join(' · ');
       url=portal+'/wizard';
       details='The participation reward and the separate bounty have independent evidence.';
     }
@@ -209,7 +222,27 @@ function missions(snapshot) {
       text=[p.state==='pending_verification' ? `${amount(p.potential_glp)} pending Portal verification` : amount(p.credited_glp),
         verifiedTime ? `${p.submitted_at ? 'Portal submission' : 'Report workflow completed'} ${ist(verifiedTime)} · ${hours}h elapsed` : 'Submission evidence unavailable'].join(' · ');
     }
-    if (!Object.hasOwn(names,key)) details='Discovered in the official catalog. Review eligibility and terms before any action.';
+    if (key==='argue-fun' && snapshot.account?.argue_history) {
+      const prior=snapshot.account.argue_history;
+      details='Earlier authenticated task verification · '+amount(prior.amount)+' · '+ist(prior.observed_at)+
+        '. Historical evidence can overlap recent receipts.';
+      if (!p?.tx || p.state==='unavailable') {
+        text='Earlier task verification · '+amount(prior.amount)+' · Current status unavailable';
+        state='historical';
+      }
+      url=prior.url;
+    }
+    if (key==='taskmarket-internet-court') {
+      text='Verified receipt 507 · Duplicate proof blocked';
+      state='complete';
+    }
+    if (key==='pnp-ethpq') details+=' Research and claims require owner review.';
+    if (key==='odyssey' && odyssey?.completed?.length!==3 && !entry?.locked)
+      state=odyssey?.in_flight ? 'awaiting verification' : 'owner review';
+    if (!Object.hasOwn(names,key) || entry?.locked) {
+      state='blocked';
+      details='Locked or unsupported task. No automatic action.';
+    }
     return {title:label(key),state,text,url,details,at:snapshot.observed_at};
   });
 }
@@ -252,13 +285,13 @@ function render(snapshot) {
   const paid = amount(account.verified_history_glp), current=amount(account.season_2_glp), pending=amount(account.pending_argue_glp);
   pairs('overview-metrics',[
     ['Season 2 GLP',current,'Official account total'],['Season 2 rank',number(account.season_2_rank),'Official global rank'],
-    ['Verified mission credits',paid,'Reconciled history'],['Pending Argue.fun',pending,'Existing proof in review'],
+    ['Earlier mission credits',paid,'8 Dec snapshot · separate from Argue.fun'],['Argue.fun verification',amount(account.argue_history?.amount),'Historical task evidence'],
     ['Completed / open',`${number(counts.completed)} / ${number(counts.open)}`,'Eligible Portal catalog'],
     ['Community points',number(account.community_points),`Rank · ${number(account.community_rank)}`],
     ['Builder points',number(account.builder_points),`Contributions · ${number(account.contributions)}`],
     ['Scheduled coverage',snapshot.schedule ? `${snapshot.schedule.successful_slots_24h} / ${snapshot.schedule.expected_slots_24h ?? 24}` : 'Unavailable','Settled expected slots'] ],true);
   pairs('reward-metrics',[
-    ['Season 2 account GLP',current,'Account scope unavailable through agent API'],['Verified mission history',paid,'Previously verified credits'],
+    ['Season 2 account GLP',current,'Account scope unavailable through agent API'],['Earlier mission history',paid,'8 Dec snapshot · separate from Argue.fun'],
     ['Recent Portal receipts',amount(rewards.credited_glp),'Identified, deduplicated receipts'],['Pending verification',pending,'Argue.fun proof'] ],true);
   const heartbeat=snapshot.schedule?.last_success;
   const stale=snapshot.freshness?.automation==='stale';

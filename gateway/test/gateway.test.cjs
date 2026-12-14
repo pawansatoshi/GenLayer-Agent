@@ -138,6 +138,12 @@ test('dashboard requires a same-origin owner session and returns only approved s
     identity = {id:699,wallet_address:wallet};
     assert.equal((await req('POST','dashboard-control',control,{expected:'halted',mode:'running'})).code,502);
     assert.equal(mode,'halted');
+    for (const conflict of [{address:'0x'+'12'.repeat(20)},{linked:false},{rewards_held:true},{wallet_linked:false}]) {
+      identity={id:698,wallet_address:wallet,...conflict};
+      assert.equal((await req('POST','dashboard-control',control,{expected:'halted',mode:'running'})).code,502);
+      assert.equal((await req('GET','dashboard-data',{cookie})).code,502);
+      assert.equal(mode,'halted');
+    }
     identity = {id:698,wallet_address:wallet};
     assert.equal((await req('POST','dashboard-control',control,{expected:'halted',mode:'running'})).code,200);
     const status = await req('GET','dashboard-data',{cookie});

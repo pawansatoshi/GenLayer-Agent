@@ -157,7 +157,7 @@ function currentReceiptLedger(receipts) {
 const rewardTotals = receipts => currentReceiptLedger(receipts).totals;
 async function identity(c) {
   const p=await portal(c,'agents/me/');
-  if(String(p.agent?.id)!=='698') throw Error('Agent identity mismatch');
+  if (!coordination.matchesProfile(p)) throw Error('Agent identity mismatch');
   return p;
 }
 
@@ -191,9 +191,7 @@ async function dashboardControl(c, req, res) {
   // Resuming requires the same linked Portal profile; a safety stop must work during a Portal outage.
   if (change.mode === 'running') {
     const profile = await portal(c,'agents/me/');
-    const wallet = profile.agent?.address || profile.agent?.wallet_address;
-    if (String(profile.agent?.id) !== '698' || typeof wallet !== 'string' ||
-        wallet.toLowerCase() !== '0x804d703372a070525a8a8c633e98a87e2b52e3b4') {
+    if (!coordination.matchesProfile(profile)) {
       return bad(res,'agent_identity_mismatch',502);
     }
   }
@@ -226,11 +224,11 @@ async function dashboard(c, req, res, route) {
   const session = token ? await get(c, 'dashboard', token) : null;
   if (!session || !eq(session.ownerVersion, digest(c.owner))) return bad(res, 'authentication_required', 401);
   if (!await rate(c, 'dashboard', 30, 60)) return bad(res, 'rate_limited', 429);
-  const profile = await identity(c);
-  const wallet = profile.agent.address || profile.agent.wallet_address;
-  if (typeof wallet !== 'string' || wallet.toLowerCase() !== '0x804d703372a070525a8a8c633e98a87e2b52e3b4') {
+  const profile = await portal(c,'agents/me/');
+  if (!coordination.matchesProfile(profile)) {
     return bad(res, 'agent_wallet_mismatch', 502);
   }
+  const wallet = profile.agent.address || profile.agent.wallet_address;
   const profileCheckedAt = new Date().toISOString();
   const states = await Promise.allSettled([portal(c, 'wizard/'), portal(c, 'trials/'), latestMonitor(),
     coordination.inspect((...args)=>redis(c,...args)), wizardLearning(), scheduledMonitor(), require('../lib/research-status').current(),
@@ -242,7 +240,12 @@ async function dashboard(c, req, res, route) {
     const u = result.value.user;
     if (!u || !Object.hasOwn(u, 'current_attempt') || !Number.isSafeInteger(u.attempts_left_today) ||
         u.attempts_left_today < 0 || typeof result.value.is_active !== 'boolean') return null;
-    return {attempts_left: u.attempts_left_today, in_flight: u.current_attempt !== null, bounty_won:bool(u.bounty_won),
+    const bounty = result.value.bounty;
+    const slots = Number.isSafeInteger(bounty?.winners_count) && Number.isSafeInteger(bounty?.max_winners) &&
+      bounty.max_winners>0 && bounty.winners_count>=0 && bounty.winners_count<=bounty.max_winners ?
+      bounty.max_winners-bounty.winners_count : null;
+    return {account_remaining:u.quota_scope==='account' ? u.attempts_left_today : null,
+      global_slots:slots, attempts_left: u.attempts_left_today, in_flight: u.current_attempt !== null, bounty_won:bool(u.bounty_won),
       active: bool(result.value.is_active),
       contract_review_required: result === states[0] &&
         String(result.value.chain.contract_address || '').toLowerCase() !== '0x03a8ed3ca9830263bb9da50fd83221b6b68a0b57',
