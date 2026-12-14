@@ -1,31 +1,31 @@
 {
   "date": "2026-12-14",
   "mission_ref": "8d28df546cb7bf464278dd4e89534a4e5ac70ae8",
-  "tested_commit": "afdce9e53f91eda026f0e8f04db4dcea884ed0bb",
+  "tested_commit": "ae28aeeef6bcbb9e211572ca44d4bb7ff089a97c",
   "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
-  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49287846739/job/151647160851",
-  "workflow_conclusion": "failure, rejected variants: baseline_optimized, dot_optimized",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49294715437/job/151670957183",
+  "workflow_conclusion": "failure due to historical rejections: baseline_optimized, dot_optimized",
   "selected_candidate": {
-    "variant": "stride_cycle",
-    "bytes": 964,
-    "runtime_sha256": "fcf587597ee8dc9d02dfde40a5517dce7578abb828cd72440161b4b6e163c96b",
-    "source_sha256": "89931cdc28034014a983a54a8ac2593c4062108317a48360cf7a40a9d83831a6",
-    "source_commit": "afdce9e53f91eda026f0e8f04db4dcea884ed0bb",
-    "witness_sha256": "71aa2485283afb582bbd50da3f8add2fad404c0d65a96295ae91103a1f2ddaee",
+    "variant": "joint_decision",
+    "bytes": 959,
+    "runtime_sha256": "4b1d8a88a294ccf3d4c2a178f160d8049bb04545f27b74628a9f0287209c54e9",
+    "source_sha256": "39cf0197c543038141e216f4f079e5638c0406a41de852e5b0c5bb05d9f4d1a0",
+    "source_commit": "ae28aeeef6bcbb9e211572ca44d4bb7ff089a97c",
+    "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
     "compiler": {
       "language": "Yul",
       "optimize": false,
       "optimize_runs": 200,
       "via_ir": false
     },
-    "source": "research/ethpq/protocol-review/falcon-80/stride-cycle.yul",
-    "gas": 16564,
-    "previous_best_gas": 17195,
-    "gas_saved": 631,
+    "source": "research/ethpq/protocol-review/falcon-80/joint-decision.yul",
+    "gas": 16369,
+    "previous_best_gas": 16564,
+    "gas_saved": 195,
     "baseline_gas": 34658,
     "original_gas": 47650,
-    "reduction_baseline_pct": 52.20728258987823,
-    "reduction_original_pct": 65.23819517313746
+    "reduction_baseline_pct": 52.769923250043284,
+    "reduction_original_pct": 65.64742917103882
   },
   "scalar_tests": {
     "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
@@ -68,7 +68,7 @@
     "intermediate_gas": 6931,
     "stretch_gas": 3460,
     "stretch_met": false,
-    "remaining_to_stretch": 13104,
+    "remaining_to_stretch": 12909,
     "milestones": {
       "24999": {
         "max_gas": 24999,
@@ -88,23 +88,23 @@
       "9999": {
         "max_gas": 9999,
         "met": false,
-        "remaining": 6565
+        "remaining": 6370
       },
       "6931": {
         "max_gas": 6931,
         "met": false,
-        "remaining": 9633
+        "remaining": 9438
       },
       "3460": {
         "max_gas": 3460,
         "met": false,
-        "remaining": 13104
+        "remaining": 12909
       }
     },
     "remaining_to_match_competitor": 0,
-    "remaining_to_stretch_pct": 79.11132576672301
+    "remaining_to_stretch_pct": 78.86248396358971
   },
-  "next_hypothesis": "No costed path below 10000 with the tested schedules. A different representation must also reduce work outside the two-swap permutations.",
+  "next_hypothesis": "Replace the explicit parity projection or outer normalization. Dense cyclic correlation alone loses information. See FALCON-PAIR-ROUTES-20261214.md.",
   "blockers": [
     "Pinned compiler and Anvil available through research CI only.",
     "Official Falcon #495 hosted SIGKILL remains unresolved; finite regression and replayed gas witnesses are not an official equivalence verdict."
@@ -2423,8 +2423,155 @@
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49287846739/job/151647160851",
       "bounds": "FALCON-STAGE4-20261214.md",
       "decision": "selected",
-      "current_selection": true,
+      "current_selection": false,
       "hypothesis": "Use fixed base plus displacements across each pair"
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 960,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 16372,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 1504,
+          "other": 4,
+          "other_arithmetic_logic": 6042,
+          "stack": 8325
+        },
+        "execution_gas": 16372,
+        "instructions": 5157,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 16369
+      },
+      "public_cases": 20,
+      "reduction_pct": 52.761,
+      "runtime_sha256": "61f703e9332c325442207024a5b3f781158a9613e2b959e476549ff53f318021",
+      "sample_max_gas": 16372,
+      "shared_extended_cases": 37,
+      "source_sha256": "75fc9ae5bb717a9dacf1e56f2e668b95bdc7050b3a75dafcf35ab058d29870c1",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "direct_route",
+      "witness_sha256": "1c2e4dd86877949ad582433132f098d25f1c9c69847393e4deb1edd38d200972",
+      "witnessed_gas": 16372,
+      "source": "falcon-80/direct-route.yul",
+      "source_commit": "ae28aeeef6bcbb9e211572ca44d4bb7ff089a97c",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49294715437/job/151670957183",
+      "hypothesis": "Use the retained word directly for the first swap",
+      "bounds": "FALCON-PAIR-ROUTES-20261214.md",
+      "decision": "improved at measurement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 964,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 16564,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 1504,
+          "other": 4,
+          "other_arithmetic_logic": 6042,
+          "stack": 8517
+        },
+        "execution_gas": 16564,
+        "instructions": 5221,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 16561
+      },
+      "public_cases": 20,
+      "reduction_pct": 52.207,
+      "runtime_sha256": "393dbc5a998c0a9f9bcc9ab7038facdaf009bf02049205126387b542c2f74834",
+      "sample_max_gas": 16564,
+      "shared_extended_cases": 37,
+      "source_sha256": "306be64a01c64d7f8109165c03e76166cec2dd411c164a220bdd0f2cb9e94876",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "split_route",
+      "witness_sha256": "eccb1d3718b8583960e554cde1cc2ac40fd6a00c6dfdaaa0d3c95381fecdaa97",
+      "witnessed_gas": 16564,
+      "source": "falcon-80/split-route.yul",
+      "source_commit": "ae28aeeef6bcbb9e211572ca44d4bb7ff089a97c",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49294715437/job/151670957183",
+      "hypothesis": "Distribute complementary pair permutations across the two factors",
+      "bounds": "FALCON-PAIR-ROUTES-20261214.md",
+      "decision": "slower or tied",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 959,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 16369,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 198,
+          "memory": 3,
+          "multiplication_modular": 1504,
+          "other": 4,
+          "other_arithmetic_logic": 6039,
+          "stack": 8325
+        },
+        "execution_gas": 16369,
+        "instructions": 5156,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 16366
+      },
+      "public_cases": 20,
+      "reduction_pct": 52.77,
+      "runtime_sha256": "4b1d8a88a294ccf3d4c2a178f160d8049bb04545f27b74628a9f0287209c54e9",
+      "sample_max_gas": 16369,
+      "shared_extended_cases": 37,
+      "source_sha256": "39cf0197c543038141e216f4f079e5638c0406a41de852e5b0c5bb05d9f4d1a0",
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "joint_decision",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 16369,
+      "source": "falcon-80/joint-decision.yul",
+      "source_commit": "ae28aeeef6bcbb9e211572ca44d4bb7ff089a97c",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49294715437/job/151670957183",
+      "hypothesis": "Fold the bad b predicate and excess norm into one zero test",
+      "bounds": "FALCON-PAIR-ROUTES-20261214.md",
+      "decision": "improved at measurement",
+      "current_selection": true
     }
   ],
   "history": [
@@ -2917,6 +3064,22 @@
         "fused_cycle": 16660,
         "stride_cycle": 16564
       }
+    },
+    {
+      "commit": "ae28aeeef6bcbb9e211572ca44d4bb7ff089a97c",
+      "benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49294715437/job/151670957183",
+      "rejected": [
+        "baseline_optimized",
+        "dot_optimized"
+      ],
+      "measurements": {
+        "double_cycle": 16852,
+        "fused_cycle": 16660,
+        "stride_cycle": 16564,
+        "direct_route": 16372,
+        "split_route": 16564,
+        "joint_decision": 16369
+      }
     }
   ],
   "stage4_local_replay": {
@@ -2930,6 +3093,43 @@
       768
     ],
     "max_execution_gas": 16564,
+    "official_acceptance": false
+  },
+  "before_routes": {
+    "tested_commit": "afdce9e53f91eda026f0e8f04db4dcea884ed0bb",
+    "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49287846739/job/151647160851",
+    "selected_candidate": {
+      "variant": "stride_cycle",
+      "bytes": 964,
+      "runtime_sha256": "fcf587597ee8dc9d02dfde40a5517dce7578abb828cd72440161b4b6e163c96b",
+      "source_sha256": "89931cdc28034014a983a54a8ac2593c4062108317a48360cf7a40a9d83831a6",
+      "source_commit": "afdce9e53f91eda026f0e8f04db4dcea884ed0bb",
+      "witness_sha256": "71aa2485283afb582bbd50da3f8add2fad404c0d65a96295ae91103a1f2ddaee",
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "source": "research/ethpq/protocol-review/falcon-80/stride-cycle.yul",
+      "gas": 16564,
+      "previous_best_gas": 17195,
+      "gas_saved": 631,
+      "baseline_gas": 34658,
+      "original_gas": 47650,
+      "reduction_baseline_pct": 52.20728258987823,
+      "reduction_original_pct": 65.23819517313746
+    },
+    "next_hypothesis": "No costed path below 10000 with the tested schedules. A different representation must also reduce work outside the two-swap permutations."
+  },
+  "pair_local_replay": {
+    "script": "check_pair_result.py",
+    "runtime": "pair-runtime.hex",
+    "cases": [
+      265,
+      768
+    ],
+    "max_execution_gas": 16369,
     "official_acceptance": false
   }
 }
