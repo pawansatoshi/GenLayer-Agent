@@ -69,6 +69,7 @@ def main():
             ("complement_guard", "/experiment/complement-guard.yul", False),
             ("deferred_guard", "/experiment/deferred-guard.yul", False),
             ("biased_reduction", "/experiment/biased-reduction.yul", False),
+            ("wide_column_norm", "/experiment/wide-column-norm.yul", False),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt, optimize_runs=200, via_ir=False)
