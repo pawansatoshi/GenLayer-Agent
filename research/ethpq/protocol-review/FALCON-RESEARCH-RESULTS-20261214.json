@@ -70,8 +70,23 @@
     "stretch_met": false,
     "remaining_to_stretch": 10878,
     "milestones": {
-      "24999": {
-        "max_gas": 24999,
+      "3460": {
+        "max_gas": 3460,
+        "met": false,
+        "remaining": 10878
+      },
+      "6931": {
+        "max_gas": 6931,
+        "met": false,
+        "remaining": 7407
+      },
+      "9999": {
+        "max_gas": 9999,
+        "met": false,
+        "remaining": 4339
+      },
+      "17299": {
+        "max_gas": 17299,
         "met": true,
         "remaining": 0
       },
@@ -80,25 +95,10 @@
         "met": true,
         "remaining": 0
       },
-      "17299": {
-        "max_gas": 17299,
+      "24999": {
+        "max_gas": 24999,
         "met": true,
         "remaining": 0
-      },
-      "9999": {
-        "max_gas": 9999,
-        "met": false,
-        "remaining": 4339
-      },
-      "6931": {
-        "max_gas": 6931,
-        "met": false,
-        "remaining": 7407
-      },
-      "3460": {
-        "max_gas": 3460,
-        "met": false,
-        "remaining": 10878
       }
     },
     "remaining_to_match_competitor": 0,
@@ -4144,5 +4144,27 @@
     "guard_values_each": 65536,
     "difference_checks": 24577,
     "official_acceptance": false
+  },
+  "official_preflight_495": {
+    "pr": 495,
+    "revision": "1f3674eebdfcfea568bd0108f6db32e172d9742d",
+    "prior_revision": "59f54dbf3fd4eff0b449f3db9de8861a16e370c5",
+    "request": "https://github.com/MuncleUscles/pq-ratchets/pull/495#issuecomment-7707465851",
+    "result": "https://github.com/MuncleUscles/pq-ratchets/pull/495#issuecomment-7652451368",
+    "job": "https://github.com/MuncleUscles/pq-ratchets/actions/runs/49345183375/job/151850953157",
+    "updated_at": "2026-12-14T17:32:36Z",
+    "protocol": "93453dc4681cf70f8fb83032771a85e4643129d1",
+    "artifact_sha256": "5c174c12f234b705df4368315d2169f27513a6d6eba1ea245ebd691640413e7b",
+    "static_record": "valid",
+    "variant": "complement_pair",
+    "elapsed_seconds": 251,
+    "limit_seconds": 1560,
+    "preflight": "failed",
+    "signal": "SIGKILL",
+    "cause": "undetermined",
+    "equivalence_verdict": null,
+    "official_gas": null,
+    "claim_signed": false,
+    "studio_gas_spent": 0
   }
 }

@@ -23,4 +23,12 @@ The GitHub search for normalize512 returned 180 distinct open and closed PR hits
 
 The [published target rules](https://github.com/MuncleUscles/pq-ratchets/blob/HEAD/README.md#ethfalcon-normalize512-evm) specify at least 4,000 gas, a minimum improvement of 3,000, and at most 989 bytes. A 3,460-gas research result would fall outside that range. At 72,404 the maximum eligible new result is 69,404. The finalist needs a live best of at least 17,338 at registration and finalization. If 16,508 is credited first, the cutoff becomes 13,508 and this candidate misses by 830. Recheck the live ledger and current checker before any release.
 
-Prioritize the unchanged stock equivalence gate over further marginal speed work. [Official PR #495](https://github.com/MuncleUscles/pq-ratchets/pull/495) still contains the older 47,650-gas entry. Its hosted checker stopped with SIGKILL. That result says nothing about whether this new runtime will prove equivalent. No official action is part of this freeze.
+Prioritize the unchanged stock equivalence gate over further marginal speed work.
+
+## Hosted preflight · 14 December 2026
+
+[Official PR #495](https://github.com/MuncleUscles/pq-ratchets/pull/495) now carries [revision 1f3674e](https://github.com/pawansatoshi/pq-ratchets/commit/1f3674eebdfcfea568bd0108f6db32e172d9742d), which replaced the previous 47,650-gas revision. The two added files were verified after publication. The raw artifact SHA-256 matches this package. The current client accepted the static record and shape. The protocol pin moved to 93453dc4681cf70f8fb83032771a85e4643129d1. A Git comparison with the research pin found no changes in ratchet/ or scripts/verify_ratchet.py.
+
+The [unsigned request](https://github.com/MuncleUscles/pq-ratchets/pull/495#issuecomment-7707465851) triggered [run #2665](https://github.com/MuncleUscles/pq-ratchets/actions/runs/49345183375/job/151850953157). The [official bot](https://github.com/MuncleUscles/pq-ratchets/pull/495#issuecomment-7652451368) reported failure after 251 of 1,560 seconds on this exact revision. The isolated checker received SIGKILL without a result. No counterexample or cause appears in the log. The 14,338 figure remains a research measurement. There is no official equivalence verdict, accepted gas score or signed claim. Studio gas spent was zero.
+
+Preserve this revision for diagnosis. A useful next check is a resource-monitored reproduction of the unchanged pinned verifier to establish the failing stage before any further hosted request.
