@@ -1,31 +1,31 @@
 {
   "date": "2026-12-14",
   "mission_ref": "8d28df546cb7bf464278dd4e89534a4e5ac70ae8",
-  "tested_commit": "438610303c0e820b62f1b1b5652814815daf772b",
+  "tested_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
   "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
-  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49255014193/job/151534319479",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
   "workflow_conclusion": "failure due to rejected variants: baseline_optimized, dot_optimized",
   "selected_candidate": {
-    "variant": "fold_low",
-    "source": "research/ethpq/protocol-review/falcon-80/fold-low.yul",
-    "source_commit": "438610303c0e820b62f1b1b5652814815daf772b",
-    "gas": 20959,
-    "bytes": 836,
-    "runtime_sha256": "ec548de80e42caa8be09c9ec41654d5b2abb6afc003af7f3c7e4b4f43d26d352",
-    "source_sha256": "da3f2fc33a647b76a869e943efdc0945aa64bdc6ff35219c03f5f07d28fef005",
-    "witness_sha256": "7dacd0dc60654d8ad94400528c735936072115d932ca6b8e2aa24019a6bfb533",
+    "variant": "fold_tight",
+    "source": "research/ethpq/protocol-review/falcon-80/fold-tight.yul",
+    "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+    "gas": 19999,
+    "bytes": 828,
+    "runtime_sha256": "fad19cbd4fe7791962923783f6abe3193beb9b4396c4987168117776b28fdb58",
+    "source_sha256": "aa21390f41a5b299f2cadc41862925486fb08f15d23ed63d367e3910acb544fe",
+    "witness_sha256": "64faed95b7ffd6a2aa2fe3b492c053603f616af583f1f83949eb565d48baeae3",
     "compiler": {
       "language": "Yul",
       "optimize": false,
       "optimize_runs": 200,
       "via_ir": false
     },
-    "previous_best_gas": 21535,
+    "previous_best_gas": 20575,
     "gas_saved": 576,
     "baseline_gas": 34658,
     "original_gas": 47650,
-    "reduction_baseline_pct": 39.526227710773846,
-    "reduction_original_pct": 56.01469045120672
+    "reduction_baseline_pct": 42.29615096081712,
+    "reduction_original_pct": 58.02938090241343
   },
   "scalar_tests": {
     "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
@@ -68,7 +68,7 @@
     "intermediate_gas": 6931,
     "stretch_gas": 3460,
     "stretch_met": false,
-    "remaining_to_stretch": 17499,
+    "remaining_to_stretch": 16539,
     "milestones": {
       "24999": {
         "max_gas": 24999,
@@ -77,34 +77,34 @@
       },
       "19999": {
         "max_gas": 19999,
-        "met": false,
-        "remaining": 960
+        "met": true,
+        "remaining": 0
       },
       "17299": {
         "max_gas": 17299,
         "met": false,
-        "remaining": 3660
+        "remaining": 2700
       },
       "9999": {
         "max_gas": 9999,
         "met": false,
-        "remaining": 10960
+        "remaining": 10000
       },
       "6931": {
         "max_gas": 6931,
         "met": false,
-        "remaining": 14028
+        "remaining": 13068
       },
       "3460": {
         "max_gas": 3460,
         "met": false,
-        "remaining": 17499
+        "remaining": 16539
       }
     },
-    "remaining_to_match_competitor": 3659,
-    "remaining_to_stretch_pct": 83.49157879669832
+    "remaining_to_match_competitor": 2699,
+    "remaining_to_stretch_pct": 82.69913495674783
   },
-  "next_hypothesis": "Compare whole-loop cost at the next strict milestone. See FALCON-STAGE2-20261214.md.",
+  "next_hypothesis": "Reduce loop and stack costs further. Stage 3 requires 2700 gas saved for a strict win against 17300.",
   "blockers": [
     "Pinned compiler and Anvil available through research CI only.",
     "Official Falcon #495 hosted SIGKILL remains unresolved; finite regression and replayed gas witnesses are not an official equivalence verdict."
@@ -1416,7 +1416,7 @@
       "official_acceptance": false,
       "bounds": "FALCON-STAGE2-20261214.md",
       "decision": "new research best at measurement",
-      "current_selection": true
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -1633,6 +1633,458 @@
       "official_acceptance": false,
       "bounds": "FALCON-STAGE2-20261214.md",
       "decision": "reject",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 849,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 1000000,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 21535,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7335,
+          "stack": 10823
+        },
+        "execution_gas": 21535,
+        "instructions": 6769,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 21532
+      },
+      "public_cases": 20,
+      "reduction_pct": 37.864,
+      "runtime_sha256": "a735a793739effa8c5e6adc591d825b617901b54da4bccdd77f1e376f99fb045",
+      "sample_max_gas": 21535,
+      "shared_extended_cases": 37,
+      "source_sha256": "a21f3ad67a2f1812131e62a0b141c09c52f094e70e8479f6c09f4af225b7cb97",
+      "status": "measured",
+      "variant": "literal_hot",
+      "witness_sha256": "b7136cc6736bb5d3b7ce9ce16fde4f0919b49bda29dcc8784454c6532ac26d66",
+      "witnessed_gas": 21535,
+      "source": "falcon-80/literal.yul",
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "official_acceptance": false,
+      "bounds": "FALCON-STAGE2-20261214.md",
+      "decision": "no improvement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 836,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 1000000,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 20959,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7047,
+          "stack": 10535
+        },
+        "execution_gas": 20959,
+        "instructions": 6577,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 20956
+      },
+      "public_cases": 20,
+      "reduction_pct": 39.526,
+      "runtime_sha256": "ec548de80e42caa8be09c9ec41654d5b2abb6afc003af7f3c7e4b4f43d26d352",
+      "sample_max_gas": 20959,
+      "shared_extended_cases": 37,
+      "source_sha256": "da3f2fc33a647b76a869e943efdc0945aa64bdc6ff35219c03f5f07d28fef005",
+      "status": "measured",
+      "variant": "fold_low_hot",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 20959,
+      "source": "falcon-80/fold-low.yul",
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "official_acceptance": false,
+      "bounds": "FALCON-STAGE2-20261214.md",
+      "decision": "no improvement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 839,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 1000000,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 20959,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7047,
+          "stack": 10535
+        },
+        "execution_gas": 20959,
+        "instructions": 6577,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 20956
+      },
+      "public_cases": 20,
+      "reduction_pct": 39.526,
+      "runtime_sha256": "c0f42ee81fbd4a10adfacf5179a37e90e61d612d3e1860b2607b049a837064cc",
+      "sample_max_gas": 20959,
+      "shared_extended_cases": 37,
+      "source_sha256": "4a8fc5ff9b4d76ed4bdade592885cf039beb5ddd7b72dc8247ec8ddda6a365f3",
+      "status": "measured",
+      "variant": "fold_full_hot",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 20959,
+      "source": "falcon-80/fold-full.yul",
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "official_acceptance": false,
+      "bounds": "FALCON-STAGE2-20261214.md",
+      "decision": "no improvement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 922,
+      "compiler": {
+        "language": "Yul",
+        "optimize": true,
+        "optimize_runs": 1000000,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 22107,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7047,
+          "stack": 11683
+        },
+        "execution_gas": 22107,
+        "instructions": 6959,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 22104
+      },
+      "public_cases": 20,
+      "reduction_pct": 36.214,
+      "runtime_sha256": "9644f279a65aa6e8a19020b572bb41c96a24272956a4c25587334a7e4b0b916c",
+      "sample_max_gas": 22107,
+      "shared_extended_cases": 37,
+      "source_sha256": "da3f2fc33a647b76a869e943efdc0945aa64bdc6ff35219c03f5f07d28fef005",
+      "status": "measured",
+      "variant": "fold_low_opt_hot",
+      "witness_sha256": "e2bd9bcacb1c46d43fb75850b94cd86b83c3ee31622d87009360be1550592e88",
+      "witnessed_gas": 22107,
+      "source": "falcon-80/fold-low.yul",
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "official_acceptance": false,
+      "bounds": "FALCON-STAGE2-20261214.md",
+      "decision": "no improvement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": false,
+      "bytes": 1029,
+      "compiler": {
+        "language": "Yul",
+        "optimize": true,
+        "optimize_runs": 1000000,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "previous_concrete_cases": 143,
+      "public_cases": 20,
+      "reason": "byte cap exceeded",
+      "runtime_sha256": "6da437e1ccaf40e1fe30f39e66db923a0712223492a029b7dce32171e12c8645",
+      "sample_max_gas": 22157,
+      "shared_extended_cases": 37,
+      "source_sha256": "9fe6041ebc88a3959c7fe095398f7699365d6cbbf820aa32a874ca745a043238",
+      "status": "ineligible",
+      "variant": "fold_dot_opt_hot",
+      "witnessed_gas": null,
+      "source": "falcon-80/fold-dot.yul",
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "official_acceptance": false,
+      "bounds": "FALCON-STAGE2-20261214.md",
+      "decision": "reject",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 906,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 21535,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7431,
+          "stack": 10727
+        },
+        "execution_gas": 21535,
+        "instructions": 6769,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 21532
+      },
+      "public_cases": 20,
+      "reduction_pct": 37.864,
+      "runtime_sha256": "5be844ee63cf7b802d616053310e906953c0468c1a7832ea09985a11291f9d5f",
+      "sample_max_gas": 21535,
+      "shared_extended_cases": 37,
+      "source_sha256": "e53cb3c20a35131ad835182928ce030daa9d0675a887828162f0345f5b668859",
+      "status": "measured",
+      "variant": "fold_literals",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 21535,
+      "source": "falcon-80/fold-literals.yul",
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "official_acceptance": false,
+      "bounds": "FALCON-STAGE2-20261214.md",
+      "decision": "no improvement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 898,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 20575,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7047,
+          "stack": 10151
+        },
+        "execution_gas": 20575,
+        "instructions": 6449,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 20572
+      },
+      "public_cases": 20,
+      "reduction_pct": 40.634,
+      "runtime_sha256": "dab89fb01ad979da2927465f545d09768eed1267021d50863f47fd103db8259a",
+      "sample_max_gas": 20575,
+      "shared_extended_cases": 37,
+      "source_sha256": "fddc5e9ea461d98028248e9fa9bc656c6910c75a8b8f71548d8d4f00f05e3267",
+      "status": "measured",
+      "variant": "fold_add",
+      "witness_sha256": "368418a197ef5111de2ac88546b6cc767f75b11d8ae56ff4ef51251cd7be3939",
+      "witnessed_gas": 20575,
+      "source": "falcon-80/fold-add.yul",
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "official_acceptance": false,
+      "bounds": "FALCON-STAGE2-20261214.md",
+      "decision": "new research best at measurement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 828,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 19999,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 6663,
+          "stack": 9959
+        },
+        "execution_gas": 19999,
+        "instructions": 6257,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 19996
+      },
+      "public_cases": 20,
+      "reduction_pct": 42.296,
+      "runtime_sha256": "fad19cbd4fe7791962923783f6abe3193beb9b4396c4987168117776b28fdb58",
+      "sample_max_gas": 19999,
+      "shared_extended_cases": 37,
+      "source_sha256": "aa21390f41a5b299f2cadc41862925486fb08f15d23ed63d367e3910acb544fe",
+      "status": "measured",
+      "variant": "fold_tight",
+      "witness_sha256": "64faed95b7ffd6a2aa2fe3b492c053603f616af583f1f83949eb565d48baeae3",
+      "witnessed_gas": 19999,
+      "source": "falcon-80/fold-tight.yul",
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "official_acceptance": false,
+      "bounds": "FALCON-STAGE2-20261214.md",
+      "decision": "new research best at measurement",
+      "current_selection": true
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 898,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 1000000,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 20575,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7047,
+          "stack": 10151
+        },
+        "execution_gas": 20575,
+        "instructions": 6449,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 20572
+      },
+      "public_cases": 20,
+      "reduction_pct": 40.634,
+      "runtime_sha256": "dab89fb01ad979da2927465f545d09768eed1267021d50863f47fd103db8259a",
+      "sample_max_gas": 20575,
+      "shared_extended_cases": 37,
+      "source_sha256": "fddc5e9ea461d98028248e9fa9bc656c6910c75a8b8f71548d8d4f00f05e3267",
+      "status": "measured",
+      "variant": "fold_add_hot",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 20575,
+      "source": "falcon-80/fold-add.yul",
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "official_acceptance": false,
+      "bounds": "FALCON-STAGE2-20261214.md",
+      "decision": "no improvement",
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 828,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 1000000,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 19999,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 6663,
+          "stack": 9959
+        },
+        "execution_gas": 19999,
+        "instructions": 6257,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 19996
+      },
+      "public_cases": 20,
+      "reduction_pct": 42.296,
+      "runtime_sha256": "fad19cbd4fe7791962923783f6abe3193beb9b4396c4987168117776b28fdb58",
+      "sample_max_gas": 19999,
+      "shared_extended_cases": 37,
+      "source_sha256": "aa21390f41a5b299f2cadc41862925486fb08f15d23ed63d367e3910acb544fe",
+      "status": "measured",
+      "variant": "fold_tight_hot",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 19999,
+      "source": "falcon-80/fold-tight.yul",
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "official_acceptance": false,
+      "bounds": "FALCON-STAGE2-20261214.md",
+      "decision": "no improvement",
       "current_selection": false
     }
   ],
@@ -1983,6 +2435,39 @@
         "fold_low_opt": 22107,
         "fold_dot_opt": null
       }
+    },
+    {
+      "source_commit": "c33817fbf5d89a1e172d82002e2a227f72fe7b2e",
+      "job": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49256275937/job/151538636785",
+      "rejected": [
+        "baseline_optimized",
+        "dot_optimized"
+      ],
+      "measurements": {
+        "fold_low": 20959,
+        "fold_full": 20959,
+        "fold_mid": 20959,
+        "fold_dot": 21585,
+        "fold_low_opt": 22107,
+        "fold_dot_opt": null,
+        "literal_hot": 21535,
+        "fold_low_hot": 20959,
+        "fold_full_hot": 20959,
+        "fold_low_opt_hot": 22107,
+        "fold_dot_opt_hot": null,
+        "fold_literals": 21535,
+        "fold_add": 20575,
+        "fold_tight": 19999,
+        "fold_add_hot": 20575,
+        "fold_tight_hot": 19999
+      }
     }
-  ]
+  ],
+  "stage2_local_replay": {
+    "script": "check_stage2_runtime.py",
+    "runtime": "fold-tight-runtime.hex",
+    "cases": 135,
+    "max_execution_gas": 19999,
+    "official_acceptance": false
+  }
 }
