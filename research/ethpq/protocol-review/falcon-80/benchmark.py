@@ -64,6 +64,7 @@ def main():
             ("paired_layout", "/experiment/paired-layout.yul", False),
             ("paired_layout2", "/experiment/paired-layout2.yul", False),
             ("fused_pair", "/experiment/fused-pair.yul", False),
+            ("fused_geometry", "/experiment/fused-geometry.yul", False),
         ]:
             source = Path(filename).read_text()
             compiler = dict(language="Yul", optimize=opt, optimize_runs=200, via_ir=False)
