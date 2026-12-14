@@ -2,7 +2,7 @@
 
 ## Mission
 
-Act as a principal computational mathematician and cryptographic software performance engineer. Continue the existing research PR #28. The stretch goal is a verified Falcon research runtime with at least 80% lower execution gas than the 34,658-gas baseline, i.e. **6,931 gas or less**, within the 989-byte cap. First beat the best independently reported competitor research measurement of 17,300 gas, then pursue the stretch goal. The target is today, 14 December 2026, 23:59 IST (18:29 UTC), within available execution time and existing free resource limits. Do not promise that the target is achievable or confuse local research with official acceptance. A deadline is a prioritization constraint, not permission to change correctness or verification rules.
+Act as a principal computational mathematician and cryptographic software performance engineer. Continue the existing research PR #28. Owner correction: the stretch goal is a verified Falcon research runtime with at least 80% lower execution gas than the independently reported competitor benchmark of 17,300 gas, i.e. **3,460 gas or less**, within the 989-byte cap. The previous 6,931 target is only an intermediate milestone. Revalidate the competitor measurement convention; do not claim official competitor approval. Read [the new architecture and executed scalar checks](FALCON-COMPETITOR-3460-ARCHITECTURE-20261214.md) and continue from the measured 31,234-gas / 772-byte Complement-Guard frontier. The target is today, 14 December 2026, 23:59 IST (18:29 UTC), within available execution time and existing free resource limits. Do not promise that the target is achievable or confuse local research with official acceptance. A deadline is a prioritization constraint, not permission to change correctness or verification rules.
 
 ## Required expertise and tools
 
@@ -11,14 +11,14 @@ Apply finite-field and modular arithmetic, integer polynomial identities, numeri
 ## Start here — do not restart
 
 - Research PR: https://github.com/pawansatoshi/GenLayer-Agent/pull/28
-- Research branch: research/ethpq-preflight-review-20261213. Observed head ff6351c8ed478d129f147a40c06372bdd8833db7 before this assignment; read the current head.
+- Research branch: research/ethpq-preflight-review-20261213. Read the current head; latest measured frontier ledger: [FALCON-RESEARCH-RESULTS-20261214.json](FALCON-RESEARCH-RESULTS-20261214.json).
 - Official Falcon submission #495: https://github.com/MuncleUscles/pq-ratchets/pull/495 (original submission unchanged; hosted SIGKILL, no verdict).
 - Existing benchmark: research/ethpq/protocol-review/falcon-80/benchmark.py
 - Existing profiling: research/ethpq/protocol-review/falcon-80/profile_cost.py
 - Independent review: research/ethpq/protocol-review/INDEPENDENT-AUDIT-CLOSEOUT-20261214.md
 - Baseline and feasibility: research/ethpq/audit/diagonals.yul and research/ethpq/protocol-review/FALCON-80-PERCENT-FEASIBILITY-20261214.md
-- Latest completed performance evidence: https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49211835221/job/151393118618
-- Latest Fused-Geometry experiment: https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49212861983 ; running at assignment preparation. Retrieve completed results, do not assume success.
+- Latest completed performance evidence: https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49213620419/job/151398867130
+- Completed Fused-Geometry experiment: https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49212861983 ; 33,922 gas / 815 bytes. Subsequent Complement-Magnitude 32,962 / 809 and Complement-Guard 31,234 / 772 measured in the latest completed evidence above. Historical rejected variants remain rejected.
 - Competitor research figures are comparison only, not official approvals; do not copy implementations.
 
 Measured historical results: original 47,650 gas; sparse diagonals 34,658 gas/893 bytes; reversed-dot 41,826 gas/719 bytes; two alternate sparse layouts each 35,042 gas; Fused-Pair 34,210 gas/955 bytes, SHA-256 ebb20712e0a2e65454ec65bfd798ff82fac3c7a835372dcf97215a28ae200238. Optimized compiler variants were rejected by the stock checker for forbidden opcode; one also exceeds byte cap. Do not attempt to circumvent these restrictions. Baseline profiling on a single public input attributes 16,312 gas to stack operations and 4,703 to control flow; multiplication is only 2,560 gas. The present six-group direct-square geometry is already minimal under its specific assumptions. Do not repeat these unsuccessful directions without a genuinely new hypothesis.
@@ -34,10 +34,10 @@ Measured historical results: original 47,650 gas; sparse diagonals 34,658 gas/89
 
 ## Success criteria and release boundary
 
-A research target is reached only if the actual measured runtime is at most 6,931 execution gas, at most 989 bytes, has matching source and bytecode, passes all required unchanged regression checks and has an independently replayed stock gas witness. A separately verified official equivalence verdict and finalized acceptance are required for competition success. Do not call a target achieved if only a mathematical estimate, sample measurement, queued CI run or local regression exists. Retain the best actual result even if the stretch goal is missed.
+A research target is reached only if the actual measured runtime is at most 3,460 execution gas, at most 989 bytes, has matching source and bytecode, passes all required unchanged regression checks and has an independently replayed stock gas witness. A separately verified official equivalence verdict and finalized acceptance are required for competition success. Do not call a target achieved if only a mathematical estimate, sample measurement, queued CI run or local regression exists. Retain the best actual result even if the stretch goal is missed.
 
 Only public, local/disposable, non-adversarial performance and correctness research is authorized. No third-party exploitation, attempts to defeat the verifier, proof/checker changes, test manipulation, unauthorized hosted reruns, upstream PR updates, signing, payments, claims, wallet actions, production changes or new credentials. Do not submit any new candidate or claim rewards without separate owner authorization and official verification. Keep GF128 #522 and all historical evidence intact. Official acceptance depends on the maintainers and cannot be guaranteed today.
 
 ## Deliverable before session ends
 
-Commit the actual research artifacts, evidence ledger and a concise results report to the existing research branch. Provide exact GitHub commit/PR and completed CI links, prior and new gas, reduction relative to 34,658 and 47,650, runtime bytes, hash, concrete regression counts, status of the 17,300 and 6,931 targets, and unresolved verification dependencies. If unable to achieve the target, state the strongest measured result and precisely why further progress is blocked. Never invent test results. The assignment is not complete merely because an experiment was queued.
+Commit the actual research artifacts, evidence ledger and a concise results report to the existing research branch. Provide exact GitHub commit/PR and completed CI links, prior and new gas, reduction relative to 34,658 and 47,650, runtime bytes, hash, concrete regression counts, status of the 17,300, 6,931 intermediate, and 3,460 final targets, and unresolved verification dependencies. If unable to achieve the target, state the strongest measured result and precisely why further progress is blocked. Never invent test results. The assignment is not complete merely because an experiment was queued.
