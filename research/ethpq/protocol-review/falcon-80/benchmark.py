@@ -91,9 +91,21 @@ def main():
             ("fold_dot", "/experiment/fold-dot.yul", False),
             ("fold_low_opt", "/experiment/fold-low.yul", True),
             ("fold_dot_opt", "/experiment/fold-dot.yul", True),
+            ("literal_hot", "/experiment/literal.yul", False),
+            ("fold_low_hot", "/experiment/fold-low.yul", False),
+            ("fold_full_hot", "/experiment/fold-full.yul", False),
+            ("fold_low_opt_hot", "/experiment/fold-low.yul", True),
+            ("fold_dot_opt_hot", "/experiment/fold-dot.yul", True),
+            ("fold_literals", "/experiment/fold-literals.yul", False),
+            ("fold_add", "/experiment/fold-add.yul", False),
+            ("fold_tight", "/experiment/fold-tight.yul", False),
+            ("fold_add_hot", "/experiment/fold-add.yul", False),
+            ("fold_tight_hot", "/experiment/fold-tight.yul", False),
         ]:
             source = Path(filename).read_text()
-            compiler = dict(language="Yul", optimize=opt, optimize_runs=200, via_ir=False)
+            compiler = dict(language="Yul", optimize=opt,
+                            optimize_runs=1_000_000 if name.endswith("_hot") else 200,
+                            via_ir=False)
             row = dict(variant=name, compiler=compiler, status="not_verified")
             try:
                 code = V.compile_source(source, compiler)
@@ -104,6 +116,8 @@ def main():
                            source_sha256=sha(source.encode()),
                            compiler=compiler, byte_cap=cap, byte_cap_met=len(code)<=cap)
                 emit(stage="compile", **row)
+                if name in ("fold_low", "fold_low_hot", "fold_add_hot", "fold_tight_hot"):
+                    emit(stage="runtime_record", variant=name, runtime_hex=code.hex())
                 sample_max = max(check_cases(code, common, limits, anvil),
                                  check_cases(code, earlier, limits))
                 V.corpus_precheck(ref, code, cfg["valid"] + cfg["behavior"], anvil, limits)
