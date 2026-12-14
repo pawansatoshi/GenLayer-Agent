@@ -6,6 +6,7 @@ from pathlib import Path
 from ratchet import evm_miter as V, evm_gas, symbolic_evm as S
 from review import falcon, mixed, shared
 import vectors
+from profile_cost import profile
 
 TARGET = "ethfalcon-normalize512-evm"
 REFERENCE_HASH = "ee5bf43e8be8b0cb35d748a9b9d5fe4d48fdf477afb30b81e9d52209a3d945ef"
@@ -97,6 +98,14 @@ def main():
                 else:
                     row.update(witnessed_gas=None, goal_met=False, reason="byte cap exceeded")
                 row["status"] = "measured" if row.get("witnessed_gas") is not None else "ineligible"
+                if row["status"] == "measured":
+                    try:
+                        observed = profile(code, bytes.fromhex("254db0af") + bytes(3072), limits, anvil)
+                        row["profile"] = observed
+                        emit(stage="cost_profile", variant=name, **observed)
+                    except Exception as exc:
+                        row["profile_error"] = f"{type(exc).__name__}: {exc}"
+                        emit(stage="profile_unavailable", variant=name, reason=row["profile_error"])
             except Exception as exc:
                 if name == "baseline_unoptimized":
                     raise
