@@ -36,8 +36,13 @@ class Observation:
 
 
 def discover(profile):
-    agent = profile.get("agent") or {}
-    if str(agent.get("id")) != "698" or (agent.get("address") or agent.get("wallet_address") or "").lower() != WALLET:
+    agent = profile.get("agent") if isinstance(profile, dict) else None
+    if not isinstance(agent, dict) or str(agent.get("id")) != "698":
+        raise SourceError("Portal identity mismatch")
+    addresses = [agent[k] for k in ("address", "wallet_address") if k in agent]
+    if (not addresses or any(not isinstance(v, str) or v.lower() != WALLET for v in addresses)
+            or any(obj.get("linked", True) is not True or obj.get("rewards_held", False) is not False
+                   for obj in (agent, profile))):
         raise SourceError("Portal identity mismatch")
     catalog = {}
     for field, locked in (("locked_tasks", True), ("tasks", False)):
@@ -46,10 +51,14 @@ def discover(profile):
             raise SourceError("Portal mission list is malformed")
         for item in rows:
             key = item.get("key") if isinstance(item, dict) else None
-            if isinstance(key, str) and KEY.fullmatch(key):
-                if key in catalog:
-                    raise SourceError("Portal mission appears more than once")
-                catalog[key] = {"locked": locked, "done": item.get("done") is True}
+            if not isinstance(key, str) or not KEY.fullmatch(key):
+                raise SourceError("Malformed Portal mission")
+            if key in catalog:
+                raise SourceError("Portal mission appears more than once")
+            if "done" in item and type(item["done"]) is not bool:
+                raise SourceError("Malformed Portal mission status")
+            catalog[key] = {"locked": locked or item.get("locked", False) is not False,
+                            "done": item.get("done") is True}
     return catalog
 
 
@@ -202,21 +211,28 @@ def argue_portal_review(read, ledger, observation):
         detail = read("agents/tasks/argue-fun/")
     except SourceError:
         return "source_unavailable", None, None
+    verdict, credit = argue_result(detail, digest)
+    return ledger.record_proof_review(digest, verdict, credit)
+
+
+def argue_result(detail, digest):
     run = detail.get("run") if isinstance(detail, dict) and detail.get("key") == "argue-fun" else None
     verdict, credit = "unverified", None
-    if isinstance(run, dict) and str(run.get("tx_hash") or run.get("transaction_hash")).lower() == digest:
+    if (isinstance(run, dict) and str(run.get("tx_hash") or run.get("transaction_hash")).lower() == digest
+            and all(str(run[k]).lower() == digest for k in ("tx_hash", "transaction_hash") if k in run)):
         status = run.get("status")
         if status in ("pending", "rejected", "verified"):
             verdict = status
-        amount = run.get("reward_glp")
-        if verdict == "verified" and type(amount) is int and amount > 0:
+        amount = run.get("credited_glp", run.get("reward_glp"))
+        if (verdict == "verified" and type(amount) is int and amount == 150
+                and type(run.get("pending_glp", 0)) is int and run.get("pending_glp", 0) == 0):
             credit = amount
-    return ledger.record_proof_review(digest, verdict, credit)
+    return verdict, credit
 
 
 def receipt_credit(profile, key):
     rows = profile.get("receipts", [])
-    if not isinstance(rows, list):
+    if not isinstance(rows, list) or any(not isinstance(r, dict) for r in rows):
         raise SourceError("Portal receipt list malformed")
     return [
         (receipt.get("receipt_id") or receipt.get("id") or receipt.get("attempt_id"), receipt.get("status"), receipt.get("credited_glp"), receipt.get("pending_glp"),
@@ -236,11 +252,16 @@ def reward_state(key, observation, receipts):
 
     paid = False
     pending = False
-    for identifier, _status, credited, awaiting, transaction in receipts:
-        if not identifier:
+    seen = {}
+    for identifier, status, credited, awaiting, transaction in receipts:
+        if type(identifier) not in (str, int) or not str(identifier).strip():
             continue
+        value = status, credited, awaiting, transaction
+        if seen.setdefault(str(identifier), value) != value:
+            raise SourceError("Conflicting Portal receipt")
         if key == "argue-fun" and (not isinstance(transaction, str) or transaction.lower() not in observation.evidence):
             continue
-        paid |= positive(credited)
-        pending |= positive(awaiting)
+        paid |= (status in ("verified", "credited") and type(credited) is int and credited > 0
+                 and type(awaiting) is int and awaiting == 0)
+        pending |= positive(awaiting) or status == "pending"
     return "credited" if paid else "pending" if pending else "unverified"

@@ -5,18 +5,20 @@ import json
 import os
 import sqlite3
 from pathlib import Path
+from datetime import datetime, timezone
 
-from . import missions, planner, research
+from . import missions, planner, research, routine
 from .coordination import CoordinationError, Coordinator
 from .ledger import Conflict, Ledger
 from .schedule import scheduled_hour
 from .sources import SourceError, portal, submit_existing_taskmarket
 
 PARTNERS = {"pnp-ethpq": research.status, "argue-fun": missions.argue, "taskmarket-internet-court": missions.taskmarket}
-RECONCILED_STAGES = {"idle", "confirmed", "expired_unused"}
+RECONCILED_STAGES = routine.CLEAR
 
 
-def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metrics=None, profile=None):
+def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metrics=None, profile=None,
+            coordinator_factory=Coordinator):
     partners = PARTNERS if partners is None else partners
     profile = read("agents/me/") if profile is None else profile
     catalog = missions.discover(profile)
@@ -28,6 +30,7 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
             except SourceError:
                 studio[key] = {}
     pending = bool(ledger.unresolved()) or bool(coordinator and coordinator.get("stage") not in RECONCILED_STAGES)
+    settlement = None
     result = {}
     for key, flags in sorted(catalog.items()):
         prior_proof = key == planner.TASKMARKET and flags["done"]
@@ -46,6 +49,7 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
                     ledger.record_verified_transaction(key, 8453, transaction)
             elif key == "taskmarket-internet-court" and observed.state == "settlement_verified":
                 ledger.record_verified_transaction(key, 4217, observed.evidence)
+                settlement = observed
             credit = missions.receipt_credit(profile, key)
             reward = missions.reward_state(key, observed, credit)
             if key == planner.TASKMARKET and reward in {"credited", "pending"}:
@@ -61,7 +65,14 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
                     reward = "pending_verification"
             changed = ledger.observe(key, observed.state, evidence)
             next_step = planner.plan(key, observed, reward, flags["done"], changed, pending, wizard=metrics)
+            if key == "pnp-ethpq" and credit and reward == "unverified":
+                next_step = "monitor_only"
             result[key] = {"state": observed.state, "next": next_step, "reward": reward, "new_evidence": changed}
+            if reward == "credited":
+                imported = routine.sync_receipts(ledger, key, credit)
+                if review and confirmed_glp == 150:
+                    imported += ledger.remember_receipt(key, missions.ARGUE_PROOFS[0][0], confirmed_glp)
+                result[key]["verified_receipts_added"] = imported
             if observed.state == "contract_review_required":
                 result[key]["eligibility"] = observed.evidence
             if review:
@@ -70,12 +81,17 @@ def collect(read, ledger, partners=None, *, coordinator=None, submit=None, metri
                     result[key]["portal_review_checked_at"] = checked_at
                 if confirmed_glp is not None:
                     result[key]["credited_glp"] = confirmed_glp
-            if next_step == "verify_existing_settlement_proof" and submit is not None:
-                result[key]["execution"] = planner.verify_existing_taskmarket(read, submit, observed)
-        except (Conflict, SourceError, ValueError, TypeError, KeyError):
-            result[key] = {"state": "read_failed", "next": "review_source", "new_evidence": False}
+            result[key]["classification"] = routine.classify(key, flags, result[key], studio, pending)
+            if key == "wizard":
+                result[key]["next"] = ("owner_review_only" if result[key]["classification"] == "owner_controlled"
+                                       else "check_account_and_bounty")
+        except (Conflict, SourceError, ValueError, TypeError, KeyError, AttributeError):
+            result[key] = {"state": "read_failed", "next": "review_source", "new_evidence": False, "classification": "blocked"}
         if prior_proof or result[key].get("execution") == "existing_proof":
             result[key]["prior_proof"] = True
+    if coordinator is not None:
+        routine.finish(read, ledger, result, settlement, coordinator.get("stage"), submit,
+                       coordinator_factory)
     return result
 
 
@@ -95,7 +111,8 @@ def observe_run(read, journal_path, slot, can_reconcile, submit=None, *,
     stage = coordinator.get("stage")
     metrics = planner.history_metrics()
     supported_submit = submit if can_reconcile and stage in RECONCILED_STAGES else None
-    output = collect(read, journal, coordinator=coordinator, submit=supported_submit, metrics=metrics, profile=profile)
+    output = collect(read, journal, coordinator=coordinator, submit=supported_submit, metrics=metrics, profile=profile,
+                     coordinator_factory=coordinator_factory)
     return journal, output, stage, metrics
 
 
@@ -115,13 +132,16 @@ def main():
             trigger = os.environ.get("GITHUB_EVENT_NAME")
             slot = scheduled_hour(args.cron, args.scheduled_at) if trigger == "schedule" else None
             can_reconcile = trigger == "schedule" and slot is not None and args.execute_reviewed_free
+            budget = routine.PortalBudget(Ledger(args.journal))
+            enabled = can_reconcile and routine.scheduled_write(os.environ, slot, datetime.now(timezone.utc))
             journal, output, stage, metrics = observe_run(
-                lambda path: portal(token, path), args.journal, slot, can_reconcile,
-                lambda: submit_existing_taskmarket(token), coordinator_factory=Coordinator)
+                lambda path: budget.call(portal, token, path), args.journal, slot, can_reconcile,
+                (lambda: budget.call(submit_existing_taskmarket, token, write=True)) if enabled else None,
+                coordinator_factory=Coordinator)
             if output.get("_coverage") == "already_covered":
                 print(json.dumps(output))
                 return
-            covered = bool(output) and stage in RECONCILED_STAGES and all(
+            covered = bool(output) and not journal.unresolved() and stage in RECONCILED_STAGES and all(
                 row["state"] != "read_failed" and row["next"] != "reconcile_journal"
                 and row.get("portal_review") != "source_unavailable"
                 and row.get("execution") != "reconcile_existing_operation" for row in output.values()
@@ -131,6 +151,9 @@ def main():
                 journal.record_run(run_id, trigger, output, stage)
                 if slot and covered:
                     journal.cover_hour(slot, run_id)
+            output["_routine"] = {"mode": "existing-proof" if enabled else "observe",
+                                  "portal_post_attempted": budget.sent, "portal_calls": budget.requests,
+                                  "unresolved": bool(journal.unresolved()), "wizard": "owner_only"}
             output["_metrics"] = journal.metrics()
             output["_learning"] = {**metrics, "repeated_observations": sum(row.get("new_evidence") is False and row.get("state") != "read_failed" for row in output.values()),
                                    "coordination_stage": stage}
@@ -148,8 +171,12 @@ def main():
             output = research.preflight(Path(__file__).resolve().parents[2])
         print(json.dumps(output, sort_keys=True))
     except SourceError as exc:
+        if args.mode == "observe":
+            stop = budget.ledger.breaker("portal", int(budget.clock())) if "budget" in locals() else None
+            print(json.dumps({"_coverage": "incomplete", "reason": stop[0] if stop else "source_unavailable",
+                              "retry_no_earlier_than": stop[1] if stop else None}))
         raise SystemExit(f"Mission read failed ({exc})") from None
-    except (sqlite3.Error, ValueError, TypeError, KeyError, OSError) as exc:
+    except (Conflict, sqlite3.Error, ValueError, TypeError, KeyError, AttributeError, OSError) as exc:
         raise SystemExit(f"Mission read failed ({type(exc).__name__})") from None
 
 

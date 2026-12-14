@@ -21,7 +21,10 @@ def wizard_audit(wizard, odyssey):
     return {
         "state": state,
         "remaining_reported": wizard["user"]["attempts_left_today"],
-        "quota_scope": "portal_user_reported",
+        "quota_scope": ("account" if wizard["user"].get("quota_scope") == "account"
+                        else "portal_user_reported"),
+        "account_remaining": (wizard["user"]["attempts_left_today"]
+                              if wizard["user"].get("quota_scope") == "account" else None),
         "reset_time_verified": False,
         "winners_count": count,
         "max_winners": maximum,
@@ -63,6 +66,14 @@ def audit(read):
     catalog = missions.discover(profile)
     result = {"agent": 698, "checked_at": datetime.now(timezone.utc).isoformat(),
               "argue": argue_audit(profile), "write_authorized": False}
+    # The recent list is a window. Never infer loss of a verified task payment from absence.
+    result["argue"]["historical_verification"] = {"credited_glp": 150, "job": "151315551626"}
+    if (result["argue"]["state"] == "support_confirmed_receipt_unverified"
+            and "argue-fun" in catalog and not catalog["argue-fun"]["locked"]):
+        detail = read("agents/tasks/argue-fun/")
+        verdict, credit = missions.argue_result(detail, missions.ARGUE_PROOFS[0][0])
+        result["argue"].update(state="task_verified" if credit else "recent_receipt_unavailable",
+                               task_status=verdict, credited_glp=credit)
     if "wizard" not in catalog or catalog["wizard"]["locked"]:
         result["wizard"] = {"state": "not_available", "review_allowed": False}
     else:
