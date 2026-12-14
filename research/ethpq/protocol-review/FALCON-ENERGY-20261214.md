@@ -39,3 +39,38 @@ The Local schedules trade literal bytes for shorter stack lifetimes, defer the b
 ### Running sums and literal masks
 
 After Local Stream overtook the dot kernels, schedule.py generated a two-factor comparison against that control. Chain consumes the third square before computing the fourth. Literal repeats the three sparse masks at each use, trading approximately 102 extra literal bytes against 196 available. Literal Chain combines both. Addition is associative modulo 2^256 and every individual projected digit is bounded as above. The projection remains after all four squares. Changing operand ordering and mask lifetime has no effect on the guard or the mathematical result.
+
+## Results
+
+[Completed benchmark](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068) · [ledger with per-runtime hashes, regressions and job links](FALCON-RESEARCH-RESULTS-20261214.json)
+
+| Variant | Execution gas | Bytes | Decision |
+|---|---:|---:|---|
+| wide_column_norm | 27263 | 831 | preserved |
+| merged_column | 27327 | 819 | preserved |
+| chunked_column | 28727 | 857 | preserved |
+| tree_energy | 27103 | 828 | preserved |
+| affine_energy | 28201 | 922 | preserved |
+| inline_energy | 23551 | 682 | preserved |
+| stream_energy | 23071 | 677 | preserved |
+| dual_dot | 24753 | 590 | preserved |
+| straight_dot | 22545 | 622 | preserved |
+| cyclic_dot | 22705 | 625 | preserved |
+| local_stream_energy | 21919 | 793 | preserved |
+| local_straight_dot | 22161 | 748 | preserved |
+| local_cyclic_dot | 22417 | 746 | preserved |
+| chain | 21919 | 793 | preserved |
+| literal | 21535 | 849 | selected |
+| literal_chain | 21631 | 850 | preserved |
+
+The best research result is [literal](falcon-80/literal.yul) at 21,535 gas and 849 bytes. This saves 5,728 gas (21.010%) versus Wide-Column, 37.864% versus Sparse Diagonals and 54.806% versus the original. The remaining gap is 4,235 to match the reported comparison and 18,075 to reach 3,460 (83.933% of current cost). See the ledger for strict milestone comparisons.
+
+* Source SHA-256 `a21f3ad67a2f1812131e62a0b141c09c52f094e70e8479f6c09f4af225b7cb97`
+* Runtime SHA-256 `a735a793739effa8c5e6adc591d825b617901b54da4bccdd77f1e376f99fb045`
+* Witness calldata SHA-256 `49f7db652b39cd2788c41939583641139db6d0bfacc5c94d1d71a2a3b804aa2d`
+
+On the public profile, stack operations account for 10,823 gas and control flow for 671. Removing both arithmetically leaves 10,038 gas in those categories that remain, excluding any dynamic costs. This illustrates the scale of redesign required. Within the tested families there is no supported path to 3,460. The search does not exclude a different algorithm.
+
+Run python3 check_energy_inputs.py from this directory to repeat the independent guard and centering checks. It passed 1,048,576 lane checks, 24,577 differences, 20,000 mixed blocks and 648 decision combinations. These are additional model checks. The official equivalence decision remains separate. The original Wide-Column source is unchanged.
+
+Literal reduced stack cost by 384 gas relative to Local Stream while every other profiled category stayed constant. Chain tied the control and combining the changes gave back 96 gas. The shared boundary and non-transactional jobs passed at the measured revision. The two historical rejects were baseline_optimized and dot_optimized. A formal equivalence result is still outstanding. No candidate was sent upstream.

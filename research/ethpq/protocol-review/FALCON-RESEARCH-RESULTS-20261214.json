@@ -1,23 +1,25 @@
 {
   "date": "2026-12-14",
   "mission_ref": "8d28df546cb7bf464278dd4e89534a4e5ac70ae8",
-  "tested_commit": "ba0ea7a94cafa94427935aa5ff35353d86524ed2",
+  "tested_commit": "116c6ae35265f321d93953d14e0a8150b52d2b81",
   "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
-  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49252381851/job/151525429050",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068",
   "workflow_conclusion": "failure due to rejected variants: baseline_optimized, dot_optimized",
   "selected_candidate": {
-    "variant": "local_stream_energy",
-    "source": "research/ethpq/protocol-review/falcon-80/local-stream-energy.yul",
-    "source_commit": "ba0ea7a94cafa94427935aa5ff35353d86524ed2",
-    "gas": 21919,
-    "bytes": 793,
-    "runtime_sha256": "130e64010ac7d2e426bad3167342c77ab70195ee488d215275ca7ee50c9ce726",
-    "previous_best_gas": 22545,
-    "gas_saved": 626,
+    "variant": "literal",
+    "source": "research/ethpq/protocol-review/falcon-80/literal.yul",
+    "source_commit": "116c6ae35265f321d93953d14e0a8150b52d2b81",
+    "gas": 21535,
+    "bytes": 849,
+    "runtime_sha256": "a735a793739effa8c5e6adc591d825b617901b54da4bccdd77f1e376f99fb045",
+    "previous_best_gas": 21919,
+    "gas_saved": 384,
     "baseline_gas": 34658,
     "original_gas": 47650,
-    "reduction_baseline_pct": 36.75630446073057,
-    "reduction_original_pct": 54.0
+    "reduction_baseline_pct": 37.86427376074788,
+    "reduction_original_pct": 54.80587618048269,
+    "source_sha256": "a21f3ad67a2f1812131e62a0b141c09c52f094e70e8479f6c09f4af225b7cb97",
+    "witness_sha256": "49f7db652b39cd2788c41939583641139db6d0bfacc5c94d1d71a2a3b804aa2d"
   },
   "scalar_tests": {
     "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
@@ -60,9 +62,43 @@
     "intermediate_gas": 6931,
     "stretch_gas": 3460,
     "stretch_met": false,
-    "remaining_to_stretch": 18459
+    "remaining_to_stretch": 18075,
+    "milestones": {
+      "24999": {
+        "max_gas": 24999,
+        "met": true,
+        "remaining": 0
+      },
+      "19999": {
+        "max_gas": 19999,
+        "met": false,
+        "remaining": 1536
+      },
+      "17299": {
+        "max_gas": 17299,
+        "met": false,
+        "remaining": 4236
+      },
+      "9999": {
+        "max_gas": 9999,
+        "met": false,
+        "remaining": 11536
+      },
+      "6931": {
+        "max_gas": 6931,
+        "met": false,
+        "remaining": 14604
+      },
+      "3460": {
+        "max_gas": 3460,
+        "met": false,
+        "remaining": 18075
+      }
+    },
+    "remaining_to_match_competitor": 4235,
+    "remaining_to_stretch_pct": 83.93313211051776
   },
-  "next_hypothesis": "A different guard and norm representation is needed to remove the restricted schedule floor. See FALCON-ENERGY-20261214.md.",
+  "next_hypothesis": "No remaining costed alternative in these families. A new approach must reduce both the guard and norm work. See FALCON-ENERGY-20261214.md.",
   "blockers": [
     "Pinned compiler and Anvil available through research CI only.",
     "Official Falcon #495 hosted SIGKILL remains unresolved; finite regression and replayed gas witnesses are not an official equivalence verdict."
@@ -446,7 +482,12 @@
       "independent_revm_gas": 27985,
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49217946485/job/151412698822",
       "decision": "slower",
-      "official_acceptance": false
+      "official_acceptance": false,
+      "fresh_replay": {
+        "gas": 27985,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -491,7 +532,12 @@
       "independent_revm_gas": 27697,
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49217946485/job/151412698822",
       "decision": "slower",
-      "official_acceptance": false
+      "official_acceptance": false,
+      "fresh_replay": {
+        "gas": 27697,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -535,8 +581,13 @@
       "hypothesis": "Fold 64-bit columns once",
       "independent_revm_gas": 27263,
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49217946485/job/151412698822",
-      "decision": "retain",
-      "official_acceptance": false
+      "decision": "preserved prior control",
+      "official_acceptance": false,
+      "fresh_replay": {
+        "gas": 27263,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -581,7 +632,12 @@
       "independent_revm_gas": 27327,
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49217946485/job/151412698822",
       "decision": "slower",
-      "official_acceptance": false
+      "official_acceptance": false,
+      "fresh_replay": {
+        "gas": 27327,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -626,7 +682,12 @@
       "independent_revm_gas": 28727,
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49217946485/job/151412698822",
       "decision": "slower",
-      "official_acceptance": false
+      "official_acceptance": false,
+      "fresh_replay": {
+        "gas": 28727,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -673,7 +734,12 @@
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
       "independent_revm_gas": 27103,
-      "decision": "new research best at measurement"
+      "decision": "new research best at measurement",
+      "fresh_replay": {
+        "gas": 27103,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -720,7 +786,12 @@
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
       "independent_revm_gas": 28201,
-      "decision": "slower"
+      "decision": "slower",
+      "fresh_replay": {
+        "gas": 28201,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -767,7 +838,12 @@
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251078744/job/151521010311",
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
-      "decision": "new research best at measurement"
+      "decision": "new research best at measurement",
+      "fresh_replay": {
+        "gas": 23551,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -814,7 +890,12 @@
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251078744/job/151521010311",
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
-      "decision": "new research best at measurement"
+      "decision": "new research best at measurement",
+      "fresh_replay": {
+        "gas": 23071,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -861,7 +942,12 @@
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251078744/job/151521010311",
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
-      "decision": "slower"
+      "decision": "slower",
+      "fresh_replay": {
+        "gas": 24753,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -908,7 +994,12 @@
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251674901/job/151523037194",
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
-      "decision": "new research best at measurement"
+      "decision": "new research best at measurement",
+      "fresh_replay": {
+        "gas": 22545,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -955,7 +1046,12 @@
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49251674901/job/151523037194",
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
-      "decision": "slower"
+      "decision": "slower",
+      "fresh_replay": {
+        "gas": 22705,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -1002,7 +1098,12 @@
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49252381851/job/151525429050",
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
-      "decision": "new research best at measurement"
+      "decision": "new research best at measurement",
+      "fresh_replay": {
+        "gas": 21919,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -1049,7 +1150,12 @@
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49252381851/job/151525429050",
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
-      "decision": "slower"
+      "decision": "slower",
+      "fresh_replay": {
+        "gas": 22161,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     },
     {
       "byte_cap": 989,
@@ -1096,7 +1202,168 @@
       "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49252381851/job/151525429050",
       "official_acceptance": false,
       "bounds": "FALCON-ENERGY-20261214.md",
-      "decision": "slower"
+      "decision": "slower",
+      "fresh_replay": {
+        "gas": 22417,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 793,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 21919,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7335,
+          "stack": 11207
+        },
+        "execution_gas": 21919,
+        "instructions": 6897,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 21916
+      },
+      "public_cases": 20,
+      "reduction_pct": 36.756,
+      "runtime_sha256": "10bfd8167b0813551bcfb91e90c5364f82ca4d34234e107c6a24c11a6d73915d",
+      "sample_max_gas": 21919,
+      "shared_extended_cases": 37,
+      "source_sha256": "326c7e699f58e268b1b62754f16701846877aa2e2ca69c7edffd3105a8dcee0e",
+      "status": "measured",
+      "variant": "chain",
+      "witness_sha256": "7dacd0dc60654d8ad94400528c735936072115d932ca6b8e2aa24019a6bfb533",
+      "witnessed_gas": 21919,
+      "hypothesis": "Single running partial square sum",
+      "source": "falcon-80/chain.yul",
+      "source_commit": "116c6ae35265f321d93953d14e0a8150b52d2b81",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068",
+      "official_acceptance": false,
+      "bounds": "FALCON-ENERGY-20261214.md",
+      "decision": "tie with local_stream_energy, no improvement",
+      "fresh_replay": {
+        "gas": 21919,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 849,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 21535,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7335,
+          "stack": 10823
+        },
+        "execution_gas": 21535,
+        "instructions": 6769,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 21532
+      },
+      "public_cases": 20,
+      "reduction_pct": 37.864,
+      "runtime_sha256": "a735a793739effa8c5e6adc591d825b617901b54da4bccdd77f1e376f99fb045",
+      "sample_max_gas": 21535,
+      "shared_extended_cases": 37,
+      "source_sha256": "a21f3ad67a2f1812131e62a0b141c09c52f094e70e8479f6c09f4af225b7cb97",
+      "status": "measured",
+      "variant": "literal",
+      "witness_sha256": "49f7db652b39cd2788c41939583641139db6d0bfacc5c94d1d71a2a3b804aa2d",
+      "witnessed_gas": 21535,
+      "hypothesis": "Rematerialize extraction masks",
+      "source": "falcon-80/literal.yul",
+      "source_commit": "116c6ae35265f321d93953d14e0a8150b52d2b81",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068",
+      "official_acceptance": false,
+      "bounds": "FALCON-ENERGY-20261214.md",
+      "decision": "new research best at measurement",
+      "fresh_replay": {
+        "gas": 21535,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": true
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 850,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "independent_revm_gas": 21631,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 671,
+          "memory": 3,
+          "multiplication_modular": 2405,
+          "other": 2,
+          "other_arithmetic_logic": 7335,
+          "stack": 10919
+        },
+        "execution_gas": 21631,
+        "instructions": 6801,
+        "remaining_dynamic_gas": 3,
+        "scope": "single concrete input; not equivalence or general lower bound",
+        "static_gas": 21628
+      },
+      "public_cases": 20,
+      "reduction_pct": 37.587,
+      "runtime_sha256": "e6d9d168207b1709375f3b5bf0e158d17bc0dc2dd53fd548548bf53ef1666572",
+      "sample_max_gas": 21631,
+      "shared_extended_cases": 37,
+      "source_sha256": "e2b81021dd08ce43471714d7cfb4c08528f060c872391f7b66b0e989ac675f1a",
+      "status": "measured",
+      "variant": "literal_chain",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 21631,
+      "hypothesis": "Running sum and rematerialization together",
+      "source": "falcon-80/literal-chain.yul",
+      "source_commit": "116c6ae35265f321d93953d14e0a8150b52d2b81",
+      "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068",
+      "official_acceptance": false,
+      "bounds": "FALCON-ENERGY-20261214.md",
+      "decision": "slower",
+      "fresh_replay": {
+        "gas": 21631,
+        "ci": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068"
+      },
+      "current_selection": false
     }
   ],
   "history": [
@@ -1318,6 +1585,95 @@
           22417
         ]
       ]
+    },
+    {
+      "source_commit": "116c6ae35265f321d93953d14e0a8150b52d2b81",
+      "job": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49253174667/job/151528113068",
+      "rejected": [
+        "baseline_optimized",
+        "dot_optimized"
+      ],
+      "measurements": [
+        [
+          "wide_column_norm",
+          27263
+        ],
+        [
+          "merged_column",
+          27327
+        ],
+        [
+          "chunked_column",
+          28727
+        ],
+        [
+          "tree_energy",
+          27103
+        ],
+        [
+          "affine_energy",
+          28201
+        ],
+        [
+          "inline_energy",
+          23551
+        ],
+        [
+          "stream_energy",
+          23071
+        ],
+        [
+          "dual_dot",
+          24753
+        ],
+        [
+          "straight_dot",
+          22545
+        ],
+        [
+          "cyclic_dot",
+          22705
+        ],
+        [
+          "local_stream_energy",
+          21919
+        ],
+        [
+          "local_straight_dot",
+          22161
+        ],
+        [
+          "local_cyclic_dot",
+          22417
+        ],
+        [
+          "chain",
+          21919
+        ],
+        [
+          "literal",
+          21535
+        ],
+        [
+          "literal_chain",
+          21631
+        ]
+      ]
     }
-  ]
+  ],
+  "energy_tests": {
+    "guard_lanes": 1048576,
+    "signed_differences": 24577,
+    "mixed_blocks": 20000,
+    "decision_cases": 648,
+    "affine_full_norms": 512,
+    "dual_blocks": 20000,
+    "cyclic_blocks": 20000,
+    "wide_column_full_inputs": 2048,
+    "result": "passed locally, finite arithmetic only"
+  },
+  "solc_pin": "0.8.37+commit.f401782d",
+  "reference_pin": "4990e5ece1aba32062c71b1264b27c75ac70ccbf",
+  "reference_sha256": "ee5bf43e8be8b0cb35d748a9b9d5fe4d48fdf477afb30b81e9d52209a3d945ef",
+  "image_digest": "sha256:71dc4879cd4f5615ee540b8b24b3653e59b26a71decb982d15d7528c8ccdaf10"
 }
