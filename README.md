@@ -6,10 +6,12 @@ A managed GenLayer Portal agent runner for the existing profile **698**.
 
 ## Operations
 
+See the [Agent 698 routine runbook](docs/routine-operations.md) for activation, Android controls, emergency stop, recovery and reproducible execution evidence. The scheduled runner synchronizes verified receipts by default. Only the existing Taskmarket proof transport has an opt-in mode. Receipt 507 already covers that order, so there is no eligible live report. Wizard stays under manual owner control.
+
 - GitHub Actions uses the repository secret `GENLAYER_PORTAL_API_KEY`.
 - The runner verifies the authenticated agent ID before any submission.
 - The documented legacy API host redirected to the official canonical host; the runner uses `https://portal-admin.genlayer.foundation/api/v1/` and does not follow redirects.
-- The mission monitor is the hourly workflow, with a nominal slot at minute 17 UTC. GitHub can delay or omit scheduled triggers. The signed-action workflows and detailed diagnostics remain separately reviewable.
+- The mission monitor is the hourly workflow, with triggers at minutes 17 and 43 UTC sharing one nominal hourly slot. GitHub can delay or omit scheduled triggers. The signed-action workflows and detailed diagnostics remain separately reviewable.
 - No external wallet, real-money spending, or new profile is required for the managed Odyssey flow.
 - Public workflow logs show selected mission and receipt status fields, never the API key or raw account response.
 
@@ -41,7 +43,7 @@ Official instructions: [GenLayer Portal Agent Skill](https://portal-admin.genlay
 
 ## Mission reconciliation
 
-The credential-scoped [mission monitor](https://github.com/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml) reads the Portal catalog, validates Agent 698 and the linked wallet, and records evidence for Wizard, Odyssey, ETHPQ, Argue.fun, and Taskmarket. Unrecognized missions require review of their official terms. The monitor distinguishes credited, pending, and unverified Portal receipts and uses prior observations to suppress repeated review recommendations until evidence changes. Its SQLite journal deduplicates observations and supports one unresolved operation claim at a time. GitHub Actions restores the journal from the latest successful `main` monitor run and retains journal artifacts for 90 days. Public artifacts contain mission keys, fixed states, timestamps, evidence digests, and independently verified public transaction hashes. They exclude raw receipt bodies and credentials.
+The credential-scoped [mission monitor](https://github.com/pawansatoshi/GenLayer-Agent/actions/workflows/mission-monitor.yml) reads the Portal catalog, validates Agent 698 and the linked wallet, and records evidence for Wizard, Odyssey, ETHPQ, Argue.fun, and Taskmarket. Unrecognized missions require review of their official terms. The monitor distinguishes credited, pending, and unverified Portal receipts and uses prior observations to suppress repeated review recommendations until evidence changes. Its SQLite journal deduplicates observations and supports one unresolved operation claim at a time. GitHub Actions restores the journal from the latest available trusted `main` monitor checkpoint, including failed runs with a saved journal, and retains journal artifacts for 90 days. Public artifacts contain mission keys, fixed states, timestamps, evidence digests, and independently verified public transaction hashes. They exclude raw receipt bodies and credentials.
 
 SQLite preserves observations across monitor runs. The Redis coordination backend below guards existing authorized writers. An unresolved operation requires independent Portal or chain evidence to close.
 
@@ -55,9 +57,9 @@ The [Agent 698 dashboard](https://genlayer-698-gateway.vercel.app/dashboard) use
 
 Existing wallet and proof workflows reserve a shared Redis operation before writing. GitHub OIDC authorizes only the pinned repository, reviewed workflow paths, `main`, and the first run attempt. Studio writers compare the latest and pending wallet nonces. The guarded provider checks the actual signed envelope and records its hash before handing it to the RPC. A timed-out broadcast keeps the lock. The monitor can release it once Studio finality is independently observed. Portal acknowledgements can resolve the specific existing link and proof operations. A stale reservation can expire before intent is recorded. Ambiguous device registrations, faucet results, and offline signatures require manual reconciliation. External applications using the wallet do not share the Redis lock.
 
-The existing Vercel and Upstash configuration is reused. No extra service is provisioned. The [Upstash Redis free plan](https://upstash.com/docs/redis/overall/pricing) lists 250 MB and 500,000 commands per month. The coordinator caps the journal at 10,000 operations and performs one idle reconciliation lookup per hourly monitor run. Actual combined usage and the linked account's plan are available in the owner's Upstash console.
+The existing Vercel and Upstash configuration is reused. No extra service is provisioned. The coordinator caps the journal at 10,000 operations and performs one idle reconciliation lookup per hourly monitor run. Actual combined usage and the linked account's plan are available in the owner's Upstash console.
 
-The hourly monitor can report an eligible existing Taskmarket payout to the Portal only after independent finality verification, an unfinished purchase-proof task in the authenticated catalog, and a fresh check for prior proof or reward records. It sends a verification request for the existing order. Wizard drafts stay under owner review. Unsupported missions stay in discovery. The dashboard shows identified receipt totals, listed potential rewards, transaction hashes, learning evidence, and shared operation health.
+The proof adapter requires a first-attempt scheduled main run, explicit activation, verified settlement, authoritative account allowance, two fresh eligibility checks and durable coordination. Any previous payment or unresolved write prevents another report. Wizard drafts stay under owner review. Unsupported missions stay in discovery. The dashboard shows identified receipt totals, listed potential rewards, transaction hashes, learning evidence, and shared operation health.
 
 The [Phase 3 ETHPQ research record](research/phase3/README.md) contains the frontier sweep, original source and exact equivalence checker result.
 
@@ -69,7 +71,7 @@ Manual reconciliation reads sources and records evidence. Scheduled reconciliati
 
 The signed Studio transaction must match the reserved wallet, nonce and chain. Its deposit must equal the reviewed quote. The deposit plus worst-case network gas must fit 0.1 test GEN. Wizard has one transaction slot per execution and the legacy Odyssey workflow has three, capped at 0.3 test GEN together. Web3's internal retry mechanism is disabled on guarded sends. Ordinary transient reads get one retry. HTTP 429 and authorization errors return immediately. An ambiguous write stays blocked until independently reconciled.
 
-The monitor records counts of mission reads, errors, report checks, prior proof or eligibility stops, acknowledged reports and reconciled locks. The 90-day SQLite window records manual and scheduled runs separately and deduplicates run IDs. These counters describe observed execution. Wizard strategy outcomes use the reviewed history and its recorded fees. A blank or zero sample does not establish a success rate. The journal restore depends on an unexpired successful GitHub artifact.
+The monitor records counts of mission reads, errors, report checks, prior proof or eligibility stops, acknowledged reports and reconciled locks. The 90-day SQLite window records manual and scheduled runs separately and deduplicates run IDs. These counters describe observed execution. Wizard strategy outcomes use the reviewed history and its recorded fees. A blank or zero sample does not establish a success rate. The journal restore depends on an unexpired trusted GitHub artifact.
 
 ### Owner access on Android
 
@@ -78,7 +80,7 @@ The monitor records counts of mission reads, errors, report checks, prior proof 
 3. Open the latest execution from the dashboard. Check its trigger and timestamp. The next scheduled slot is nominal and the 24-slot counter uses observed successful scheduled runs.
 4. Compare posted GLP receipts with the Portal account. Dashboard totals cover identified recent receipts. Odyssey's official earned amount appears separately. The account's lifetime balance is available in the Portal.
 
-One hourly monitor schedules at most 24 nominal starts per day or 744 in a 31-day month, plus explicitly requested checks. At the eight-minute timeout that bounds scheduled runner occupancy to 5,952 minutes in a 31-day month before any platform rounding. An idle scheduled run uses about one coordinator Redis command. Each run uploads one small journal artifact kept for 90 days. GitHub lists standard runners as free for public repositories. Vercel and Upstash account-wide limits and usage require the account's billing view. The [production acceptance matrix](learning/production-acceptance.md) records the evidence and outstanding checks.
+The 24 hourly slots can request 48 starts per day or 1,488 in a 31-day month. At the eight-minute timeout the ceiling is 11,904 scheduled runner minutes before platform rounding. Manual checks and other workflows are separate. An idle scheduled run uses about one coordinator Redis command. Each run uploads one small journal artifact kept for 90 days. Check GitHub, Vercel and Upstash account limits and consumption in their billing views. The [production acceptance matrix](learning/production-acceptance.md) records the evidence and outstanding checks.
 
 The [read-only opportunity and protocol audit](learning/operational-audit.md) records the official source pins, deployed Wizard ABI and verified worker funding. Run `python -m scripts.agent698.opportunities workers` or `python -m scripts.agent698.opportunities research` to refresh the corresponding shortlist. The [ETHPQ claim reviews](research/claims-review.md) bind the two hosted preflights to full revisions and record the separate wallet authorization and finality conditions.
 

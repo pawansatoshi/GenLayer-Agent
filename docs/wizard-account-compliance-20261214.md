@@ -10,7 +10,7 @@ Official current instructions: https://portal-admin.genlayer.foundation/api/v1/a
 
 The existing scripts/wizard.py checks Portal eligibility and both in-flight states, deployment, nonce and review. Its December 13 authorization is date scoped; do not extend it mechanically or bypass it. The last stored observation in learning/wizard-history.json is 2026-12-13T09:16:41Z, zero remaining attempts, last attempt 39594 KEPT, bounty_won false, source run 49091105631. It is not live eligibility.
 
-A future scheduled gameplay implementation must:
+The [routine runbook](routine-operations.md) supersedes this historical checklist. Wizard moves remain owner-controlled. The original constraints follow.
 - Resume Agent 698 only. Obtain authoritative account-level remaining attempts and reward status immediately before each move; never use a local daily quota as authority. If the API does not establish account scope or is unavailable, stop.
 - Respect the Portal's reset and shared budget, including other clients; serialize locally, never assume a local lock covers external clients. Do not use other profiles to gain attempts.
 - Stop on won/closed bounty, exhausted budget, unknown status, authorization error, rate limit, in-flight Wizard/Odyssey move, uncertain finality, or unexpected deployment; reconcile before any new move.
@@ -20,8 +20,8 @@ A future scheduled gameplay implementation must:
 
 ## Argue.fun reward reconciliation
 
-Record 150 GLP as support-confirmed, awaiting authenticated receipt verification. Do not add it to the verified ledger until an existing matching Portal receipt or credited record is retrieved and deduplicated by receipt ID and mission. Never submit the proof again solely because the dashboard is stale. The earlier 900 GLP snapshot plus 150 is a conditional 1050, not a confirmed current balance. Use the existing mission monitor and owner dashboard to reconcile. Preserve all existing ETHPQ research and monitoring.
+The [authenticated task check](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49187804334/job/151315551626) verified 150 GLP on the existing proof. The [newer account audit](https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49202075606/job/151361754304) omitted it from the recent receipt window. Preserve the historical verification by proof identity. Do not resubmit, count it twice or infer a current lifetime balance from snapshots.
 
-## Scope of this change
+## Scope of the original note
 
-Documentation and acceptance criteria only. No runtime changes, credential use, submissions, signing, spending, deployment, or live enablement.
+This checklist recorded the original review constraints. See the [routine runbook](routine-operations.md) for current implementation and deployment gates.
