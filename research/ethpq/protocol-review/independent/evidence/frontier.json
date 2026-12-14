@@ -1,0 +1,44 @@
+{
+  "chain": 61999,
+  "ledger": "0xb8b9102Db3777C43113046E4470e33e5fa358A53",
+  "protocol": "e204198e7189fc48569d4cdd5b3ca55501d00057",
+  "targets": [
+    {
+      "cutoff": 10140,
+      "max_bytes": 2048,
+      "observed_at": "2026-12-14T03:28:12.778277+00:00",
+      "record": {
+        "baseline_value": 161193,
+        "best_metric": 11740,
+        "best_record": "pr-244-658784fda6f2-9cd7711bc5b2",
+        "checker": "evm-equivalence-v1",
+        "direction": "minimize",
+        "hard_bound": 3000,
+        "id": "leanpcs-gf128-mulfield-coset8-evm",
+        "improvements_count": 6,
+        "metric": "exec_gas",
+        "min_step_delta": 1600,
+        "reference_hash": "3f4bcac282d3e15c1923d9ebf4ff39a1c634d3b379bebbcfbfd06653b8b5da53"
+      }
+    },
+    {
+      "cutoff": 69404,
+      "max_bytes": 989,
+      "observed_at": "2026-12-14T03:28:13.770499+00:00",
+      "record": {
+        "baseline_value": 301812,
+        "best_metric": 72404,
+        "best_record": "pr-219-3d2781a20643-8c345de32925",
+        "checker": "evm-equivalence-v1",
+        "direction": "minimize",
+        "hard_bound": 4000,
+        "id": "ethfalcon-normalize512-evm",
+        "improvements_count": 7,
+        "metric": "exec_gas",
+        "min_step_delta": 3000,
+        "reference_hash": "99c5dfc041b2722d803f5b09a537da8b41e31314556b12ce9bc8b03cded1593c"
+      }
+    }
+  ],
+  "view": "latest-final"
+}

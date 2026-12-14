@@ -1,0 +1,78 @@
+{
+  "anvil": "anvil Version: 1.7.1",
+  "engines": [
+    "symbolic_evm.run_concrete",
+    "Anvil/revm"
+  ],
+  "ethfalcon-normalize512-evm": {
+    "batches": {
+      "eser07": {
+        "cases": 10,
+        "input_oracle_sha256": "ef77afd803a62a585609281178c51b9bf455d83f8ffb8513be01b7bfde09f5d5",
+        "results": {
+          "false": 3,
+          "revert": 2,
+          "true": 5
+        }
+      },
+      "extended": {
+        "cases": 27,
+        "input_oracle_sha256": "a00bc0b03cec0dae1ddb8c799daf3f38557bd8b95bf2eb7b886f130c8f0fbb9f",
+        "results": {
+          "false": 8,
+          "revert": 4,
+          "true": 15
+        }
+      }
+    },
+    "bytes": [
+      989,
+      893
+    ],
+    "prior_oracles_matched": 143,
+    "runtime_sha256": [
+      "ee5bf43e8be8b0cb35d748a9b9d5fe4d48fdf477afb30b81e9d52209a3d945ef",
+      "b7a4c50d224a30eeef5d3a55336e3acb2f65efca65f0594fcdacaa96bb3090d0"
+    ]
+  },
+  "leanpcs-gf128-mulfield-coset8-evm": {
+    "batches": {
+      "extended": {
+        "cases": 47,
+        "input_oracle_sha256": "60ce0c7beae042a610d9aabf9ae35b24194900ff1099d8432cad32248959ba83",
+        "results": {
+          "false": 1,
+          "revert": 14,
+          "true": 32
+        }
+      }
+    },
+    "bytes": [
+      688,
+      743
+    ],
+    "prior_oracles_matched": 161,
+    "runtime_sha256": [
+      "57ab60769d92b10ccec9b1f154a64f8f4799da32e6e6489809b58109e5d52a86",
+      "27d86d57cefc9de19a9c8b517d11e463ae965113eb023dd832be2e65e7210128"
+    ]
+  },
+  "official_acceptance": false,
+  "roles": [
+    "reference",
+    "candidate"
+  ],
+  "scalar": {
+    "differences": 24577,
+    "magnitudes": 12289,
+    "range_flags": 65536,
+    "scalar_basis_pairs": 16384,
+    "windows": {
+      "diagonals": 16,
+      "max_lower_fraction_scaled_by_2pow32_floor": 75497472,
+      "max_prefix": 1207959552,
+      "max_total": 38654705664
+    }
+  },
+  "scope": "finite regression and scalar bounds only"
+}

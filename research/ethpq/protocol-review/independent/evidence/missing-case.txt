@@ -1,0 +1,10 @@
+test_canonical_range_outcomes (__main__.ReferenceBoundaryTest.test_canonical_range_outcomes) ... ok
+test_inclusive_norm_boundary (__main__.ReferenceBoundaryTest.test_inclusive_norm_boundary) ... ok
+test_canonical_range_outcomes (__main__.CandidateBoundaryTest.test_canonical_range_outcomes) ... ok
+test_inclusive_norm_boundary (__main__.CandidateBoundaryTest.test_inclusive_norm_boundary) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 1.786s
+
+OK
+Shared concrete coverage changed
