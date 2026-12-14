@@ -1,0 +1,407 @@
+{
+  "date": "2026-12-14",
+  "mission_ref": "803000dff668ff26038a2e03747bb29a07ce9884",
+  "tested_commit": "342a31a17d292d3c3a215952df1959c4b766b011",
+  "pr": "https://github.com/pawansatoshi/GenLayer-Agent/pull/28",
+  "completed_benchmark": "https://github.com/pawansatoshi/GenLayer-Agent/actions/runs/49213620419/job/151398867130",
+  "workflow_conclusion": "failure: historical optimized variants rejected for forbidden opcode; no weakening or bypass; both new unoptimized candidates measured",
+  "selected_candidate": {
+    "variant": "complement_guard",
+    "source": "research/ethpq/protocol-review/falcon-80/complement-guard.yul",
+    "source_commit": "21a38c9a201a3e39bfcef560f18d51c0dfd167dc",
+    "gas": 31234,
+    "bytes": 772,
+    "runtime_sha256": "a532f03570cd0274d7f510bb68d7fd2c60eb9d9e18ef51f6b4ef8c1c9ef21cd6",
+    "previous_best_gas": 33922,
+    "gas_saved": 2688,
+    "baseline_gas": 34658,
+    "original_gas": 47650,
+    "reduction_baseline_pct": 9.879392925154365,
+    "reduction_original_pct": 34.45120671563484
+  },
+  "scalar_tests": {
+    "reproduction": "node research/ethpq/protocol-review/falcon-80/complement-identities.mjs",
+    "magnitude_cases": 246624,
+    "guard_cases": 1098576,
+    "result": "passed",
+    "independent_python_model_cases": 2048,
+    "python_model_status": "passed; local arithmetic model only, source not separately archived"
+  },
+  "experiments": [
+    {
+      "name": "complement magnitude",
+      "hypothesis": "Conditional complement then subtract the lane-local constant 32767-q; canonical magnitudes are exact with no interlane borrow.",
+      "decision": "measured improvement; retained"
+    },
+    {
+      "name": "complement guard",
+      "hypothesis": "Guard is only used as a zero/nonzero predicate: if any lane high bit is present the input is already invalid, otherwise addition cannot carry across lanes.",
+      "decision": "measured best; retained as separate research-only source; no formal equivalence verdict"
+    },
+    {
+      "name": "uniform stride direct-square enumeration",
+      "hypothesis": "Repack 13-bit magnitudes at uniform strides 13 through 20 with exact nonnegative cross-term exclusion and no lower carry.",
+      "minimum_groups_by_stride": {
+        "13": 7,
+        "14": 6,
+        "15": 6,
+        "16": 6,
+        "17": 6,
+        "18": 6,
+        "19": 6,
+        "20": 8
+      },
+      "decision": "rejected: no reduction below six groups in this model, before repacking cost; no EVM runtime or gas claim"
+    }
+  ],
+  "targets": {
+    "competitor_gas": 17300,
+    "competitor_met": false,
+    "stretch_gas": 6931,
+    "stretch_met": false,
+    "remaining_to_stretch": 24303
+  },
+  "next_hypothesis": "A genuinely different norm reduction architecture is required. On the selected candidate, arithmetic and other costs excluding all stack and control flow still total 11723 gas on the profiled input; this is a cost decomposition, not a general lower bound. Do not repeat small layout variants solely to meet deadline.",
+  "blockers": [
+    "Local shell has no pinned solc, Anvil or Docker and cannot resolve github.com; actual EVM measurements used existing research CI.",
+    "Official Falcon #495 hosted SIGKILL remains unresolved; finite regression and replayed gas witnesses are not an official equivalence verdict.",
+    "Neither performance target reached; no official submission, claims, payments, wallet actions or checker modifications."
+  ],
+  "official_acceptance": false,
+  "rows": [
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 893,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 4703,
+          "memory": 3,
+          "multiplication_modular": 2560,
+          "other": 2,
+          "other_arithmetic_logic": 10782,
+          "stack": 16312
+        },
+        "instructions": 10696,
+        "execution_gas": 34658
+      },
+      "public_cases": 20,
+      "reduction_pct": 0,
+      "runtime_sha256": "b7a4c50d224a30eeef5d3a55336e3acb2f65efca65f0594fcdacaa96bb3090d0",
+      "sample_max_gas": 34658,
+      "shared_extended_cases": 37,
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "baseline_unoptimized",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 34658
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 903,
+      "compiler": {
+        "language": "Yul",
+        "optimize": true,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "official_acceptance": false,
+      "reason": "RatchetError: Forbidden opcode SELFDESTRUCT (0xff) at pc 808",
+      "runtime_sha256": "4624a079c32bc434ec506e8b35a84a2a92f0e3a7ce057a4fa96eea3727d1c2e6",
+      "stage": "variant_complete",
+      "status": "rejected",
+      "variant": "baseline_optimized",
+      "witnessed_gas": null
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 719,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 7007,
+          "memory": 3,
+          "multiplication_modular": 1120,
+          "other": 2,
+          "other_arithmetic_logic": 13086,
+          "stack": 20312
+        },
+        "instructions": 13000,
+        "execution_gas": 41826
+      },
+      "public_cases": 20,
+      "reduction_pct": -20.682,
+      "runtime_sha256": "713cf666f504776db0b4c5f162dec065ba7bdebe966231dce12bb5c2ba731e26",
+      "sample_max_gas": 41826,
+      "shared_extended_cases": 37,
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "dot_unoptimized",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 41826
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": false,
+      "bytes": 1063,
+      "compiler": {
+        "language": "Yul",
+        "optimize": true,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "official_acceptance": false,
+      "reason": "RatchetError: Forbidden opcode SELFDESTRUCT (0xff) at pc 968",
+      "runtime_sha256": "e05f3c28e9984558e8b70d14c3651754c21a7f03468155df3c6e95ffabaa8341",
+      "stage": "variant_complete",
+      "status": "rejected",
+      "variant": "dot_optimized",
+      "witnessed_gas": null
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 827,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 4703,
+          "memory": 3,
+          "multiplication_modular": 2560,
+          "other": 2,
+          "other_arithmetic_logic": 10974,
+          "stack": 16504
+        },
+        "instructions": 10824,
+        "execution_gas": 35042
+      },
+      "public_cases": 20,
+      "reduction_pct": -1.108,
+      "runtime_sha256": "c3d33aef3812bbcb3ffb823a157e40b184bc62a5667d72c696ccc6bc4ae961c7",
+      "sample_max_gas": 35042,
+      "shared_extended_cases": 37,
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "paired_layout",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 35042
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 851,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 4703,
+          "memory": 3,
+          "multiplication_modular": 2560,
+          "other": 2,
+          "other_arithmetic_logic": 10974,
+          "stack": 16504
+        },
+        "instructions": 10824,
+        "execution_gas": 35042
+      },
+      "public_cases": 20,
+      "reduction_pct": -1.108,
+      "runtime_sha256": "99599a8d848d44b0a1464461664eee7faf1de32ccda5531d93a7e33102650d93",
+      "sample_max_gas": 35042,
+      "shared_extended_cases": 37,
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "paired_layout2",
+      "witness_sha256": "368418a197ef5111de2ac88546b6cc767f75b11d8ae56ff4ef51251cd7be3939",
+      "witnessed_gas": 35042
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 955,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 4127,
+          "memory": 3,
+          "multiplication_modular": 2560,
+          "other": 2,
+          "other_arithmetic_logic": 10302,
+          "stack": 16920
+        },
+        "instructions": 10600,
+        "execution_gas": 34210
+      },
+      "public_cases": 20,
+      "reduction_pct": 1.293,
+      "runtime_sha256": "ebb20712e0a2e65454ec65bfd798ff82fac3c7a835372dcf97215a28ae200238",
+      "sample_max_gas": 34210,
+      "shared_extended_cases": 37,
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "fused_pair",
+      "witness_sha256": "e2bd9bcacb1c46d43fb75850b94cd86b83c3ee31622d87009360be1550592e88",
+      "witnessed_gas": 34210
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 815,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 4127,
+          "memory": 3,
+          "multiplication_modular": 2560,
+          "other": 2,
+          "other_arithmetic_logic": 10302,
+          "stack": 16632
+        },
+        "instructions": 10536,
+        "execution_gas": 33922
+      },
+      "public_cases": 20,
+      "reduction_pct": 2.124,
+      "runtime_sha256": "b7a4accdca8c133aed415ba7cbff658b992380e50a02b862ebfae71b05d3df11",
+      "sample_max_gas": 33922,
+      "shared_extended_cases": 37,
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "fused_geometry",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 33922
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 809,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 4127,
+          "memory": 3,
+          "multiplication_modular": 2560,
+          "other": 2,
+          "other_arithmetic_logic": 9726,
+          "stack": 16248
+        },
+        "instructions": 10216,
+        "execution_gas": 32962
+      },
+      "public_cases": 20,
+      "reduction_pct": 4.894,
+      "runtime_sha256": "35b02101d27cf250a5574777059b64c51ce2ca32137b326c5a940940ccf85075",
+      "sample_max_gas": 32962,
+      "shared_extended_cases": 37,
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "complement_magnitude",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 32962
+    },
+    {
+      "byte_cap": 989,
+      "byte_cap_met": true,
+      "bytes": 772,
+      "compiler": {
+        "language": "Yul",
+        "optimize": false,
+        "optimize_runs": 200,
+        "via_ir": false
+      },
+      "goal_met": false,
+      "official_acceptance": false,
+      "previous_concrete_cases": 143,
+      "profile": {
+        "categories": {
+          "calldata": 293,
+          "control": 4127,
+          "memory": 3,
+          "multiplication_modular": 2560,
+          "other": 2,
+          "other_arithmetic_logic": 8862,
+          "stack": 15384
+        },
+        "instructions": 9640,
+        "execution_gas": 31234
+      },
+      "public_cases": 20,
+      "reduction_pct": 9.879,
+      "runtime_sha256": "a532f03570cd0274d7f510bb68d7fd2c60eb9d9e18ef51f6b4ef8c1c9ef21cd6",
+      "sample_max_gas": 31234,
+      "shared_extended_cases": 37,
+      "stage": "variant_complete",
+      "status": "measured",
+      "variant": "complement_guard",
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "witnessed_gas": 31234
+    }
+  ]
+}
