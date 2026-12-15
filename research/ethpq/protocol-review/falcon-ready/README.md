@@ -6,11 +6,11 @@
 |---|---:|---:|---|
 | 0 | 70,441 | 931 | Passed, 1,037 above cutoff |
 | subx | 68,137 | 937 | Local memory stop, 142 s |
-| sub | 67,561 | 931 | Full proof untested |
+| sub | 67,561 | 931 | Local memory stop, 146 s |
 | isox | 68,713 | 943 | Local memory stop, 146 s |
-| iso | 68,137 | 937 | Full proof untested |
+| iso | 68,137 | 937 | Local memory stop, 137 s |
 | sp0x | 64,125 | 879 | Local memory stop, 148 s |
-| sp0 | 63,261 | 870 | Full proof untested |
+| sp0 | 63,261 | 870 | Local memory stop, 169 s |
 
 All seven passed pinned recompilation, 20 public cases, 37 extended cases, 143 prior cases and independent worst-gas replay. See ledger.json for source, runtime and witness SHA-256, plus the control proof with calldata replaced by digests. Measurements are local. No new hosted CI results or approvals. Memory stops reflect a local observer sending TERM on a sample over 6 GiB RSS. They do not diagnose the [earlier hosted SIGKILL](https://github.com/MuncleUscles/pq-ratchets/actions/runs/49345183375/job/151850953157).
 

@@ -45,7 +45,7 @@
         37,
         143
       ],
-      "local_equivalence": "not run"
+      "local_equivalence": "local safety stop at 146 seconds 7647880 KiB"
     },
     {
       "file": "isox.json",
@@ -75,7 +75,7 @@
         37,
         143
       ],
-      "local_equivalence": "not run"
+      "local_equivalence": "local safety stop at 137 seconds 7649548 KiB"
     },
     {
       "file": "sp0x.json",
@@ -105,7 +105,7 @@
         37,
         143
       ],
-      "local_equivalence": "not run"
+      "local_equivalence": "local safety stop at 169 seconds 6399632 KiB"
     }
   ],
   "control_proof": {
