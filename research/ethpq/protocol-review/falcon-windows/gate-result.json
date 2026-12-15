@@ -1,0 +1,18 @@
+{
+    "failed": [],
+    "measurements": {
+        "file": "pass1.json",
+        "source_sha256": "d419358813cb21c3ee115dbb0a2cba61421376faf4f448ae413f3abd14c8fb4e",
+        "runtime_sha256": "ee0cf0891935796408dd89095beb34f8c04fdf62051da6a703c3fb1f454a0898",
+        "size": 979,
+        "gas": 69381,
+        "replay": 69381,
+        "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+        "cases": [
+            20,
+            37,
+            143
+        ]
+    },
+    "cutoff": 69404
+}
