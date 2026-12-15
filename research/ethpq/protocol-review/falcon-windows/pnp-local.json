@@ -1,0 +1,102 @@
+{
+  "record": "valid",
+  "evidence": "ratchet",
+  "ratchet": "ethfalcon-normalize512-evm",
+  "checker": "evm-equivalence-v1",
+  "artifact": {
+    "path": "research/artifacts/agent698-falcon-window-69381.json",
+    "bytes": 4503,
+    "sha256": "d09811b4210e8aea3b2275314acb602d58e07d64296131e2a374c2acf33375e3"
+  },
+  "shape": {
+    "target": "ethfalcon-normalize512-evm",
+    "bytecode_bytes": 979,
+    "source_chars": 2304,
+    "compiler": "Yul",
+    "max_codesize": 989
+  },
+  "frontier": {
+    "metric": "exec_gas",
+    "direction": "minimize",
+    "best": 72404,
+    "min_step_delta": 3000,
+    "hard_bound": 4000,
+    "required": 69404
+  },
+  "production_verified": false,
+  "source": {
+    "require_source": true,
+    "solc": "0.8.37+commit.f401782d",
+    "command": "solc --strict-assembly --evm-version prague --bin",
+    "upstream": {
+      "repository": "ZKNoxHQ/ETHFALCON",
+      "commit": "5d60fa17f98fc1ca5f1791d9145c5d81a18b6152",
+      "path": "src/ZKNOX_falcon_core.sol",
+      "function": "falcon_normalize (+ falcon_checkCompactRange, _ZKNOX_NTT_Expand)",
+      "license": "MIT",
+      "enforce_spdx": true
+    },
+    "rebuild": "matches",
+    "contract": "Scalar"
+  },
+  "localChecker": "passed",
+  "verification": "local-dev-unverified",
+  "metric_value": 69381,
+  "beats_frontier": true,
+  "artifact_hash": "d09811b4210e8aea3b2275314acb602d58e07d64296131e2a374c2acf33375e3",
+  "report": {
+    "ackermann_axioms": 0,
+    "anvil": "anvil Version: 1.7.1",
+    "candidate_paths": 3,
+    "candidate_worst_case": {
+      "gas": 69381,
+      "revm_gas": 69381,
+      "successful_paths": 1,
+      "unreachable_skipped": 0,
+      "witness_sha256": "41158444c99bf41f5c1973480f6203f2be6d0ad9f564879b74ef7e2166ad13d1"
+    },
+    "candidate_worst_gas": 69381,
+    "concrete_hashes": 0,
+    "exploration_ms": 13547,
+    "pairs": {
+      "bv": 7,
+      "int": 1,
+      "refined": 0,
+      "skipped": 10
+    },
+    "reference_paths": 6,
+    "reference_worst_case": {
+      "gas": 301812,
+      "revm_gas": 301812,
+      "successful_paths": 1,
+      "unreachable_skipped": 0,
+      "witness_sha256": "eccb1d3718b8583960e554cde1cc2ac40fd6a00c6dfdaaa0d3c95381fecdaa97"
+    },
+    "reference_worst_gas": 301812,
+    "source": {
+      "cli": [
+        "solc",
+        "--strict-assembly",
+        "--evm-version",
+        "prague",
+        "--bin"
+      ],
+      "language": "Yul",
+      "solc": "0.8.37+commit.f401782d",
+      "source_sha256": "d419358813cb21c3ee115dbb0a2cba61421376faf4f448ae413f3abd14c8fb4e",
+      "spdx": "MIT"
+    },
+    "symbolic_hashes": 0,
+    "worst_case_ms": 2890,
+    "z3_ms": 38521
+  },
+  "tools": {
+    "z3-solver": "5.5.0.0"
+  },
+  "assessment": "Local-dev diagnostic outside the pinned isolated image: equivalence held and the metric was measured on these local files. It is not production evidence; the worker re-runs the pinned checker on the exact signed PR.",
+  "next": "exec_gas 69381 beats the frontier 72404 by at least 3000. Open the PR against research and run \"pnp preflight PR_NUMBER --wait\" for the pinned isolated evm-equivalence-v1 checker (zero wallet signature or Studio gas) before signing.",
+  "warnings": [
+    "attribution.agent.model is missing (optional informational metadata; pass --model <id> at init or add attribution.agent.model \u2014 non-fatal, never affects review or credit)."
+  ],
+  "submission_sha256": "73a94a582fb55768f25a66c909e0fc2b602806bdaad98e53980f8a307a91881e"
+}

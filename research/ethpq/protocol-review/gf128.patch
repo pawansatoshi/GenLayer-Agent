@@ -1,0 +1,375 @@
+diff --git a/ratchet/evm_miter.py b/ratchet/evm_miter.py
+index 911fee8408668a78a5bacefd5f51f7ff9c563ea6..b2be0235ed681556c084cee95644e6fccac4fb50 100644
+--- a/ratchet/evm_miter.py
++++ b/ratchet/evm_miter.py
+@@ -605,6 +605,11 @@ def prove_equivalent(ref_code, cand_code, anvil=None, limits=None, *, target_id=
+     axioms = shared.axioms()
+     pairs = {'bv': 0, 'int': 0, 'skipped': 0, 'refined': 0}
+     pending = []
++    bilinear = False
++    if (target_id == 'leanpcs-gf128-mulfield-coset8-evm' and not shared.sym_hashes
++            and sum(o.ok for o in ref) == sum(o.ok for o in cand) == 1):
++        from ratchet.partition_gf128 import prove_bilinear
++        bilinear = prove_bilinear(ref_code, cand_code, limits)
+     if target_id == 'mldsa-unpackz256-packed-evm':
+         from ratchet.partition_unpackz import prove_partitioned_outputs
+     else:
+@@ -615,6 +620,9 @@ def prove_equivalent(ref_code, cand_code, anvil=None, limits=None, *, target_id=
+             if mm is None:
+                 pairs['skipped'] += 1
+                 continue
++            if bilinear and r.ok and c.ok:
++                pairs['bilinear'] = 1
++                continue
+             if (prove_partitioned_outputs is not None and r.ok and c.ok
+                     and prove_partitioned_outputs(r, c)):
+                 pairs['bv'] += 1
+diff --git a/ratchet/partition_gf128.py b/ratchet/partition_gf128.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..3303a701aa6676cdca76d059583e807ee37f2c01
+--- /dev/null
++++ b/ratchet/partition_gf128.py
+@@ -0,0 +1,257 @@
++"""Sufficient rule for two parallel polynomial products.
++
++A homogeneous form on A (64 bits), B (128 bits), or A x B is completely
++determined by its evaluation on pairs of basis vectors. A Python int holds
++all 8192 evaluations of ONE output bit. Never infer linearity by sampling.
++"""
++from collections import Counter
++from dataclasses import dataclass
++
++import z3
++
++from . import evm_disasm as dis, symbolic_evm as S
++from .common import RatchetError
++
++# This is a bounded second proof, never the gas execution. A false negative
++# (unsupported shape, budget, failed side condition) leaves the miter intact.
++MAX_CALLS = 24
++MAX_OUTCOMES = 8
++MAX_BLOCK = 768
++MAX_FRAME = 48
++
++U64 = (1 << 64) - 1
++LANES = U64 | (U64 << 128)
++PARITY = sum(1 << i for i in range(0, 256, 4))
++RETURN = object()  # Never a numeric value or polynomial input.
++
++
++class Unsupported(ValueError):
++    pass
++
++
++def need(ok, message):
++    if not ok:
++        raise Unsupported(message)
++
++
++@dataclass(frozen=True)
++class Form:
++    kind: str
++    bits: dict
++    projected_only: bool = False
++
++    def exact(self):
++        need(not self.projected_only, "unprojected integer carry")
++        return self
++
++    def shift(self, n):
++        return Form(self.kind, {k+n: v for k, v in self.exact().bits.items()
++                                if 0 <= k+n < 256})
++
++    def mask(self, m):
++        need(type(m) is int, "mask must be literal")
++        need(not self.projected_only or not m & ~PARITY, "unsafe projection")
++        return Form(self.kind, {k: v for k, v in self.bits.items() if m >> k & 1})
++
++    def sign_mask(self):
++        # SAR(255,x) repeats one sign bit. No other arithmetic shifts allowed.
++        sign = self.exact().bits.get(255, 0)
++        return Form(self.kind, {i: sign for i in range(256)} if sign else {})
++
++    def bit_and(self, other):
++        need({self.kind, other.kind} == {"a", "b"}, "AND mixes degrees")
++        a, b = self.exact().bits, other.exact().bits
++        return Form("ab", {i: v for i in a.keys() & b.keys() if (v := a[i] & b[i])})
++
++    def combine(self, other, is_or):
++        need(self.kind == other.kind, "mixed degrees")
++        a, b = self.exact().bits, other.exact().bits
++        need(not is_or or a.keys().isdisjoint(b), "overlapping OR")
++        return Form(self.kind, {k: v for k in a.keys() | b.keys()
++                                if (v := a.get(k, 0) ^ b.get(k, 0))})
++
++    def product(self, other):
++        need({self.kind, other.kind} == {"a", "b"}, "non-bilinear product")
++        a, b = self.exact().bits, other.exact().bits
++        # Bound the INTEGER digit by the number of contributing bit pairs,
++        # before cancelling anything over GF(2). Terms above bit 255 vanish.
++        count = Counter(i+j for i in a for j in b if i+j < 256)
++        peak = max(count.values(), default=0)
++        need(peak <= 1 or (peak < 16 and all(k % 4 == 0 for k in count)),
++             "unproved carry bound")
++        bits = {}
++        for i, x in a.items():
++            for j, y in b.items():
++                if i+j < 256:
++                    bits[i+j] = bits.get(i+j, 0) ^ (x & y)
++        return Form("ab", {k: v for k, v in bits.items() if v}, peak > 1), peak
++
++
++def basis():
++    # Evaluation (i,j) occupies bit 128*i+j. B's two limbs start at 64,192.
++    a = Form("a", {i: ((1 << 128)-1) << (128*i) for i in range(64)})
++    col = sum(1 << (128*i) for i in range(64))
++    b = Form("b", {64 + j % 64 + 128*(j//64): col << j for j in range(128)})
++    expected = {}
++    for i in range(64):
++        for j in range(128):
++            k = i + j % 64 + 128*(j//64)
++            expected[k] = expected.get(k, 0) | (1 << (128*i+j))
++    return a, b, Form("ab", expected)
++
++
++def evaluate(ins):
++    """Check a complete block on an isolated [return, B, a] frame."""
++    a, b, expected = basis()
++    st = [RETURN, b, a]
++    peak = len(st)
++    need(ins and ins[0][1] == 0x5b and ins[-1][1] == 0x56, "block boundary")
++    for _, op, imm in ins[1:-1]:
++        if 0x5f <= op <= 0x7f:
++            st.append(imm)
++        elif 0x80 <= op <= 0x8f:
++            n = op - 0x7f
++            need(len(st) >= n, "read below frame")
++            st.append(st[-n])
++        elif 0x90 <= op <= 0x9f:
++            n = op - 0x8f
++            need(len(st) > n, "swap below frame")
++            st[-1], st[-1-n] = st[-1-n], st[-1]
++        elif op == 0x50:
++            need(st, "pop below frame")
++            st.pop()
++        else:
++            need(op in (2, 0x16, 0x17, 0x18, 0x1b, 0x1c, 0x1d), "unsupported instruction")
++            need(len(st) >= 2, "operation below frame")
++            x, y = st.pop(), st.pop()
++            need(x is not RETURN and y is not RETURN, "return address used as data")
++            if op in (0x1b, 0x1c):
++                need(type(x) is int and isinstance(y, Form), "unsupported shift")
++                v = y.shift(x if op == 0x1b else -x)
++            elif op == 0x1d:
++                need(type(x) is int and x == 255 and isinstance(y, Form), "unsupported SAR")
++                v = y.sign_mask()
++            elif op == 0x16 and isinstance(x, Form) and isinstance(y, Form):
++                v = x.bit_and(y)
++            elif op == 0x18 and type(y) is int and y == 0 and isinstance(x, Form):
++                v = x.exact()
++            elif op == 0x16:
++                if type(y) is int:
++                    x, y = y, x
++                need(isinstance(y, Form), "unsupported AND")
++                v = y.mask(x)
++            else:
++                need(isinstance(x, Form) and isinstance(y, Form), "unsupported operand")
++                if op == 2:
++                    v, _ = x.product(y)
++                else:
++                    v = x.combine(y, op == 0x17)
++            st.append(v)
++        need(len(st) <= MAX_FRAME, "abstract frame limit")
++        peak = max(peak, len(st))
++    need(len(st) == 2 and st[-1] is RETURN, "wrong continuation or return stack")
++    need(st[0] == expected, "incorrect bilinear map")
++    return peak
++
++
++def certify(code):
++    # Only the final straight-line block is eligible. Unsupported shapes fail.
++    ins, dests = dis.disassemble(code)
++    need(dests, "missing kernel")
++    entry = max(dests)
++    block = [row for row in ins if row[0] >= entry]
++    need(len(block) <= MAX_BLOCK, "kernel instruction budget")
++    return entry, block, evaluate(block)
++
++
++def refute(formulas):
++    solver = z3.SolverFor("QF_BV")
++    solver.set(timeout=6000, rlimit=10000000)
++    solver.add(*formulas)
++    need(solver.check() == z3.unsat, "unproved side condition")
++
++
++def convolution(a, b):
++    # a_i times b shifted by i. No bit can reach degree 127.
++    y = z3.ZeroExt(64, b)
++    terms = [z3.SignExt(127, z3.Extract(i, i, a)) & (y << i) for i in range(64)]
++    while len(terms) > 1:
++        terms = [x ^ y for x, y in zip(terms[::2], terms[1::2])]
++    return terms[0]
++
++
++def summary(a, b):
++    x = z3.Extract(63, 0, S.bv(a))
++    return z3.Concat(*[convolution(x, z3.Extract(i+63, i, S.bv(b))) for i in (192, 64)])
++
++
++def stack_height(prefix, peak):
++    need(0 <= prefix and prefix+peak <= S.MAX_STACK, "possible stack fault")
++    return prefix+peak
++
++
++def formula_coverage(outcomes):
++    return z3.Or(*[z3.And(*o.path) for o in outcomes])
++
++
++def _replay(ref_code, code, limits):
++    """Run the same byte strings on fresh shared calldata with an exact summary.
++
++    On each jump to the certified entry, the isolated frame proof guarantees
++    no effects on prefix, memory, calldata, control or path predicates except
++    popping the input triple, pushing one product and jumping back. Fallthrough
++    into the block, if any, is executed normally. No summary feeds gas scoring.
++    """
++    from .evm_miter import mismatch
++
++    entry, block, peak = certify(code)
++    shared = S.Shared(S.Calldata())
++    extra_gas = sum(S.STATIC_GAS[op] for _, op, _ in block)
++
++    class Composed(S.Machine):
++        calls = 0
++
++        def jump(self, st, dest):
++            dest = super().jump(st, dest)
++            if dest != entry:
++                return dest
++            self.calls += 1
++            need(self.calls <= MAX_CALLS and len(st.stack) >= 3, "call limit or frame")
++            ret, b, a = st.stack[-3:]
++            need(type(ret) is int and ret in self.jumpdests and ret < entry, "continuation")
++            stack_height(len(st.stack)-3, peak)
++            bad = z3.Or((S.bv(a) & S.bv(~U64)) != 0,
++                        (S.bv(b) & S.bv(~(LANES << 64))) != 0)
++            refute([*st.path, z3.simplify(bad, flat=False)])
++            st.steps += len(block)
++            self.total_steps += len(block)
++            need(st.steps <= self.max_steps_path and self.total_steps <= self.max_steps_total,
++                 "symbolic step limit")
++            st.gas += extra_gas
++            st.stack[-3:] = [summary(a, b)]
++            return ret
++
++    with S.unflattened():
++        ref = S.execute(ref_code, shared, "reference", limits)
++        machine = Composed(code, shared, "bilinear", limits)
++        cand = machine.run()
++        need(machine.calls and not shared.sym_hashes, "no summary or symbolic hash")
++        for outcomes in (ref, cand):
++            need(len(outcomes) <= MAX_OUTCOMES and sum(o.ok for o in outcomes) == 1,
++                 "path budget or unsupported success partition")
++            refute([z3.Not(formula_coverage(outcomes))])
++        # Reprove the entire observable theorem without assuming a path index
++        # correspondence between simplified and unflattened runs.
++        for r in ref:
++            for c in cand:
++                diff = mismatch(r, c)
++                if diff is not None:
++                    refute([*r.path, *c.path, diff])
++
++
++def prove_bilinear(ref_code, code, limits=None):
++    try:
++        _replay(ref_code, code, limits)
++        return True
++    except (Unsupported, RatchetError, RecursionError, z3.Z3Exception):
++        return False
+diff --git a/tests/test_partition_gf128.py b/tests/test_partition_gf128.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..7bf66adc7af97843fb6cdeae692f316e7306c1ae
+--- /dev/null
++++ b/tests/test_partition_gf128.py
+@@ -0,0 +1,80 @@
++"""Independent schoolbook block and mutations, no submission fixture required."""
++import unittest
++from unittest.mock import patch
++
++import z3
++
++from ratchet import evm_miter, partition_gf128 as P
++from ratchet.evm_asm import assemble
++
++REF = assemble("15 0 MSTORE 32 0 RETURN")
++TARGET = "leanpcs-gf128-mulfield-coset8-evm"
++
++
++def program(a="5", b=3 << 64, after="", inside="", rows=64, ret="@ret"):
++    # Independent masked row implementation of both products, without MUL.
++    body = " ".join(f"DUP3 {i} SHL DUP3 {255-i} SHL 255 SAR AND XOR" for i in range(rows))
++    return assemble(f"{ret} {b} {a} @mul JUMP ret: JUMPDEST {after} 0 MSTORE 32 0 RETURN "
++                    f"mul: JUMPDEST {inside} SWAP1 64 SHR SWAP1 PUSH0 {body} "
++                    "SWAP2 POP POP SWAP1 JUMP")
++
++
++class BilinearTests(unittest.TestCase):
++    def test_live_calls(self):
++        self.assertTrue(P.prove_bilinear(REF, program()))
++        self.assertTrue(P.prove_bilinear(REF, program(inside="DUP1 POP")))
++        # Both limbs live on every symbolic value of the shared input.
++        ref = assemble(f"0 CALLDATALOAD {P.U64} AND DUP1 128 SHL OR 0 MSTORE 32 0 RETURN")
++        self.assertTrue(P.prove_bilinear(ref, program(f"0 CALLDATALOAD {P.U64} AND",
++                                                       (1 << 64) | (1 << 192))))
++
++    def test_block_and_context_must_both_prove(self):
++        for changes in (dict(rows=63), dict(a="0 CALLDATALOAD"), dict(b=(3 << 64) | 1),
++                        dict(after="1 XOR"), dict(ret="0"), dict(inside="DUP4 POP"),
++                        dict(inside="DUP3 1 AND POP"), dict(inside="0 0 MSTORE"),
++                        dict(inside="SWAP3"), dict(inside="DUP1 DUP1 MUL POP")):
++            with self.subTest(**changes):
++                self.assertFalse(P.prove_bilinear(REF, program(**changes)))
++        with self.assertRaises(P.Unsupported):
++            P.stack_height(1020, 5)
++        with patch.object(P, "MAX_CALLS", 0):
++            self.assertFalse(P.prove_bilinear(REF, program()))
++        with patch.object(P, "MAX_BLOCK", 10):
++            self.assertFalse(P.prove_bilinear(REF, program()))
++
++    def test_digit_bound_before_mod_two(self):
++        def product(n, step=4):
++            # Repeated linear input, so adjacent duplicate terms cancel in
++            # parity. Integer carries must still be checked before that.
++            a = P.Form("a", {step*i: 1 for i in range(n)})
++            b = P.Form("b", {step*i: 1 for i in range(n)})
++            return a.product(b)
++        p, peak = product(15)
++        self.assertEqual(peak, 15)
++        v = sum(1 << (4*i) for i in range(15))
++        self.assertEqual(sum(1 << i for i in p.mask(P.PARITY).bits), v*v & P.PARITY)
++        for f in (lambda: product(16), lambda: product(2, 3), lambda: p.shift(1),
++                  lambda: p.mask(3), lambda: p.combine(p, False),
++                  lambda: p.mask(P.PARITY).combine(p.mask(P.PARITY), True)):
++            with self.assertRaises(P.Unsupported):
++                f()
++
++    def test_exhaustive_small_digit_projection(self):
++        for x in range(32):
++            a = {4*i: 1 for i in range(5) if x >> i & 1}
++            for y in range(32):
++                b = {4*i: 1 for i in range(5) if y >> i & 1}
++                p, _ = P.Form("a", a).product(P.Form("b", b))
++                expected = sum(1 << k for k in a) * sum(1 << k for k in b)
++                self.assertEqual(sum(1 << k for k in p.mask(P.PARITY).bits), expected & P.PARITY)
++
++    def test_unknown_and_incomplete_coverage(self):
++        with patch.object(z3, "SolverFor") as factory:
++            factory.return_value.check.return_value = z3.unknown
++            self.assertFalse(P.prove_bilinear(REF, program()))
++        with patch.object(P, "formula_coverage", return_value=z3.BoolVal(False)):
++            self.assertFalse(P.prove_bilinear(REF, program()))
++
++    def test_fallback_replays_wrong_answer(self):
++        with self.assertRaisesRegex(evm_miter.Counterexample, "replayed concretely"):
++            evm_miter.prove_equivalent(REF, program(after="1 XOR"), target_id=TARGET)

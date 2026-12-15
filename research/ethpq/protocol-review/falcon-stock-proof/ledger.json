@@ -1,0 +1,150 @@
+{
+  "official_approval": false,
+  "measurements": [
+    {
+      "file": "0x.json",
+      "source_sha256": "3ce4ac27723a2467b04e24a5ee9edc2a1f820c5c147861ae1dc6ce06e2cdf240",
+      "runtime_sha256": "9880753de83425e377fd10f98a647cd465730de9d1edd33a2144f2dc73ee821d",
+      "size": 937,
+      "gas": 71017,
+      "replay": 71017,
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "cases": [
+        20,
+        37,
+        143
+      ],
+      "local_equivalence": "pass"
+    },
+    {
+      "file": "3.json",
+      "source_sha256": "98f6bc120e50a96b48a5d0d7fe4af20042fcae4d636d88b5b8ce14178c7f61f8",
+      "runtime_sha256": "b0f99663cff74fb75f38ed07474f80bec21aa7c1faaa351af2b264d3baf2ecf5",
+      "size": 919,
+      "gas": 69097,
+      "replay": 69097,
+      "witness_sha256": "eccb1d3718b8583960e554cde1cc2ac40fd6a00c6dfdaaa0d3c95381fecdaa97",
+      "cases": [
+        20,
+        37,
+        143
+      ],
+      "local_equivalence": "unknown (return / return)"
+    },
+    {
+      "file": "4x.json",
+      "source_sha256": "7664800dff994452fa56132e7dcfd0d73016e9c413d294f3f5dd304724a9a439",
+      "runtime_sha256": "ff43fa5d15b289c5638a97294a01a5ac556caac6e48386248ffe43935ceeb6c0",
+      "size": 921,
+      "gas": 69225,
+      "replay": 69225,
+      "witness_sha256": "1c2e4dd86877949ad582433132f098d25f1c9c69847393e4deb1edd38d200972",
+      "cases": [
+        20,
+        37,
+        143
+      ],
+      "local_equivalence": "no verdict recorded"
+    },
+    {
+      "file": "p0x.json",
+      "source_sha256": "c3f8030896d90c0fa7ab73915d98c87e922ae646692f785df5d12c0b3fda831c",
+      "runtime_sha256": "e829705f5d617dbdd68a98eabb9be2445eb4152c27a6a0b868a468c9ef9a6ee9",
+      "size": 867,
+      "gas": 64111,
+      "replay": 64111,
+      "witness_sha256": "754ccb05428ce25bd8e37e5ad1bb66d96310cab7771e09c4c044f8ae356afccd",
+      "cases": [
+        20,
+        37,
+        143
+      ],
+      "local_equivalence": "no verdict recorded"
+    },
+    {
+      "file": "p0.json",
+      "source_sha256": "6060d9287bba3b13a5844f5636db56ec7ed6d483401df2fbcdb04c3bf9270ac4",
+      "runtime_sha256": "f5900758f9e1ad5e9b14221f6415e5a8cff074a04b9aa8b31c7be1adaf0ea653",
+      "size": 858,
+      "gas": 63247,
+      "replay": 63247,
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "cases": [
+        20,
+        37,
+        143
+      ],
+      "local_equivalence": "not run"
+    },
+    {
+      "file": "current.json",
+      "source_sha256": "46450d68d7f5000ff3e84faf13adc0d1fa627bb82c539e0148747cef752e5ceb",
+      "runtime_sha256": "0fe79a3cce4043e8c4c7559edf46f274c2975446809e75a76e9c6ba0513f6229",
+      "size": 945,
+      "gas": 14338,
+      "replay": 14338,
+      "witness_sha256": "4b378f98e329ec709552389485acc3ce9471fa9dbe96696e9ce9467fb7b98098",
+      "cases": [
+        20,
+        37,
+        143
+      ],
+      "local_equivalence": "unknown (revert / return and two other pairs)"
+    }
+  ],
+  "scalar_control": {
+    "checker": "evm-equivalence-v1",
+    "metric": "exec_gas",
+    "metric_value": 71017,
+    "baseline_value": 301812,
+    "reference_hash": "99c5dfc041b2722d803f5b09a537da8b41e31314556b12ce9bc8b03cded1593c",
+    "target": "ethfalcon-normalize512-evm",
+    "bytecode_sha256": "9880753de83425e377fd10f98a647cd465730de9d1edd33a2144f2dc73ee821d",
+    "report": {
+      "reference_paths": 6,
+      "candidate_paths": 3,
+      "symbolic_hashes": 0,
+      "reference_worst_gas": 301812,
+      "candidate_worst_gas": 71017,
+      "reference_worst_case": {
+        "gas": 301812,
+        "revm_gas": 301812,
+        "successful_paths": 1,
+        "unreachable_skipped": 0,
+        "witness_sha256": "eccb1d3718b8583960e554cde1cc2ac40fd6a00c6dfdaaa0d3c95381fecdaa97"
+      },
+      "candidate_worst_case": {
+        "gas": 71017,
+        "revm_gas": 71017,
+        "successful_paths": 1,
+        "unreachable_skipped": 0,
+        "witness_sha256": "b439f9dc0460d19d88d5d655e125508cc6d0ee03b321f45c1d52a669d0b7279a"
+      },
+      "concrete_hashes": 0,
+      "ackermann_axioms": 0,
+      "pairs": {
+        "bv": 7,
+        "int": 1,
+        "skipped": 10,
+        "refined": 0
+      },
+      "exploration_ms": 24954,
+      "z3_ms": 45310,
+      "worst_case_ms": 3817,
+      "anvil": "anvil Version: 1.7.1",
+      "source": {
+        "solc": "0.8.37+commit.f401782d",
+        "language": "Yul",
+        "source_sha256": "3ce4ac27723a2467b04e24a5ee9edc2a1f820c5c147861ae1dc6ce06e2cdf240",
+        "cli": [
+          "solc",
+          "--strict-assembly",
+          "--evm-version",
+          "prague",
+          "--bin"
+        ],
+        "spdx": "MIT"
+      }
+    }
+  }
+}

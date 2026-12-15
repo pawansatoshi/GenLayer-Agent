@@ -1,0 +1,177 @@
+{
+  "official_approval": false,
+  "protocol": "93453dc4681cf70f8fb83032771a85e4643129d1",
+  "research": "14a3cabccf40c39c648f8f01af7cb75842860018",
+  "measurements": [
+    {
+      "file": "window.json",
+      "source_sha256": "ba57a328dc19a0c51eb56adce900f4ee41f23c9a8c1485b08f390b714ee3a673",
+      "runtime_sha256": "5a26f4d9d5330add0ca7f2125611912361ed9777ac3a8569234e1d79b400aa1e",
+      "size": 898,
+      "gas": 69921,
+      "replay": 69921,
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "cases": [
+        20,
+        37,
+        143
+      ],
+      "stock_local": "pass",
+      "proof": {
+        "checker": "evm-equivalence-v1",
+        "metric": "exec_gas",
+        "metric_value": 69921,
+        "baseline_value": 301812,
+        "reference_hash": "99c5dfc041b2722d803f5b09a537da8b41e31314556b12ce9bc8b03cded1593c",
+        "target": "ethfalcon-normalize512-evm",
+        "bytecode_sha256": "5a26f4d9d5330add0ca7f2125611912361ed9777ac3a8569234e1d79b400aa1e",
+        "report": {
+          "reference_paths": 6,
+          "candidate_paths": 3,
+          "symbolic_hashes": 0,
+          "reference_worst_gas": 301812,
+          "candidate_worst_gas": 69921,
+          "reference_worst_case": {
+            "gas": 301812,
+            "revm_gas": 301812,
+            "successful_paths": 1,
+            "unreachable_skipped": 0,
+            "witness_sha256": "eccb1d3718b8583960e554cde1cc2ac40fd6a00c6dfdaaa0d3c95381fecdaa97"
+          },
+          "candidate_worst_case": {
+            "gas": 69921,
+            "revm_gas": 69921,
+            "successful_paths": 1,
+            "unreachable_skipped": 0,
+            "witness_sha256": "eccb1d3718b8583960e554cde1cc2ac40fd6a00c6dfdaaa0d3c95381fecdaa97"
+          },
+          "concrete_hashes": 0,
+          "ackermann_axioms": 0,
+          "pairs": {
+            "bv": 7,
+            "int": 1,
+            "skipped": 10,
+            "refined": 0
+          },
+          "exploration_ms": 13677,
+          "z3_ms": 28475,
+          "worst_case_ms": 2882,
+          "anvil": "anvil Version: 1.7.1",
+          "source": {
+            "solc": "0.8.37+commit.f401782d",
+            "language": "Yul",
+            "source_sha256": "ba57a328dc19a0c51eb56adce900f4ee41f23c9a8c1485b08f390b714ee3a673",
+            "cli": [
+              "solc",
+              "--strict-assembly",
+              "--evm-version",
+              "prague",
+              "--bin"
+            ],
+            "spdx": "MIT"
+          }
+        }
+      }
+    },
+    {
+      "file": "pc2.json",
+      "source_sha256": "7d6ed639a57e725fd01bd62eeb89c8e20bb0684a3089cf447b3f10c8a73a8278",
+      "runtime_sha256": "66b63aa69acc14c6de5fcc53a670d07e27902a8bf047605dad7e4ef733b44bd6",
+      "size": 916,
+      "gas": 69564,
+      "replay": 69564,
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "cases": [
+        20,
+        37,
+        143
+      ],
+      "stock_local": "local safety stop at 132 seconds 6451480 KiB"
+    },
+    {
+      "file": "pc.json",
+      "source_sha256": "c595f0a7a8dc481730af60c7b5620e0a589a96279d484c381f89fa0887f1df02",
+      "runtime_sha256": "cf9af052d761ea0f23224f671b68119fe1de63b33ad7bae584dbb68d38d14c01",
+      "size": 909,
+      "gas": 69628,
+      "replay": 69628,
+      "witness_sha256": "7dacd0dc60654d8ad94400528c735936072115d932ca6b8e2aa24019a6bfb533",
+      "cases": [
+        20,
+        37,
+        143
+      ],
+      "stock_local": "not run"
+    },
+    {
+      "file": "pass1.json",
+      "source_sha256": "d419358813cb21c3ee115dbb0a2cba61421376faf4f448ae413f3abd14c8fb4e",
+      "runtime_sha256": "ee0cf0891935796408dd89095beb34f8c04fdf62051da6a703c3fb1f454a0898",
+      "size": 979,
+      "gas": 69381,
+      "replay": 69381,
+      "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+      "cases": [
+        20,
+        37,
+        143
+      ],
+      "stock_local": "pass",
+      "proof": {
+        "checker": "evm-equivalence-v1",
+        "metric": "exec_gas",
+        "metric_value": 69381,
+        "baseline_value": 301812,
+        "reference_hash": "99c5dfc041b2722d803f5b09a537da8b41e31314556b12ce9bc8b03cded1593c",
+        "target": "ethfalcon-normalize512-evm",
+        "bytecode_sha256": "ee0cf0891935796408dd89095beb34f8c04fdf62051da6a703c3fb1f454a0898",
+        "report": {
+          "reference_paths": 6,
+          "candidate_paths": 3,
+          "symbolic_hashes": 0,
+          "reference_worst_gas": 301812,
+          "candidate_worst_gas": 69381,
+          "reference_worst_case": {
+            "gas": 301812,
+            "revm_gas": 301812,
+            "successful_paths": 1,
+            "unreachable_skipped": 0,
+            "witness_sha256": "eccb1d3718b8583960e554cde1cc2ac40fd6a00c6dfdaaa0d3c95381fecdaa97"
+          },
+          "candidate_worst_case": {
+            "gas": 69381,
+            "revm_gas": 69381,
+            "successful_paths": 1,
+            "unreachable_skipped": 0,
+            "witness_sha256": "41158444c99bf41f5c1973480f6203f2be6d0ad9f564879b74ef7e2166ad13d1"
+          },
+          "concrete_hashes": 0,
+          "ackermann_axioms": 0,
+          "pairs": {
+            "bv": 7,
+            "int": 1,
+            "skipped": 10,
+            "refined": 0
+          },
+          "exploration_ms": 13398,
+          "z3_ms": 39238,
+          "worst_case_ms": 3110,
+          "anvil": "anvil Version: 1.7.1",
+          "source": {
+            "solc": "0.8.37+commit.f401782d",
+            "language": "Yul",
+            "source_sha256": "d419358813cb21c3ee115dbb0a2cba61421376faf4f448ae413f3abd14c8fb4e",
+            "cli": [
+              "solc",
+              "--strict-assembly",
+              "--evm-version",
+              "prague",
+              "--bin"
+            ],
+            "spdx": "MIT"
+          }
+        }
+      }
+    }
+  ]
+}

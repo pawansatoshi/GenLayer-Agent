@@ -1,0 +1,20 @@
+{
+  "failed": [
+    "qualification"
+  ],
+  "measurements": {
+    "file": "0.json",
+    "source_sha256": "49977bd4bd070c13988b47f649712c8bc09c42b64dfee14fbeaab5b4408f0ddd",
+    "runtime_sha256": "95cd8b003d55561916434b0af6a324bdecd6d94b7b90cc80b700c058c202e4cf",
+    "size": 931,
+    "gas": 70441,
+    "replay": 70441,
+    "witness_sha256": "e63bec9153592ffca5f77da2c088d5fc06d55825487706d48a36281df57b4875",
+    "cases": [
+      20,
+      37,
+      143
+    ]
+  },
+  "cutoff": 69404
+}

@@ -1,0 +1,101 @@
+name: ETHPQ proposed proof rules (independent)
+on:
+  push:
+    branches: [research/ethpq-exact-audit-20261213]
+    paths:
+      - '.github/workflows/ethpq-protocol-review.yml'
+      - 'research/ethpq/protocol-review/*.patch'
+      - 'research/ethpq/protocol-review/controls/*'
+      - 'research/ethpq/protocol-review/*.py'
+      - 'research/ethpq/protocol-review/*.sh'
+permissions:
+  contents: read
+jobs:
+  scope:
+    if: github.repository == 'pawansatoshi/GenLayer-Agent'
+    runs-on: ubuntu-24.04
+    outputs:
+      cases: ${{ steps.affected.outputs.cases }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: affected
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          all='["tests","controls","diagonals","fal","gf","paired"]'
+          cases=$all
+          dir=research/ethpq/protocol-review
+          if [[ "$(git rev-parse HEAD^ 2>/dev/null || true)" == "$BEFORE" ]] &&
+              git diff --quiet HEAD^ HEAD -- "$dir/check.py" "$dir/replay.sh" research/ethpq/audit; then
+            if git diff --quiet HEAD^ HEAD -- "$dir/gf128.patch" && ! git diff --quiet HEAD^ HEAD -- "$dir/falcon_sparse.patch"; then
+              cases='["tests","controls","diagonals","fal"]'
+            elif git diff --quiet HEAD^ HEAD -- "$dir/falcon_sparse.patch" && ! git diff --quiet HEAD^ HEAD -- "$dir/gf128.patch"; then
+              cases='["tests","controls","gf","paired"]'
+            fi
+          fi
+          echo "cases=$cases" >> "$GITHUB_OUTPUT"
+  replay:
+    needs: scope
+    if: github.repository == 'pawansatoshi/GenLayer-Agent'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ${{ fromJSON(needs.scope.outputs.cases) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test research patches in a disposable protocol checkout
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.case }}" = controls ]; then
+            bash research/ethpq/protocol-review/controls/run.sh | tee result.json
+            test "$(wc -l < result.json)" -eq 9
+            exit 0
+          fi
+          bash research/ethpq/protocol-review/replay.sh ${{ matrix.case }} | tee result.json
+          if [ "${{ matrix.case }}" != tests ]; then
+            python3 - <<'PY'
+          import json
+          v = json.load(open('result.json'))
+          for role in ('candidate', 'reference'):
+              del v['patched_checker']['report'][role+'_worst_case']['witness_calldata']
+          print("PROPOSAL " + json.dumps(v, sort_keys=True))
+          PY
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: matrix.case != 'tests'
+        with:
+          name: independent-proposal-${{ matrix.case }}
+          path: result.json
+          if-no-files-found: error
+          retention-days: 21
+  protocol:
+    if: github.repository == 'pawansatoshi/GenLayer-Agent'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.22.0
+      - name: Apply both patches and test the pinned protocol
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/protocol"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 https://github.com/MuncleUscles/pnp.fun.git f454d824e32cdc8dd58e6f7ca3c097d89627bcd4
+          git -C "$dir" checkout -q --detach FETCH_HEAD
+          git -C "$dir" apply "$PWD"/research/ethpq/protocol-review/*.patch
+          cd "$dir"
+          npm ci --ignore-scripts
+          npm test
+          npm run build

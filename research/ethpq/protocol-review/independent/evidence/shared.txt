@@ -1,0 +1,26 @@
+test_canonical_range_outcomes (__main__.ReferenceBoundaryTest.test_canonical_range_outcomes) ... ok
+test_inclusive_norm_boundary (__main__.ReferenceBoundaryTest.test_inclusive_norm_boundary) ... ok
+test_canonical_range_outcomes (__main__.CandidateBoundaryTest.test_canonical_range_outcomes) ... ok
+test_inclusive_norm_boundary (__main__.CandidateBoundaryTest.test_inclusive_norm_boundary) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 1.239s
+
+OK
+CONCRETE_CALLS reference 10 candidate 10
+REFERENCE_SHA256 ee5bf43e8be8b0cb35d748a9b9d5fe4d48fdf477afb30b81e9d52209a3d945ef
+CANDIDATE_SHA256 b7a4c50d224a30eeef5d3a55336e3acb2f65efca65f0594fcdacaa96bb3090d0
+CONCRETE_REGRESSIONS_ONLY True
+OFFICIAL_ACCEPTANCE False
+{
+  "lane_reduction_cases": 36866,
+  "packed_product_cases": 10005,
+  "rotation_cases": 10006,
+  "threshold_boundary_cases": 6,
+  "max_convolution_digit_bound": 4227858432,
+  "radix": 4294967296,
+  "carry_margin": 67108864,
+  "arithmetic_checks_passed": true,
+  "official_equivalence": false,
+  "checker_integration_tested": false
+}

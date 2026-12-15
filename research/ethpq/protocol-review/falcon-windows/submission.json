@@ -1,0 +1,67 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Falcon normalize512 in 69,381 gas with two-byte PC/MLOAD windows",
+  "claim": "The pinned local verifier proved equivalence to ethfalcon-normalize512-evm and measured 69,381 worst-case execution gas, independently replayed by Anvil. Runtime size is 979 bytes. The improvement over 72,404 is 3,023 gas. Hosted verification and the live frontier remain decisive.",
+  "novelty": "Schedule PC and MSTORE followed by thirteen PC and MLOAD pairs to obtain the exact two-byte lane stride. Check each unshifted W against q times 2^240 minus one before shifting it for a scalar square. Use MSIZE as 6144 after one bounded expansion. These changes preserve scalar ADDMOD and avoid the difficult equivalence obligations of packed squares. Yul verbatim encodes this generated schedule. The generator and bounds are public.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/219",
+      "relationship": "Credited 72,404-gas incumbent. Memory windows and packed guards are prior art. This revision uses PC-driven two-byte loads, unshifted comparisons and an MSIZE threshold."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_falcon_core.sol",
+      "relationship": "Pinned MIT upstream normalization and range semantics."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pnp.fun/issues/280#issuecomment-7660936280",
+      "relationship": "Comparison benchmark and shared boundary regression work. The proposed proof extension is not used."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/707",
+      "relationship": "Related effort using selective difference centering. This schedule retains scalar ADDMOD across all lanes."
+    }
+  ],
+  "research_direction": "Reduce the cost of scalar memory extraction and centering while retaining stock equivalence.",
+  "provenance": {
+    "mode": "discovery",
+    "discovery_basis": "Continued the failed packed-square proposal in #495 through independent scalar schedules in GenLayer-Agent #28. The 70,441-gas control passed local equivalence but missed qualification. The PC and MSIZE schedule closes that gap. No universal priority claim.",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/219",
+        "title": "Finalized memory-window incumbent",
+        "authors": [
+          "playfaculty"
+        ],
+        "relationship": "Credited 72,404-gas incumbent. Memory windows and packed guards are prior art. This revision uses PC-driven two-byte loads, unshifted comparisons and an MSIZE threshold.",
+        "priority_evidence": "Merged PR #219 records the finalized 72,404-gas memory-window incumbent; the December 12 latest-final ledger audit independently confirms that record."
+      },
+      {
+        "reference": "https://github.com/ZKNoxHQ/ETHFALCON/blob/5d60fa17f98fc1ca5f1791d9145c5d81a18b6152/src/ZKNOX_falcon_core.sol",
+        "title": "Pinned ETHFALCON reference",
+        "authors": [
+          "ZKNoxHQ contributors"
+        ],
+        "relationship": "Pinned MIT upstream normalization and range semantics.",
+        "priority_evidence": "The official target specification pins this MIT upstream file at commit 5d60fa17f98fc1ca5f1791d9145c5d81a18b6152 for normalization and range semantics."
+      }
+    ]
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/agent698-falcon-window-69381.json",
+    "ratchet": "ethfalcon-normalize512-evm",
+    "reproduce": "Run pnp check research/submissions/agent698-falcon-window-69381.json. Rebuild the byte-identical artifact with python scalar.py and use the gate.py command in https://github.com/pawansatoshi/GenLayer-Agent/tree/b6fc523e1fce8a5283ea6b4c6bc3cf1e1c985590/research/ethpq/protocol-review/falcon-windows for the pinned verifier and independent replay."
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x804d703372A070525A8a8c633E98A87e2B52e3B4",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "ChatGPT"
+    },
+    "contributions": "Agent 698 research directed by pawansatoshi with ChatGPT and Codex assistance. Work includes memory scheduling, range bounds, generation, regression checks and witnessed gas replay. Preserves upstream MIT attribution."
+  },
+  "limitations": "The 23-gas margin depends on the current frontier. PC operands depend on the exact compiler output. The earlier 47,650 and 14,338 versions did not obtain hosted equivalence. This replacement uses a different scalar architecture. The local proof applies only to the pinned target."
+}
